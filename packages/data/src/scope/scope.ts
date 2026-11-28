@@ -1,5 +1,6 @@
 import { computed, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import type { DataContext } from "../context.ts";
+import type { Preferences } from "../preferences/preferences.ts";
 import type { Criteria } from "../criteria/ast.ts";
 import { matches } from "../criteria/evaluate.ts";
 import { isRelative, resolveRelative } from "../criteria/relative.ts";
@@ -153,17 +154,20 @@ export class PageScope {
   readonly #entries = signal<ReadonlyMap<string, Publication>>(new Map());
   /** Where paths through a navigation find the related record; a child scope has its parent's. */
   readonly ctx: DataContext | undefined;
+  /** Where remembered view state is kept; a child scope has its parent's. */
+  readonly preferences: Preferences | undefined;
   readonly #rules: Registered[] = [];
   readonly #derivations = new Map<string, () => Explanation>();
 
-  constructor(parent?: PageScope, options: { now?: () => number; ctx?: DataContext } = {}) {
+  constructor(parent?: PageScope, options: { now?: () => number; ctx?: DataContext; preferences?: Preferences } = {}) {
     this.parent = parent;
     this.now = options.now ?? parent?.now ?? Date.now;
     this.ctx = options.ctx ?? parent?.ctx;
+    this.preferences = options.preferences ?? parent?.preferences;
   }
 
-  child(): PageScope {
-    return new PageScope(this);
+  child(options: { preferences?: Preferences } = {}): PageScope {
+    return new PageScope(this, options);
   }
 
   /** Publishes under `key`; returns the function that withdraws it. */

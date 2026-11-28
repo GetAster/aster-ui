@@ -153,16 +153,19 @@ test("a form field that is a foreign key into a tree gets a tree picker, unless 
       host.append(form);
       return form;
     };
-    const auto = make(["accountId", "debit"]);
+    const auto = make([{ field: "accountId", hint: "Choose a posting account." }, "debit"]);
     const text = make([{ field: "accountId", control: "text" }]);
     const own = make([{ field: "accountId", options: new lib.TreeChoices(finance.ctx, { set: "Accounts", parentField: "parentId", display: "label", choosable: (a: any) => a.postable === true }) }]);
     await new Promise((resolve) => setTimeout(resolve, 300));
     const tags = (form: HTMLElement) => [...form.querySelectorAll("aster-tree-picker, aster-picker, aster-field, aster-number-field")].map((e) => e.tagName.toLowerCase());
-    return { auto: tags(auto), text: tags(text), own: tags(own) };
+    const frames = [...auto.querySelectorAll("aster-tree-picker .aster-field, aster-number-field .aster-field")];
+    return { auto: tags(auto), text: tags(text), own: tags(own), frameTops: frames.map(frame => frame.getBoundingClientRect().top) };
   });
   expect(used.auto).toEqual(["aster-tree-picker", "aster-number-field"]);
   expect(used.text).toEqual(["aster-field"]);
   expect(used.own).toEqual(["aster-tree-picker"]);
+  expect(used.frameTops).toHaveLength(2);
+  expect(used.frameTops[0]).toBeCloseTo(used.frameTops[1]!);
 });
 
 test("a tree's own parent field is not given a tree picker", async ({ page }) => {

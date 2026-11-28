@@ -1,4 +1,4 @@
-// M4: a collection shown through `view` loads a page ahead, keeps a bounded
+// A collection shown through `view` loads a page ahead, keeps a bounded
 // window of pages, and refreshes only what's in view.
 import { effect } from "@preact/signals-core";
 import { beforeEach, expect, test } from "bun:test";

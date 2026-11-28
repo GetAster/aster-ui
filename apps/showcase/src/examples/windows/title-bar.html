@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Title bar — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css"><link rel="stylesheet" href="../lib/aster-ui-preview.css">
+<style>
+body { height:auto; min-height:100dvh; background:var(--aster-page); color:var(--aster-text); }
+aster-title-bar { --aster-title-bar-inset-start:72px; }
+main { max-width:720px; margin:auto; padding:24px; display:grid; gap:16px; }
+main p { margin:0; color:var(--aster-text-2); }
+output { font-variant-numeric:tabular-nums; }
+.scroll-room { block-size:120vh; }
+</style></head><body>
+<aster-title-bar id="bar"></aster-title-bar>
+<main>
+<h1>Title bar</h1>
+<p>A frameless window draws its own title bar. The bar above reserves 72px at its start for the controls the host draws, keeps a menu button first and actions last, and centres the title.</p>
+<p>Top inset <output id="inset"></output>, measured bar edge <output id="measured"></output>.</p>
+<p>Scroll the page: the bar stays in place and the top inset keeps its value.</p>
+<div class="scroll-room"></div>
+</main>
+<script type="module" src="./title-bar.js"></script>
+</body></html>

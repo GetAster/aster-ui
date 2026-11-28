@@ -30,6 +30,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     { href: "../guide/connected-views.html", label: "Connect a grid and form" },
     { href: "../guide/declarative-workspace.html", label: "Compose a workspace" },
     { href: "../guide/application-structure.html", label: "Organize an application" },
+    { href: "../guide/app-shells.html", label: "Choose an app shell" },
     { href: "../guide/workspace-patterns.html", label: "Customize workspaces" },
     { href: "../guide/workspace-tooling.html", label: "Registry & editor tooling" },
     { href: "../guide/aster-lint.html", label: "Check an application" },

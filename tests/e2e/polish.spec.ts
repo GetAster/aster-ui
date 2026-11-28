@@ -1,4 +1,4 @@
-// M1 acceptance 2: the automatable items of Lamplight's review checklist.
+// The automatable items of Lamplight's review checklist.
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { open, row, settle, size } from "./fixtures.ts";
 
@@ -103,7 +103,7 @@ test("the cursor follows the role", async ({ page }) => {
     page.getByRole("tab", { name: "Paused" }),
     page.locator("#projects-list [role=option]").first(),
     page.locator(".aster-nav-item").first(),
-    page.locator(".lamp-switch"),
+    page.locator(".lamp-switch button"),
   ];
   for (const l of pointer) expect(await style(l, "cursor")).toBe("pointer");
   for (const l of [page.locator(".due").first(), page.locator(".note")]) expect(await style(l, "cursor")).toBe("auto");

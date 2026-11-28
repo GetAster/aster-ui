@@ -79,6 +79,8 @@ for (const [name, path, field] of [
     const header = page.locator(`.aster-grid-head .aster-grid-header[data-field="${field}"]`);
     await expect(header).toBeVisible();
     const colindex = await header.getAttribute("aria-colindex");
+    // The header draws before the first page of rows arrives.
+    await expect(page.locator(`.aster-grid-row[data-key] > [aria-colindex="${colindex}"]`).first()).toBeVisible();
     const gap = () => page.evaluate(({ field, colindex }) => {
       const end = (el: Element) => { const r = document.createRange(); r.selectNodeContents(el); return Math.max(...[...r.getClientRects()].map((x) => x.right)); };
       const h = document.querySelector(`.aster-grid-head .aster-grid-header[data-field="${field}"]`)!;

@@ -16,7 +16,9 @@ with `new Sidebar()` or declare a child using `asterComponents.Sidebar`.
 | `label` | string | Navigation | Accessible name of the navigation landmark. |
 | `renderIcon` | function or undefined | undefined | Trusted icon template; default uses the item's `icon` glyph, or its initial in the compact rail. |
 | `compact` | boolean | false | Icon rail; labels remain accessible. |
-| `persist` | string | `""` | Name under which this viewer's folded groups are kept in local storage. |
+| `orientation` | `"vertical"`, `"horizontal"` or `"auto"` | `"vertical"` | `"horizontal"` lays the items in one scrolling row; `"auto"` is a row on a phone (viewport 600px or narrower) and a column otherwise. |
+| `persist` | string | `""` | Name under which this viewer's folded groups are kept in the preferences. |
+| `preferences` | [[class:Preferences]] or undefined | undefined | Where `persist` keeps them; default the nearest provided preferences, else this browser's local storage. |
 
 It draws the shared navigation look, the one the showcase workspace uses: quiet
 items, the current one in the strong weight with a caret beside it that slides
@@ -26,12 +28,24 @@ carries the caret, with `aria-current="true"` on its summary, until it opens.
 Use Sidebar for an application's navigation rather than composing the
 `.aster-nav` classes by hand.
 
+A horizontal row suits a flat list of destinations, such as folders or
+categories on a phone. Items keep their width and share any spare room, the
+row scrolls without a scrollbar, and the current item is underlined, as in
+Tabs, and scrolled into view when it changes. Left and Right move focus (reversed in right-to-left text) in
+place of Up and Down; Home and End are unchanged. Below 340px of row width the
+icons give way to the labels. Items are at least 44px tall on touch screens.
+Section labels are not drawn and groups lay out inline, so keep a horizontal
+row flat. The element exposes the layout as `data-orientation` on its `nav`;
+the navigation landmark has no `aria-orientation`, because that attribute is
+not valid on it.
+
 With `persist`, the IDs of the groups this person has folded are kept in
-the browser's local storage under `aster-sidebar:<name>`. They are read when
-the name is set and stored each time a group folds or opens. Groups come and
+the preferences (this browser's local storage by default) under the key
+`aster-sidebar:<name>`. They are read when the name or the preferences change
+and stored each time a group folds or opens. Groups come and
 go with the data, so a stored ID that isn't in `items` is ignored, and is
 dropped the next time the set is stored; a group with nothing stored starts
-open. Storage that is missing, blocked or holds bad data is ignored, and the
+open. A store that is missing, blocked or holds bad data is ignored, and the
 groups simply start open. Default `""`, which keeps nothing.
 
 Emits a bubbling, cancelable `navigate` event with the item ID as `detail`.
@@ -45,6 +59,25 @@ Hidden items are absent. Permission/state changes update through a new items
 array or composition binding; the host chooses fallback navigation if needed.
 Compact labels, disabled reasons, current-page state and forced-colors styling
 remain available without animation.
+
+## type:SidebarOrientation
+
+`"vertical"`, `"horizontal"` or `"auto"`, the values of [[attr:Sidebar.orientation]].
+
+## attr:Sidebar.orientation
+
+`"vertical"` (the default) is a column. `"horizontal"` is one scrolling row.
+`"auto"` is a row on a phone and a column otherwise.
+
+## attr:Sidebar.persist
+
+The name under which this viewer's folded groups are kept in the preferences.
+Default `""`, which keeps nothing.
+
+## attr:Sidebar.preferences
+
+The [[class:Preferences]] where `persist` keeps the folded groups. By default,
+the nearest provided preferences, else this browser's local storage.
 
 ## object:SidebarItem
 

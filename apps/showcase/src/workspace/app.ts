@@ -27,6 +27,7 @@ import {
   type SidebarItem,
   type Toaster,
   type View,
+  styles,
 } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import { debugPanel } from "./debug.ts";
@@ -45,7 +46,7 @@ const LAZY: Partial<Record<Page, () => Promise<unknown>>> = {
   project: () => import("./features/projects/project.ts"),
   people: () => import("./features/people/people.ts"),
   tasks: () => import("./features/tasks/tasks.ts"),
-  model: () => import("./features/model/infomodel.ts"),
+  model: () => import("./features/model/model-page.ts"),
   helpdesk: () => import("./features/model/helpdesk.ts"),
   time: () => import("./features/time/time.ts"),
   reports: () => import("./features/reports/reports.ts"),
@@ -144,7 +145,7 @@ export class AsterDemo extends AsterElement {
         </main>
       </div>
       ${this.#tabBar(page)}
-      <aster-dialog .labelledBy=${"share-title"} .content=${this.#share.render(() => this.#dialog())}
+      <aster-dialog .labelledBy=${"share-title"} .bodyLayout=${"edge-to-edge"} .content=${this.#share.render(() => this.#dialog())}
         @close=${() => this.#share.reset()}></aster-dialog>
       <aster-toaster></aster-toaster>
       ${this.#setup.debug ? debugPanel(this.#setup, () => this.#toaster()) : nothing}`;
@@ -164,7 +165,7 @@ export class AsterDemo extends AsterElement {
   #pins = new Map<string, Entity>();
   readonly #navIcon = (item: SidebarItem): View => {
     const pin = this.#pins.get(item.id);
-    if (pin) return html`<i class="aster-dot" style=${`--hue:${pin.hue}`}></i>`;
+    if (pin) return html`<i class="aster-dot" ${styles({ "--hue": String(pin.hue) })}></i>`;
     return (NAV_PAGES as readonly string[]).includes(item.id) ? icons[item.id as (typeof NAV_PAGES)[number]] : nothing;
   };
   readonly #navigate = (event: CustomEvent<string>): void => {
@@ -224,48 +225,48 @@ export class AsterDemo extends AsterElement {
   #densitySwitch(): View {
     const current = this.#density.value ?? (matchMedia("(pointer: coarse)").matches ? "comfortable" : "standard");
     const next = DENSITIES[(DENSITIES.indexOf(current) + 1) % DENSITIES.length]!;
-    return html`<button type="button" class="density-switch" aria-label=${`Density: ${title(current)}. Switch to ${next}`}
-      title=${`Density: ${title(current)}`}
+    return html`<aster-button class="density-switch" .tone=${"quiet"} .size=${"sm"} .icon=${icons.density} .labelled=${false}
+      .label=${`Density: ${title(current)}. Switch to ${next}`}
       @click=${() => {
         this.#density.value = next;
         applyDensity(next);
         store("aster-demo-density", next);
-      }}>${icons.density}<span>${title(current)}</span></button>`;
+      }}></aster-button>`;
   }
 
-  /** The theme, from a menu of radio items. */
   /** The theme menu's button: an icon in the sidebar, an icon over its name in the phone's tab bar. */
   #themeSwitch(kind = "theme-switch"): View {
     const current = this.#theme.value;
     const label = THEMES.find((t) => t.id === current)!.label;
-    return html`<button type="button" class=${kind} aria-haspopup="menu" aria-label=${`Theme: ${label}`} title=${`Theme: ${label}`}
-      @click=${(e: MouseEvent) => {
-        const items: MenuItem[] = LISTED.map((t) => ({
-          kind: "radio",
-          label: t.label,
-          checked: t.id === this.#theme.peek(),
-          run: () => {
-            chooseTheme(t.id);
-            this.#theme.value = t.id;
-            this.querySelector<Menu>("aster-menu")?.close();
-          },
-        }));
-        this.querySelector<Menu>("aster-menu")?.openFrom(e.currentTarget as HTMLElement, items, "Theme");
-      }}>${kind === "theme-switch" ? icons.theme : html`<span class="tabbar-icon">${icons.theme}</span><span>Theme</span>`}</button>`;
+    const open = (e: MouseEvent) => {
+      const items: MenuItem[] = LISTED.map((t) => ({
+        kind: "radio",
+        label: t.label,
+        checked: t.id === this.#theme.peek(),
+        run: () => {
+          chooseTheme(t.id);
+          this.#theme.value = t.id;
+          this.querySelector<Menu>("aster-menu")?.close();
+        },
+      }));
+      this.querySelector<Menu>("aster-menu")?.openFrom(e.currentTarget as HTMLElement, items, "Theme");
+    };
+    const tab = kind === "tabbar-lamp";
+    return html`<aster-button class=${kind} .tone=${"quiet"} .size=${"sm"} .popup=${"menu"} .labelled=${tab} .layout=${tab ? "stacked" : "inline"}
+      .label=${tab ? "Theme" : `Theme: ${label}`} .icon=${icons.theme} @click=${open}></aster-button>`;
   }
 
   #lampSwitch(kind = "lamp-switch"): View {
     const dim = this.#scheme.value === "dark";
-    return html`<button type="button" class=${kind} aria-pressed=${dim ? "true" : "false"}
-      title=${dim ? "Turn the lamp up" : "Dim the lamp"}
-      @click=${() => {
-        const next = dim ? "light" : "dark";
-        setScheme(next);
-        storeScheme(next);
-        this.#scheme.value = next;
-      }}>
-      <span class="bulb">${icons.bulb}</span><span>${dim ? "Light" : "Dim"}</span>
-    </button>`;
+    const toggle = () => {
+      const next = dim ? "light" : "dark";
+      setScheme(next);
+      storeScheme(next);
+      this.#scheme.value = next;
+    };
+    const tab = kind === "tabbar-lamp";
+    return html`<aster-button class=${kind} .tone=${"quiet"} .size=${"sm"} .icon=${html`<span class="bulb">${icons.bulb}</span>`}
+      .layout=${tab ? "stacked" : "inline"} .label=${tab && dim ? "Light" : "Dim"} .pressed=${dim} @click=${toggle}></aster-button>`;
   }
 
   #projectsPage(tab: State): View {
@@ -279,7 +280,7 @@ export class AsterDemo extends AsterElement {
         <div class="table">
           <div class="thead" aria-hidden="true"><span>Project</span><span>Lead</span><span>Status</span><span class="r">Open</span><span class="r">Updated</span></div>
           <aster-listbox id="projects-list" class="rows" .label=${`${TAB_TITLES[tab]} projects`}
-            .selection=${model.selection} .publish=${"projects"}
+            .selection=${model.selection} .selectionColumn=${true} .publish=${"projects"}
             .renderRow=${(e: Entity, key: KeyText) => this.#row(e, key)}
             .empty=${html`<p class="rows-empty">${EMPTY[tab]}</p>`}
             @row-menu=${(e: CustomEvent<RowMenuDetail>) => this.#rowMenu(e.detail)}
@@ -333,23 +334,23 @@ export class AsterDemo extends AsterElement {
     const rename = this.#rename.value;
     const error = this.#rowError.value;
     const conflict = rename?.key === key ? rename.edit.conflict.value : undefined;
-    return html`
+    return html`<div class="project-row">
       ${rename?.key === key
         ? html`<aster-field class="name-editor" .model=${rename.edit} .field=${"name"} .label=${"Project name"}
             @keydown=${(e: KeyboardEvent) => this.#renameKey(e)}
             @focusout=${(e: FocusEvent) => this.#renameBlur(e)}></aster-field>`
         : html`<span class="name" data-copyable>${p.name}</span>`}
-      <span class="who"><i class="aster-avatar" style=${`--hue:${lead?.hue ?? 0}`}></i>${firstName(lead?.name)}</span>
-      ${status(ctx, p)}
+      <span class="who"><i class="aster-avatar" ${styles({ "--hue": String(lead?.hue ?? 0) })}></i>${firstName(lead?.name)}</span>
+      <span class="row-status">${status(ctx, p)}</span>
       <span class="r open aster-figure-text">${open}</span>
       <span class="r when" title=${absoluteTime(updated)}>${relativeTime(updated, clock.tick.value)}</span>
       ${conflict
         ? html`<p class="row-note" role="alert">Someone else renamed this to “${conflict.theirs.name}” while you were editing.
-            <button type="button" @click=${() => this.#keepMine()}>Keep mine</button>
-            <button type="button" @click=${() => this.#takeTheirs()}>Take theirs</button></p>`
+            <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Keep mine"} @click=${() => this.#keepMine()}></aster-button>
+            <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Take theirs"} @click=${() => this.#takeTheirs()}></aster-button></p>`
         : error?.key === key
           ? html`<p class="row-note aster-error" role="alert">${error.message}</p>`
-          : nothing}`;
+          : nothing}</div>`;
   }
 
   #dueThisWeek(): View {
@@ -387,7 +388,7 @@ export class AsterDemo extends AsterElement {
       <h2 class="section-title" id="note-title">Pinned note</h2>
       <div class="note" data-copyable>
         ${paragraphs.map((text) => html`<p>${text}</p>`)}
-        <footer><i class="aster-avatar" style=${`--hue:${author?.hue ?? 0}`}></i>${firstName(author?.name)}, ${partOfDay(String(note.createdAt), clock.tick.value)}</footer>
+        <footer><i class="aster-avatar" ${styles({ "--hue": String(author?.hue ?? 0) })}></i>${firstName(author?.name)}, ${partOfDay(String(note.createdAt), clock.tick.value)}</footer>
       </div>
     </section>`;
   }
@@ -400,7 +401,7 @@ export class AsterDemo extends AsterElement {
     const slides = pinned.map((p) => ({
       label: String(p.name),
       view: html`<article class="home-card">
-        <h3><i class="aster-dot" style=${`--hue:${p.hue}`}></i>${p.name}</h3>
+        <h3><i class="aster-dot" ${styles({ "--hue": String(p.hue) })}></i>${p.name}</h3>
         ${status(ctx, p)}
         <p>${fmt(model.openByProject.value?.get(p.id!) ?? 0)} open tasks · led by ${firstName(lead(p.leadId))}</p>
         <a href=${`#project/${p.id}`}>Open ${p.name}</a>

@@ -7,6 +7,14 @@ import { createMockService } from "@getaster/mock";
 import { authoring, registry } from "./composition-registry.js";
 
 const out = document.querySelector("#workspace");
+Object.assign(document.querySelector("#query"), { label: "Find a device", labelled: true, placeholder: "Try ‘012’", keyboard: "search" });
+document.querySelector("#reset").label = "Recreate workspace";
+const dialog = document.querySelector("#confirm-reset");
+let discard = false;
+const answer = result => { discard = result; dialog.close(); };
+dialog.title = "Discard this draft?";
+dialog.content = html`<p>Recreating the workspace clears its selection and unsaved draft.</p>`;
+dialog.footer = html`<aster-button .label=${"Keep editing"} @click=${() => answer(false)}></aster-button><aster-button .label=${"Discard and recreate"} @click=${() => answer(true)}></aster-button>`;
 try {
   const mock = await createMockService({ metadata, data, wasm: new URL("../lib/odata_mock.wasm", import.meta.url) });
   const ctx = await DataContext.connect(mock.transport);
@@ -73,10 +81,11 @@ try {
     } finally { changing = false; }
   });
   async function confirmDiscard() {
-    const dialog = document.querySelector("#confirm-reset");
-    dialog.returnValue = "keep";
-    dialog.showModal();
-    return new Promise(resolve => dialog.addEventListener("close", () => resolve(dialog.returnValue === "discard"), { once: true }));
+    discard = false;
+    return new Promise(resolve => {
+      dialog.addEventListener("close", () => resolve(discard), { once: true });
+      dialog.show(document.activeElement);
+    });
   }
   addEventListener("pagehide", event => { if (!event.persisted) teardown(); });
 } catch (error) { out.setAttribute("role", "alert"); out.textContent = error.message; }

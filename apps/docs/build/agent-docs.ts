@@ -105,6 +105,11 @@ Choose the most representative screen from section 1, usually a list with a deta
 
 Connect a \`DataContext\` to the user's OData service, or to their WebData deployment, and build the screen as in [Connect a grid and form](${docs}guide/connected-views.md). Keep the user's own authentication; [Authentication recovery](${docs}guide/authentication.md) shows how a request that needs sign-in is retried. Then compare the result with the original screen: its paging, saving, validation and what happens when two people edit the same record.
 
+Use Grid's \`selectionColumn: true\` for visible row selection. Start with
+row expansion for a compact record editor. Use a resizable Split for stacked
+or side-by-side details, and Tabs within a detail with several sections. See
+[Choose the detail layout](${docs}guide/connected-views.md#choose-the-detail-layout).
+
 ## 5. Check the work
 
 Run these after each change, and fix what they report before handing the work back:
@@ -126,6 +131,7 @@ For a SQL database, REST APIs or legacy services, the server side is [Aster WebD
 - [Installation and distribution](${docs}guide/library.md): packages, versions, stylesheets and the browser distribution
 - [Shared data model](${docs}guide/data-model.md): queries, selection, drafts, ownership and service boundaries
 - [Fields and layouts](${docs}guide/fields-and-layouts.md): field groups, collapsible settings and resizable panes
+- [App shells](${docs}guide/app-shells.md): the plain and window application shells, and when to use each
 - [Filter, group and export](${docs}guide/filter-group-export.md): query controls and exports
 - [Dashboard widgets](${docs}guide/dashboard-widgets.md): reports and dashboards over the same data
 - [All guides](${docs}guide/index.md)

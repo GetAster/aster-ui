@@ -70,6 +70,8 @@ export interface CompositeComponentType {
   readonly apply?: (element: HTMLElement, props: CompositeValues) => void;
 }
 export interface CompositeRenderer {
+  /** Scalar fields read by a display renderer, keyed by model type. */
+  readonly dependencies?: Readonly<Record<string, readonly string[]>>;
   readonly render: (...args: never[]) => unknown;
   readonly accepts: (property: string) => boolean;
   readonly properties?: readonly string[];

@@ -154,7 +154,7 @@ test("grouped next links are followed before exposing sibling counts", async () 
     const result = await mock.transport(r);
     if (!r.url.includes("$apply")) return result;
     return { ...result, body: JSON.stringify({ value: [{ region: "A", count: 3 }], "@odata.nextLink": "http://localhost/odata/Items?group-page=2" }) };
-  });
+  }, { serviceRoot: "http://localhost/odata" });
   const g = other.grouping({ set: "Items" }, ["region"]);
   try {
     await ready(g);

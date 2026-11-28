@@ -61,6 +61,15 @@ workspace. Removing the reader releases context sessions it created, but does no
 dispose the borrowed root. Give the reader a bounded CSS height or a flex/grid
 region with `min-height: 0` so history has its own scrollable area.
 
+Scrolling up within 240 pixels of the top automatically loads the next older page;
+scrolling down near the bottom reloads newer messages evicted from the bounded
+window, including messages already seen. Both preserve the visible message and
+its offset. This is enabled by default in the main conversation, discussions and
+focused reader. Requests run one at a time in the direction of scrolling;
+loading stops at the beginning of history or on an error, where **Retry history**
+resumes the failed request. Set `reader.autoLoadHistory = false` for manual loading
+with the **Load earlier messages** and **Load newer messages** buttons.
+
 `loadOlder()` and `loadNewer()` merge overlapping windows by ID. Windows retain at
 most `maxEntries` (120 by default, minimum 10), evicting the opposite edge and
 preserving boundary information. The view protects its current reading anchor,
@@ -227,9 +236,66 @@ manual screen-reader reading remain separate checks; short-viewport simulation
 does not prove those native behaviours.
 
 
-Message actions use the same compact floating controls as the InfoModel grid.
+Message actions use the same compact floating controls as the grid rows.
 Hover over a message or tab to its controls to copy its text or focus the
 conversation's reply box. Reply preserves the current draft; it does not create
 an implicit quoted reply. On touch screens, these controls stay visible with
 44px targets. Discussion links remain visible below their source messages.
 The focused reader provides Copy without a reply action.
+## Configure the reply composer
+
+`reader.composer` accepts an options object. Omit it for the existing plain
+composer or set it to `false` to hide reply actions on this reader.
+
+```ts
+reader.composer = {
+  richText: true,
+  formats: ["bold", "italic", "bulletList", "codeBlock"],
+  focus: true,
+};
+```
+
+`richText` enables the Wordgard toolbar and the Markdown switch only for a
+session created with `draftFormat: "markdown"`. Include
+`@getaster/elements-preview/styles/rich-text.css` for the editor. Omit
+`formats` to use all supported formatting options. Set `focus: true` to let
+people open a larger composer for the same draft. The reading view remains
+available independently. Control or Command plus Enter sends the reply.
+Use `sendLabel` to name a different action, such as “Add internal note”.
+The inline and focused composer both use that label.
+
+Set `secondaryAction` to an Aster `Command` to show a button immediately before
+Send in both composers. It runs the command without submitting the draft and
+is disabled while the message is sending. For example, an app can use it to
+switch between public replies and internal notes. The app owns the drafts
+and their visibility. Set `draftLabel` to name the editor for the active
+draft and `tone: "caution"` to tint the composer. Changing the draft label
+starts a fresh undo history in the editor.
+
+A Markdown session gives its adapter `format: "markdown"` when sending.
+The adapter must store and return that format with the confirmed entry.
+Entries without the format render as plain text. A draft that uses Markdown
+outside the configured rich editor stays in source mode. Changing modes
+without editing leaves the draft text as written.
+
+The mode switch remembers the choice in the reader's preferences, which are
+this site's and browser profile's local storage unless the app supplies
+another store. The inline and focused composer share that preference.
+A draft that requires source mode leaves the saved choice intact.
+
+The same settings work in a registered YAML composition:
+
+```yaml
+type: ConversationReader
+props:
+  session: { bind: model.conversation }
+  composer:
+    richText: true
+    formats: [bold, italic, bulletList, codeBlock]
+    focus: true
+```
+
+If the app supplies a command or changes modes, bind `composer` to the
+model's composer options signal instead of writing the options inline.
+
+[Try the configurable composer](../playground/conversation-composer.html).

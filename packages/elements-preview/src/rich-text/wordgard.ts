@@ -1,0 +1,146 @@
+import { Command, setTextblockType } from "wordgard/command";
+import { serialize, type ChangeSet } from "wordgard/doc";
+import { Wordgard } from "wordgard/editor";
+import { history, undo, redo, undoDepth, redoDepth } from "wordgard/history";
+import { blockDoc, blockquote, bulletList, code, codeBlock, emphasis, heading, lineBreak, orderedList, paragraph, strikethrough, strong } from "wordgard/schema";
+import { GardState } from "wordgard/state";
+import { Heading, Paragraph } from "wordgard/types";
+import { normalizeRichTextHtml } from "./html.ts";
+import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
+
+const toggles = {
+  bold: { extension: strong, button: strong.button },
+  italic: { extension: emphasis, button: emphasis.button },
+  strikethrough: { extension: strikethrough, button: strikethrough.button },
+  bulletList: { extension: bulletList, button: bulletList.toggleButton },
+  orderedList: { extension: orderedList, button: orderedList.toggleButton },
+  blockquote: { extension: blockquote, button: blockquote.button },
+  inlineCode: { extension: code, button: code.button },
+  codeBlock: { extension: codeBlock, button: codeBlock.button },
+};
+
+const editorChrome = Wordgard.theme({
+  "&": { border: "none" },
+  "&.wg-focused": { outline: "none" },
+});
+
+function removeMarks(state: GardState, first = false): ChangeSet.Change[] {
+  const changes: ChangeSet.Change[] = [];
+  for (const { from, to } of state.selection.ranges) {
+    if (from === to) continue;
+    state.doc.iterate(from, to, (node, position) => {
+      if (first && changes.length) return false;
+      for (const mark of node.marks) {
+        changes.push({ from: Math.max(from, position), to: Math.min(to, position + node.length), remove: mark });
+      }
+    });
+  }
+  return changes;
+}
+
+function fieldState(settings: RichTextSettings): GardState.Extension {
+  return [
+    GardState.readOnly.of(!!(settings.disabled || settings.readOnly)),
+    Wordgard.editable.of(!(settings.disabled || settings.readOnly)),
+    Wordgard.contentAttributes.of({
+      ...(settings.id ? { id: settings.id } : {}),
+      "aria-label": settings.label,
+      "aria-describedby": settings.describedBy ?? "",
+      "aria-invalid": String(!!settings.invalid),
+      "aria-required": String(!!settings.required),
+      "aria-disabled": String(!!settings.disabled),
+      tabindex: settings.disabled ? "-1" : "0",
+    }),
+  ];
+}
+
+export function mountWordgard(host: HTMLElement, value: string, settings: RichTextSettings, enabled: readonly RichTextFormat[],
+  change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void) {
+  const field = GardState.Compartment.define("aster-field");
+  const enabledToggles = enabled.filter((name): name is RichTextToggle => name !== "heading");
+  const update = (state: GardState) => {
+    const block = state.sel.head.parent.node;
+    updateToolbar({
+      active: enabledToggles.filter(name => toggles[name].button.active?.(state)),
+      heading: block.type === Heading ? Number(block.tag.param) : 0,
+      canUndo: undoDepth(state) > 0,
+      canRedo: redoDepth(state) > 0,
+      canClear: removeMarks(state, true).length > 0,
+    });
+  };
+  const editor = Wordgard.create({
+    parent: host,
+    doc: normalizeRichTextHtml(value),
+    config: [
+      blockDoc(), paragraph(), lineBreak(), history(), editorChrome, field.of(fieldState(settings)),
+      enabled.map(name => name === "heading" ? heading() : toggles[name].extension()),
+      Wordgard.clipboardInputHTMLFilter.of(normalizeRichTextHtml),
+      Wordgard.domEventHandler("beforeinput", (event, view) => {
+        if (view.editable) return false;
+        event.preventDefault();
+        return true;
+      }),
+      Wordgard.transactionListener.of((transactions, view) => {
+        if (transactions.some(transaction => transaction.docChanged)) {
+          const doc = view.state.doc;
+          // Empty paragraphs at the end carry no content; Firefox leaves one after a code block.
+          change(doc.textContent().trim() ? serialize(doc).toHTML().replace(/(?:<p>(?:<br\s*\/?>)?<\/p>)+$/, "") : "");
+        }
+        update(view.state);
+      }),
+    ],
+  });
+  update(editor.state);
+  /**
+   * Focuses the editor for a toolbar command without losing the selection.
+   * WebKit collapses the browser selection while focus is in the toolbar, and
+   * focusing would otherwise take that collapsed selection as the editor's.
+   */
+  const focusKeepingSelection = () => {
+    const selection = editor.state.selection;
+    editor.focus();
+    if (editor.state.selection !== selection) editor.dispatch({ selection });
+  };
+  // Keyboard focus coming back from the toolbar (Tab, Escape) keeps the selection the editor had, as a
+  // textarea does; a click into the text places the caret where it lands instead.
+  let kept: { readonly selection: typeof editor.state.selection; readonly doc: typeof editor.state.doc } | undefined;
+  let pointer = false;
+  const content = editor.contentDOM;
+  const toolbarHost = host.parentElement ?? host;
+  content.addEventListener("pointerdown", () => { pointer = true; });
+  content.addEventListener("focusout", () => { kept = { selection: editor.state.selection, doc: editor.state.doc }; });
+  host.addEventListener("focusin", event => {
+    const from = event.relatedTarget, clicked = pointer;
+    pointer = false;
+    if (event.target !== content || clicked || !kept || !(from instanceof Node) || content.contains(from) || !toolbarHost.contains(from)) return;
+    if (editor.state.doc === kept.doc && editor.state.selection !== kept.selection) editor.dispatch({ selection: kept.selection });
+  });
+  return {
+    focus: () => editor.focus(),
+    hasFocus: () => editor.hasFocus,
+    configure: (settings: RichTextSettings) => editor.dispatch({ effects: field.reconfigure(fieldState(settings)) }),
+    toggle: (format: RichTextToggle) => {
+      if (!editor.editable || !enabled.includes(format)) return;
+      focusKeepingSelection();
+      const button = toggles[format].button;
+      const run = format === "codeBlock" && button.active?.(editor.state) ? paragraph.button.run : button.run;
+      Command.dispatch(editor, run);
+    },
+    setHeading: (level: number) => {
+      if (!editor.editable || !enabled.includes("heading")) return;
+      focusKeepingSelection();
+      Command.dispatch(editor, setTextblockType, level ? Heading.of(level) : Paragraph);
+    },
+    action: (name: RichTextAction) => {
+      if (!editor.editable) return;
+      focusKeepingSelection();
+      if (name === "clear") {
+        const changes = removeMarks(editor.state);
+        if (changes.length) editor.dispatch({ changes, userEvent: "mark.remove" });
+      } else {
+        Command.dispatch(editor, name === "undo" ? undo : redo);
+      }
+    },
+    destroy: () => editor.dom.remove(),
+  };
+}

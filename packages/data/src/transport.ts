@@ -28,21 +28,59 @@ export interface ODataResponse {
 
 export type Transport = (request: ODataRequest) => Promise<ODataResponse>;
 
-/** A transport over `fetch` to `serviceRoot`, with or without a trailing slash. */
-export function fetchTransport(serviceRoot: string, init?: RequestInit): Transport {
+/** Why a request never got an HTTP response. */
+export type NetworkFailure = "unreachable" | "timeout";
+
+/**
+ * A request that produced no HTTP response: the host couldn't be reached, the
+ * connection dropped, or the transport's timeout elapsed. `cause` is the
+ * underlying error. A caller's abort is never a `NetworkError`.
+ */
+export class NetworkError extends Error {
+  readonly reason: NetworkFailure;
+
+  constructor(reason: NetworkFailure, message?: string, cause?: unknown) {
+    super(message ?? (reason === "timeout" ? "The request timed out" : "The service could not be reached"), { cause });
+    this.name = "NetworkError";
+    this.reason = reason;
+  }
+}
+
+export interface FetchTransportOptions {
+  /** Milliseconds a request may take, body included, before it fails with a `NetworkError` of reason `"timeout"`. */
+  readonly timeout?: number;
+}
+
+/**
+ * A transport over `fetch` to `serviceRoot`, with or without a trailing slash.
+ * A failed `fetch` becomes a `NetworkError`; an abort through a signal stays an abort.
+ */
+export function fetchTransport(serviceRoot: string, init?: RequestInit, options: FetchTransportOptions = {}): Transport & { readonly serviceRoot: string } {
   const root = serviceRoot.replace(/\/+$/, "");
-  return async (request) => {
+  const transport: Transport = async (request) => {
     const init2: RequestInit = { ...init, method: request.method };
     const merged = new Headers(init?.headers);
     for (const [name, value] of Object.entries(request.headers ?? {})) merged.set(name, value);
     init2.headers = merged;
-    if (request.signal) init2.signal = init?.signal ? AbortSignal.any([init.signal, request.signal]) : request.signal;
+    const callers = [init?.signal, request.signal].filter((s): s is AbortSignal => s != null);
+    const timer = options.timeout === undefined ? undefined : AbortSignal.timeout(options.timeout);
+    const signals = timer ? [...callers, timer] : callers;
+    if (signals.length) init2.signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
     if (request.body !== undefined) init2.body = request.body;
-    const res = await fetch(`${root}/${request.url}`, init2);
-    const headers: Record<string, string> = {};
-    res.headers.forEach((value, name) => {
-      headers[name.toLowerCase()] = value;
-    });
-    return { status: res.status, headers, body: await res.text() };
+    try {
+      const res = await fetch(`${root}/${request.url}`, init2);
+      const headers: Record<string, string> = {};
+      res.headers.forEach((value, name) => {
+        headers[name.toLowerCase()] = value;
+      });
+      return { status: res.status, headers, body: await res.text() };
+    } catch (e) {
+      if (callers.some((s) => s.aborted)) throw e;
+      if (timer?.aborted) throw new NetworkError("timeout", undefined, e);
+      if (e instanceof Error && e.name === "AbortError") throw e;
+      throw new NetworkError("unreachable", undefined, e);
+    }
   };
+  // The root the links of its own service may name.
+  return Object.assign(transport, { serviceRoot: root });
 }

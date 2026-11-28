@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { permits, policyPermits, type GridPolicy } from "../src/grid/policy.ts";
+import { columnDiscoverable, permits, policyPermits, type GridPolicy } from "../src/grid/policy.ts";
 
 describe("grid policy", () => {
   test("an absent entry takes the capability's default", () => {
@@ -62,4 +62,17 @@ describe("grid policy", () => {
     expect(policyPermits(policy, "freezable", "note", true)).toBe(false);
     expect(policyPermits(policy, "freezable", "hours", true)).toBe(false);
   });
+});
+
+test("column discovery refuses branch descendants without changing ordinary capabilities", () => {
+  const policy: GridPolicy = { fields: { "owner/identity": { discoverable: false } } };
+  expect(columnDiscoverable(policy, "owner/name")).toBe(true);
+  expect(columnDiscoverable(policy, "owner/identity")).toBe(false);
+  expect(columnDiscoverable(policy, "owner/identity/name")).toBe(false);
+  expect(columnDiscoverable({ fields: { "owner/identity": { discoverable: false }, "owner/identity/name": { discoverable: true } } }, "owner/identity/name")).toBe(false);
+  expect(columnDiscoverable({}, "owner/id_ref/name")).toBe(true);
+  expect(policyPermits(policy, "hideable", "owner/identity/name", true)).toBe(true);
+  expect(columnDiscoverable({ discoverable: false }, "owner/name")).toBe(false);
+  expect(columnDiscoverable({ discoverable: ["owner", "owner/name"] }, "owner/name")).toBe(true);
+  expect(columnDiscoverable({ discoverable: ["owner/name"] }, "owner/name")).toBe(false);
 });

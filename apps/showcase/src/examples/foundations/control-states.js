@@ -26,6 +26,22 @@ render(html`
   <aster-number-field .label=${"Quantity"} .labelled=${true} .value=${"3"} .min=${0} .stepButtons=${true}></aster-number-field>
   <aster-number-field .label=${"Invalid quantity"} .labelled=${true} .value=${"-1"} .min=${0} .stepButtons=${true}></aster-number-field>
 `, document.querySelector("#fields"));
+const copyReference = {
+  label: "Copy project reference", icon: "copy",
+  run: async ({ text }) => {
+    const status = document.querySelector("#field-action-status");
+    try {
+      await navigator.clipboard.writeText(text);
+      status.textContent = "Project reference copied.";
+    } catch {
+      status.textContent = "Couldn't copy the project reference.";
+    }
+  },
+};
+render(html`
+  <aster-field .label=${"Project reference"} .labelled=${true} .value=${"PRJ-1042"} .readOnly=${true}
+    .actions=${[copyReference]}></aster-field>
+`, document.querySelector("#field-actions"));
 render(html`
   <aster-button .label=${"Save"} .variant=${"primary"}></aster-button>
   <aster-button .label=${"Cancel"}></aster-button>

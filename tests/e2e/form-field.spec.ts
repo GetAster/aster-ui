@@ -120,6 +120,54 @@ test("session defaults yield to model rules while Form restrictions only narrow 
   await expect(form(page).locator('[data-field="name"] .aster-hint')).toContainText("A page rule unlocked this.");
 });
 
+test("a section without a title is a plain grid, and a text field takes a trailing action", async ({ page }) => {
+  await dataPage(page);
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const records = ctx.collection({ set: "FormRecords", orderBy: [{ field: "id" }] }, { pageSize: 5 });
+    await records.ensure(0, 5);
+    const edit = new lib.EditModel(ctx, "FormRecords", records.keys.value[0]);
+    const button = document.createElement("button");
+    button.textContent = "Invite";
+    const element = document.createElement("aster-form") as HTMLElement & Record<string, any>;
+    element.id = "e2e-form";
+    element.model = edit;
+    element.saveOnEnter = true;
+    element.sections = [{ columns: 1, items: [{ field: "name", title: "Invite by name", trailing: button }, "budget"] }];
+    (globalThis as any).e2eSubmits = 0;
+    element.addEventListener("form-submit", (e: Event) => { e.preventDefault(); (globalThis as any).e2eSubmits++; });
+    document.body.append(element);
+  });
+  await expect(form(page).locator("aster-section")).toHaveCount(0);
+  await expect(form(page).locator(".aster-form-grid")).toHaveCount(1);
+  await expect(form(page).getByRole("textbox", { name: "Invite by name" })).toBeVisible();
+  await expect(form(page).locator('[data-field="name"] .aster-field-row').getByRole("button", { name: "Invite" })).toBeVisible();
+  await form(page).getByRole("textbox", { name: "Invite by name" }).press("Enter");
+  expect(await page.evaluate(() => (globalThis as any).e2eSubmits)).toBe(1);
+  // A titled section still collapses.
+  await page.evaluate(() => { (document.querySelector("#e2e-form") as any).sections = [{ title: "Basics", items: ["name"] }]; });
+  await expect(form(page).locator("aster-section")).toHaveCount(1);
+});
+
+test("read-only timestamp fields use the shared date and time format by default", async ({ page }) => {
+  await dataPage(page);
+  const formatted = await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const records = ctx.collection({ set: "FormRecords", orderBy: [{ field: "id" }] }, { pageSize: 5 });
+    await records.ensure(0, 5);
+    const edit = new lib.EditModel(ctx, "FormRecords", records.keys.value[0]);
+    const form = document.createElement("aster-form");
+    Object.assign(form, { id: "e2e-form", model: edit, sections: [{ title: "Details", items: ["createdAt"] }] });
+    document.body.append(form);
+    return lib.absoluteTime("2026-01-05T09:00:00Z");
+  });
+  const timestamp = form(page).getByRole("textbox", { name: "Created" });
+  await expect(timestamp).toHaveAttribute("readonly", "");
+  await expect(timestamp).toHaveValue(formatted);
+});
+
 test("a field takes a label, hint, placeholder and typed or custom editor override", async ({ page }) => {
   await dataPage(page);
   await page.evaluate(async () => {

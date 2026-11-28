@@ -1,0 +1,22 @@
+export const richTextFormats = ["bold", "italic", "strikethrough", "heading", "bulletList", "orderedList", "blockquote", "inlineCode", "codeBlock"] as const;
+export type RichTextFormat = typeof richTextFormats[number];
+export type RichTextToggle = Exclude<RichTextFormat, "heading">;
+export type RichTextAction = "undo" | "redo" | "clear";
+
+export interface RichTextToolbar {
+  readonly active: readonly RichTextToggle[];
+  readonly heading: number;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+  readonly canClear: boolean;
+}
+
+export interface RichTextSettings {
+  readonly label: string;
+  readonly id?: string;
+  readonly describedBy?: string;
+  readonly disabled?: boolean;
+  readonly readOnly?: boolean;
+  readonly required?: boolean;
+  readonly invalid?: boolean;
+}

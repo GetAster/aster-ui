@@ -378,8 +378,8 @@ The bar's accessible name. Default `"Resize"`. Name what is resized, such as
 ## attr:Split.persist
 
 A name under which to keep the width, and whether the pane is collapsed, for
-this person in the browser's local storage (key `aster-split:<name>`). Setting
-it reads any stored value at once and, if there is one, uses it as `width`
+this person in [[attr:Split.preferences]] (key `aster-split:<name>`; this
+browser's local storage by default). Setting it reads any stored value at once and, if there is one, uses it as `width`
 (clamped) and `collapsed`; after that, every drag, key press and press of the
 collapse control stores them. A stored collapsed state applies only while the
 split is `collapsible`, so a pane is never hidden without a control to bring
@@ -390,8 +390,18 @@ is set, including after the split is connected, and replaces the current
 width. The width asked for (by `width`, a stored value, a drag or a key) is kept
 apart from the width shown, which is always inside `min` and `max`, so the
 order of `min`, `max`, `width` and `persist` doesn't matter and a later change
-to `min` or `max` re-clamps. Storage that is unavailable or full is ignored,
+to `min` or `max` re-clamps. A store that can't save is ignored,
 and the width simply isn't kept.
+
+## attr:Split.preferences
+
+The [[class:Preferences]] that `persist` reads and writes. Unset, the split uses
+the nearest preferences provided on it or an ancestor with
+`providePreferences(element, preferences)`, and otherwise this browser's
+`localStorage`. The stored value is read again when the split connects, in case
+the nearest preferences differ from those found before it was in the page.
+Setting it re-reads the stored value from the new store. A JavaScript object,
+supplied to a composition as a registered instance.
 
 ## class:Carousel
 
@@ -509,8 +519,10 @@ The sized pane ([[attr:Split.pane]]) collapses. Where the control sits is
 ## attr:Split.collapsed
 
 Default false. Collapsed pane DOM remains mounted and inert; the preferred
-expanded size is preserved. Collapsing focused content moves focus to the bar,
-or, where the bar is hidden, to the collapse control or the other pane.
+expanded size is preserved. With a built-in restore button, the resize bar is
+hidden while collapsed. Focus moves to the restore button if it was on the
+resize bar or inside the pane. With a host-provided control, the separator can
+still restore the pane with Enter and does not show a resize cursor or line.
 
 ## object:SplitChrome
 

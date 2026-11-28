@@ -1,9 +1,15 @@
+export { actionIcons } from "./action-icons.ts";
 export { ProgressStatus } from "./progress/status.ts";
 export { provideProgressPolicy, progressPolicyOf } from "./progress/policy.ts";
 export { asterComponents } from "./composition/builtins.ts";
-export { Sidebar, sidebarItems, type SidebarItem } from "./sidebar/sidebar.ts";
+export { Sidebar, sidebarItems, type SidebarItem, type SidebarOrientation } from "./sidebar/sidebar.ts";
 export { AsterElement, define, each, uid, provideScope, read, scopeOf, type Bindable, type View } from "./base/element.ts";
-export { Composite, compositeComponent, type CompositeOptions, type CompositeChildHandle, type CompositePlacement } from "./composition/composite.ts";
+export { styles, type StyleEntries } from "./base/styles.ts";
+export { claimInset, type InsetClaim, type MeasuredInset } from "./base/insets.ts";
+export { anchorName, anchorPlace } from "./overlay/anchor.ts";
+export { localPreferences, setDefaultPreferences, defaultPreferences } from "./preferences/local.ts";
+export { providePreferences, preferencesOf } from "./preferences/scope.ts";
+export { Composite, compositeComponent, type CompositeOptions, type CompositeChildHandle, type CompositePlacement, type PlaceOptions } from "./composition/composite.ts";
 export { CommandBar } from "./composition/command-bar.ts";
 export { defineCompositeRegistry, defineCompositeRenderer, CompositeAuthoring, type RegistryCatalog, type CompositeDiagnostic, type CompositeCompletion } from "./composition/authoring.ts";
 export { defineElement, elementProperty, type ElementProperty, type ElementProperties, type ElementValues, type DeclaredElement } from "./composition/element.ts";
@@ -14,8 +20,9 @@ export { CaretGroup } from "./caret/caret-group.ts";
 export { Tabs, type TabItem } from "./tabs/tabs.ts";
 export { TileGrid, type TileContent, type TileState, type TileRenderer, type TilePresenter, type TileOpenDetail } from "./tile-grid/tile-grid.ts";
 export { Listbox, type ListboxChrome, type RowMenuDetail, type RowRenderer } from "./listbox/listbox.ts";
-export { Button, type ButtonPopup, type ButtonSize, type ButtonTone } from "./button/button.ts";
+export { Button, type ButtonLayout, type ButtonPopup, type ButtonSize, type ButtonTone } from "./button/button.ts";
 export { Field } from "./field/field.ts";
+export type { FieldAction, FieldActionContext } from "./field/actions.ts";
 export { Switch, type SwitchBinding } from "./switch/switch.ts";
 export { Dialog } from "./dialog/dialog.ts";
 export { Window, type WindowChrome, type WindowState, type WindowBounds, type WindowPlacement, type WindowAnchor, type WindowSide } from "./window/window.ts";
@@ -26,6 +33,7 @@ export type { DashboardMount, DashboardSession, DashboardWidgetType } from "./da
 export { Toaster, announce, type ToastAction, type ToastBlock, type ToastChangeDetail, type ToastDismissReason, type ToastHold, type ToastHoldSource, type ToastInline, type ToastOptions, type ToastPatch, type ToastPromiseMessages, type ToastPromiseOptions, type ToastVariant, type ToasterChrome, type ToasterFeature, type ToasterPolicy } from "./toast/toast.ts";
 export { Menu, type MenuItem } from "./menu/menu.ts";
 export { morph, setScheme } from "./motion.ts";
+export { platformSupport, type PlatformSupport } from "./platform/support.ts";
 export { absoluteTime, formatFigure, relativeTime, type FigureContext, type NumberFormatStyle, type ValueFormat, type ValueFormatter } from "./format.ts";
 export { Meter, type MeterChrome, type MeterLabels, type MeterState, type MeterThreshold } from "./meter/meter.ts";
 export { Slider, type SliderChrome, type SliderFilter, type SliderTicks } from "./slider/slider.ts";
@@ -54,6 +62,7 @@ export { controlFor, type FormControl, type FormControlContext, type FormControl
 export { Split, type SplitChrome, type SplitLabels } from "./split/split.ts";
 export { ListEditor, type ListColumn, type ListEditing, type ListEditorChrome, type ListResponsive } from "./list-edit/list-edit.ts";
 export { Grid, type GridChrome, type GridCsvOptions, type GridFeature, type GridScrollAlign, type GridSummary, type GridToolbar, type Expansion, type ExpansionEditor, type GridTree, type Lookup, type RowControl, type RowState } from "./grid/grid.ts";
+export type { GridTreeMove, GridTreeReorder, GridTreeReparent } from "./grid/tree-move.ts";
 export { GRID_LABEL_DEFAULTS, type CellClass, type CellClassRule, type CellStyleContext, type ClassNames, type ColumnAlign, type ColumnFormat, type ColumnPresentation, type ColumnValueMap, type GridLabel, type GridLabels, type GridPresentation, type Hilite, type MappedValue, type PresentationTone, type RowClass, type RowClassRule, type RowStyleContext, type StyleDecoration, type ValueMapValue, type ValueMatch, type ValueMatchOperator } from "./grid/appearance.ts";
 export { RowHeights } from "./grid/rows.ts";
 export { TreeNavigator } from "./tree/navigator.ts";
@@ -65,7 +74,7 @@ export { echartsAdapter, echartsColors, type EChartsAdapterOptions, type ECharts
 export { Slicer } from "./slicer/slicer.ts";
 export { defaultView, sortBy, viewQuery, type GridColumn, type GridView, type ViewCapabilities } from "./grid/view.ts";
 export type { Capability, CapabilityValue, FieldPolicy, GridPolicy } from "./grid/policy.ts";
-export { COMPONENT_VARS, COMPONENT_VAR_NAMES, DENSITIES, DENSITY, DENSITY_NAMES, TOKENS, TOKEN_NAMES } from "./styles/contract.ts";
+export { COMPONENT_VARS, COMPONENT_VAR_NAMES, DENSITIES, DENSITY, DENSITY_NAMES, HOST_VAR_NAMES, TOKENS, TOKEN_NAMES } from "./styles/contract.ts";
 
 export { CompositeSessions, type CompositeSessionsOptions, type CompositeKeyedSession } from "./composition/sessions.ts";
 
@@ -73,8 +82,10 @@ export { presentField, fieldText, resolveFieldPresentation, validateFieldPresent
 export type { FieldPresentation, FieldPresentations, FieldPresentationContext, FieldFormat, FieldValueMap } from "./field/presentation.ts";
 
 export { FieldSelection } from "./field-selection/field-selection.ts";
-export { FieldSelectionModel, type FieldSelectionSource, type FieldSelectionOption, type FieldSelectionFilter, type FieldSelectionPolicy, type FieldSelectionChange, type SelectedField, type FieldSelectionRow } from "./field-selection/model.ts";
-export { validateFieldSelectionChrome, validateFieldSelectionSource, validateFieldSelectionValue, validateFieldSelectionFilter, validateFieldSelectionDepth, validateFieldSelectionFields, validateFieldSelectionPolicy } from "./field-selection/config.ts";
+export { FieldSelectionModel, foreignKeyRelationship, fieldPathReachable, type FieldSelectionSource, type FieldSelectionOption, type FieldSelectionFilter, type FieldSelectionPolicy, type FieldSelectionChange, type SelectedField, type FieldSelectionRow, type FieldSelectionRelationships, type FieldSelectionOffered } from "./field-selection/model.ts";
+export { validateFieldSelectionChrome, validateFieldSelectionRelationships, type FieldSelectionChrome, validateFieldSelectionSource, validateFieldSelectionValue, validateFieldSelectionFilter, validateFieldSelectionDepth, validateFieldSelectionFields, validateFieldSelectionPolicy } from "./field-selection/config.ts";
 
 export { gridHeaderControls, gridSortMenu, type GridHeaderControlsOptions, type GridSortMenuLabels, type GridSortMenuOptions } from "./grid/header.ts";
 export { policyPermits } from "./grid/policy.ts";
+
+export { bindFieldPresentations, type DisplayReference, type DisplayModel, type DisplayTypeDefinition, type DisplayFieldDefinition } from "./field/named-display.ts";

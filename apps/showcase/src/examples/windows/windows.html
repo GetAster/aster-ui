@@ -9,13 +9,11 @@ body { height:auto; min-height:100dvh; padding:24px; background:var(--aster-surf
 .workspace-header { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
 .workspace-header h2, .workspace-header p { margin:0; } .workspace-header p { font-size:12px; }
 .workspace-intro h2 { margin-top:0; } .workspace-intro p { color:var(--aster-text-2); max-width:65ch; }
-#tasks { display:flex; gap:8px; flex-wrap:wrap; } #tasks button[aria-pressed=true] { background:var(--aster-accent-soft); border-color:var(--aster-accent); }
-.aster-window-body { display:flex; flex-direction:column; gap:14px; } .aster-window-body p { margin:0; color:var(--aster-text-2); }
-.aster-window-body textarea { flex:1; min-height:100px; width:100%; padding:12px; border:1px solid var(--aster-rule); border-radius:var(--aster-r-ctl); background:var(--aster-sunk); color:var(--aster-text); font:inherit; resize:none; }
-.aster-window-body label { display:flex; flex-direction:column; gap:6px; }
-.aster-window-body .aster-field { background:var(--aster-sunk); }
+#tasks { display:flex; gap:8px; flex-wrap:wrap; }
+.window-content { display:flex; flex-direction:column; gap:14px; min-height:100%; } .window-content p { margin:0; color:var(--aster-text-2); }
+.window-content aster-field { flex:1; }
 .device-detail { display:grid; grid-template-columns:auto 1fr; gap:10px 20px; margin:0; } .device-detail dd { margin:0; }
-.aster-window-body footer { display:flex; align-items:center; gap:12px; margin-top:auto; }
+.window-content footer { display:flex; align-items:center; gap:12px; margin-top:auto; }
 a { color:var(--aster-accent); }
 @media(max-width:760px) { body { padding:12px; } .workspace-intro { padding:16px; } }
 </style><link rel="stylesheet" href="../../shared/navigation/showcase.css"></head><body><main>
@@ -29,10 +27,10 @@ a { color:var(--aster-accent); }
 <div class="workspace-header"><h2 id="workspace-title">Your workspace</h2><p id="workspace-status" role="status" aria-live="polite">Open a window to begin.</p></div>
 <p>Open a device and take notes beside it. Minimized windows stay in the task list. Unsaved notes ask before closing. Save the layout to reopen it after a refresh.</p>
 <div class="bar">
-<button type="button" class="aster-button" id="open-device">Open device</button>
-<button type="button" class="aster-button" id="open-notes">Open notes</button>
-<button type="button" class="aster-button" id="save-layout">Save layout</button>
-<button type="button" class="aster-button" id="restore-layout">Restore layout</button>
+<aster-button id="open-device"></aster-button>
+<aster-button id="open-notes"></aster-button>
+<aster-button id="save-layout"></aster-button>
+<aster-button id="restore-layout"></aster-button>
 </div>
 <div id="tasks" role="group" aria-label="Open windows"></div>
 </section>

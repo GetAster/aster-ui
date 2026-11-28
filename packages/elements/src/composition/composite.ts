@@ -8,7 +8,9 @@ import { checkContract, type CompositeResolver, type CompositeValues, type Compo
 
 import type { CompositeContractValues } from "./contracts.ts";
 
-export type CompositePlacement = (place: (child?: string) => HTMLElement) => TemplateResult;
+/** `fill`: the placed child takes all the room its parent gives it, instead of its own content size. */
+export interface PlaceOptions { readonly fill?: boolean }
+export type CompositePlacement = (place: (child?: string, options?: PlaceOptions) => HTMLElement) => TemplateResult;
 export interface CompositeOptions<I extends CompositeContract = CompositeContract> {
   readonly inputs?: CompositeContractValues<I>;
   readonly parentScope?: PageScope;
@@ -120,7 +122,7 @@ export class Composite<I extends CompositeContract = CompositeContract> {
       this.#activation(definition.layout, children, () => true, "definition.layout", activations);
       if (options.placement) {
         const placed = new Set<string>();
-        const template = options.placement(key => {
+        const template = options.placement((key, placeOptions) => {
           if (key === undefined) {
             for (const name of Object.keys(children)) {
               if (placed.has(name)) throw new CompositeError("placement", `duplicate placement '${name}'`);
@@ -130,7 +132,9 @@ export class Composite<I extends CompositeContract = CompositeContract> {
           }
           if (!Object.hasOwn(children, key)) throw new CompositeError("placement", `unknown child '${key}'`);
           if (placed.has(key)) throw new CompositeError("placement", `duplicate placement '${key}'`);
-          placed.add(key); return children[key]!.element;
+          placed.add(key);
+          children[key]!.element.toggleAttribute("data-fill", placeOptions?.fill === true);
+          return children[key]!.element;
         });
         render(template, this.element);
         this.lifetime.defer(() => render(nothing, this.element));

@@ -1,10 +1,15 @@
 import "@getaster/elements";
 import { DataContext } from "@getaster/data";
-import { Composite } from "@getaster/elements";
+import { Composite, platformSupport } from "@getaster/elements";
 import { createMockService } from "@getaster/mock";
 import compiled from "./screen.ui.yaml";
 import { authoring } from "./model.ts";
 import { metadata, seed } from "./mock.ts";
+
+if (process.env.NODE_ENV !== "production") {
+  const { missing } = platformSupport();
+  if (missing.length) console.warn(`Aster UI: this engine lacks ${missing.join(", ")}`);
+}
 
 const mock = await createMockService({
   metadata,

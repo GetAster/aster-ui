@@ -1,5 +1,11 @@
 import { nothing } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
+import type { StyleEntries } from "../base/styles.ts";
+import { watchKeyboard } from "../base/keyboard.ts";
+
+/** Stops of the keyboard watches on open popovers. */
+const watches = new WeakMap<HTMLElement, () => void>();
+const listening = new WeakSet<HTMLElement>();
 
 /**
  * Overlays live in the top layer, so no scroll container or section clips
@@ -7,15 +13,17 @@ import { ref } from "lit-html/directives/ref.js";
  * flipping at the viewport's edges (`.aster-popover` in elements.css). JS
  * only names the anchor and opens or closes the popover.
  *
- * Usage: the anchor gets `style=${anchorStyle(id)}`; the overlay gets
- * `popover="manual" class="aster-popover" style=${placeStyle(id)} ${openWhen(open)}`.
+ * Usage: the anchor gets `${styles(anchorName(id))}`; the overlay gets
+ * `popover="manual" class="aster-popover" ${styles(anchorPlace(id))} ${openWhen(open)}`.
+ * Both are entries for `styles`, so they combine with others:
+ * `${styles({ ...anchorPlace(id), "grid-template-columns": tracks })}`.
  */
-export function anchorStyle(id: string): string {
-  return `anchor-name: --${id}`;
+export function anchorName(id: string): StyleEntries {
+  return { "anchor-name": `--${id}` };
 }
 
-export function placeStyle(id: string): string {
-  return `position-anchor: --${id}`;
+export function anchorPlace(id: string): StyleEntries {
+  return { "position-anchor": `--${id}` };
 }
 
 /**
@@ -30,6 +38,20 @@ export function openWhen(open: boolean) {
       const showing = el.matches(":popover-open");
       if (open && !showing) el.showPopover();
       else if (!open && showing) el.hidePopover();
+      if (open && !watches.has(el)) {
+        watches.set(el, watchKeyboard(el));
+        if (!listening.has(el)) {
+          listening.add(el);
+          el.addEventListener("toggle", () => {
+            if (el.matches(":popover-open")) return;
+            watches.get(el)?.();
+            watches.delete(el);
+          });
+        }
+      } else if (!open) {
+        watches.get(el)?.();
+        watches.delete(el);
+      }
     };
     if (el.isConnected) sync();
     else queueMicrotask(sync);

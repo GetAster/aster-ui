@@ -9,6 +9,7 @@
   :root {
     --aster-font-ui: "Bricolage Grotesque Variable", "Bricolage Grotesque", "Bricolage Grotesque Fallback", ui-sans-serif, system-ui, sans-serif;
     --aster-font-figure: "Fraunces Variable", "Fraunces", "Fraunces Fallback", "Fraunces Fallback Times", ui-serif, Georgia, serif;
+    --aster-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --aster-font-size: 13px;
     --aster-line: 1.45;
     --aster-weight: 450;

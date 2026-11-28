@@ -3,7 +3,7 @@
 // templates, HTML and CSS for native controls Aster provides as elements, and
 // for CSS that restyles Aster or bypasses its theme tokens. Rules and the
 // aster-allow comment that silences one are in docs/guide/aster-lint.md.
-// Exits 1 on any finding, 2 on a usage error.
+// Exits 1 on blocking findings, 2 on a usage error. Recommendations are advisory.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
@@ -50,6 +50,7 @@ function* files(path: string): Generator<string> {
 }
 
 const findings: Finding[] = [];
+const recommendations: Finding[] = [];
 const allowances: Allowance[] = [];
 let checked = 0;
 for (const root of paths) for (const file of files(root)) {
@@ -58,10 +59,12 @@ for (const root of paths) for (const file of files(root)) {
   if (!report) continue;
   checked++;
   findings.push(...report.findings);
+  recommendations.push(...report.recommendations);
   allowances.push(...report.allowances);
 }
 for (const f of findings) console.log(`${f.file}:${f.line}:${f.column}  ${f.rule}  ${f.message}`);
+for (const f of recommendations) console.log(`${f.file}:${f.line}:${f.column}  recommendation ${f.rule}  ${f.message}`);
 if (listAllowances) for (const a of allowances) console.log(`allowed ${a.file}:${a.line}  ${a.rules.join(", ")}: ${a.reason || "(no reason)"}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-console.log(`${findings.length ? "✗" : "✓"} ${plural(checked, "file")} checked, ${plural(findings.length, "problem")}, ${plural(allowances.length, "allowance")}`);
+console.log(`${findings.length ? "✗" : "✓"} ${plural(checked, "file")} checked, ${plural(findings.length, "problem")}, ${plural(recommendations.length, "recommendation")}, ${plural(allowances.length, "allowance")}`);
 process.exit(findings.length ? 1 : 0);

@@ -97,8 +97,10 @@ test("static field permissions reject hidden aliases and preserve readable and w
     const r = await get(s, "Lines?$compute=UnitPrice as Renamed&$select=ID,Renamed", accept);
     expect(r.status).toBe(permission === "Write" || permission === "None" ? 403 : 200);
     const write = await s.transport({ method: "PATCH", url: "Lines(1)", headers: { "Content-Type": "application/json", "If-Match": "*" }, body: JSON.stringify({ UnitPrice: "1.00" }) });
-    expect(write.status).toBe(permission === "Read" || permission === "None" ? 400 : 204);
+    // A field the caller can read but not write is Forbidden; one hidden from the caller stays a 400.
+    expect(write.status).toBe(permission === "Read" ? 403 : permission === "None" ? 400 : 204);
     if (write.status === 400) expect(json(write).error.details[0].code).toBe("ReadOnly");
+    if (write.status === 403) expect(json(write).error).toMatchObject({ code: "Forbidden", target: "UnitPrice" });
   }
 });
 

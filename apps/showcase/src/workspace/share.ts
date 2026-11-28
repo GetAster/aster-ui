@@ -1,6 +1,6 @@
 import { signal } from "@preact/signals-core";
 import { EditModel, keyText, type DataContext, type Entity, type Rule } from "@getaster/data";
-import { announce, each, type Button, type Dialog, type Field } from "@getaster/elements";
+import { announce, each, type Button, type Dialog, type Field, type FormSection, styles } from "@getaster/elements";
 import { html } from "lit-html";
 import type { Model } from "./model.ts";
 
@@ -42,9 +42,8 @@ export class Share {
         ${this.#people()}
       </div>
       <div class="share-view" ?hidden=${view !== "link"}>
-        <nav class="crumbs" aria-label="You are in">
-          <button type="button" @click=${() => swap("invite")}>Share Projects</button><span aria-hidden="true">/</span>
-        </nav>
+        <aster-breadcrumbs class="crumbs" .label=${"You are in"}
+          .items=${[{ id: "invite", label: "Share Projects", activate: () => swap("invite") }, { id: "link", label: "Link settings" }]}></aster-breadcrumbs>
         <h2 id="link-title">Link settings</h2>
         <p>Anyone with the link can view these projects. Choose what else they can do.</p>
         ${this.#link()}
@@ -57,13 +56,16 @@ export class Share {
 
   #inviteForm() {
     const edit = this.invite.value;
-    return html`<form class="invite" novalidate @submit=${(e: SubmitEvent) => this.#submit(e)}>
-      <aster-field .model=${edit} .field=${"name"} .label=${"Invite by name or email"}
-        .placeholder=${"Name or email address"}
-        .trailing=${html`<aster-button .type=${"submit"} .label=${"Invite"} .busyLabel=${"Inviting…"} .busy=${edit.busy}></aster-button>`}>
-      </aster-field>
-    </form>`;
+    if (this.#inviteSections?.edit !== edit) {
+      const invite = html`<aster-button .label=${"Invite"} .busyLabel=${"Inviting…"} .busy=${edit.busy}
+        @click=${(e: Event) => void this.#submit((e.currentTarget as HTMLElement).closest("aster-form")!)}></aster-button>`;
+      this.#inviteSections = { edit, sections: [{ columns: 1, items: [{ field: "name", title: "Invite by name or email", labelled: false, placeholder: "Name or email address", trailing: invite }] }] };
+    }
+    return html`<aster-form class="invite" .model=${edit} .sections=${this.#inviteSections.sections} .saveOnEnter=${true}
+      @form-submit=${(e: Event) => (e.preventDefault(), void this.#submit(e.currentTarget as HTMLElement))}></aster-form>`;
   }
+
+  #inviteSections: { readonly edit: EditModel; readonly sections: readonly FormSection[] } | undefined;
 
   #people() {
     const members = this.#model.members.items.value.filter((m): m is Entity => m !== undefined);
@@ -76,7 +78,7 @@ export class Share {
           const person = m.personId === null ? undefined : this.#ctx.lookup("People", keyText([m.personId!])).value;
           const role = roles.find((r) => r.value === m.role)?.label ?? String(m.role);
           return html`<div class="person" role="listitem" data-copyable data-member=${String(m.id)}>
-            <i class="aster-avatar" style=${person ? `--hue:${person.hue}` : "--aster-identity-c:0"}></i>${m.name}<span>${role}</span>
+            <i class="aster-avatar" ${styles(person ? { "--hue": String(person.hue) } : { "--aster-identity-c": 0 })}></i>${m.name}<span>${role}</span>
           </div>`;
         },
       )}
@@ -102,9 +104,7 @@ export class Share {
       </div>`;
   }
 
-  async #submit(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    const form = e.currentTarget as HTMLFormElement;
+  async #submit(form: HTMLElement): Promise<void> {
     const field = form.querySelector<Field>("aster-field");
     const edit = this.invite.peek();
     if (edit.busy.peek()) return;

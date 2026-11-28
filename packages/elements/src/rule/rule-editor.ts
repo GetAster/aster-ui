@@ -1,4 +1,5 @@
 import type { ListEdit, ListRow, Value } from "@getaster/data";
+import { styles } from "../base/styles.ts";
 import type { ReadonlySignal } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
@@ -136,7 +137,7 @@ export class RuleEditor extends AsterElement {
     const isMessage = this.#messages.value && depth === 0;
     const ops: Option[] = GROUPS.map((value) => ({ value, label: opLabel(edit.type.field("op")?.allowedValues, value) }));
     return html`<div class="aster-rule-group" role="group" aria-labelledby=${headId} data-id=${row.id}
-        ?data-new=${row.isNew} ?data-removing=${row.removing} ?data-pending=${row.isNew || edit.dirty.value} style=${`--depth:${depth}`}>
+        ?data-new=${row.isNew} ?data-removing=${row.removing} ?data-pending=${row.isNew || edit.dirty.value} ${styles({ "--depth": depth })}>
       <div class="aster-rule-head" id=${headId}>
         ${row.removing || row.isNew ? html`<span class="aster-sr-only">${row.removing ? "To be removed:" : "New:"}</span>` : nothing}
         ${isMessage

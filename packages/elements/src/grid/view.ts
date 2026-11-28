@@ -1,4 +1,4 @@
-import type { Criteria, EntityType, Field, Query, SortKey } from "@getaster/data";
+import type { Criteria, EntityType, Field, Preferences, Query, SortKey } from "@getaster/data";
 
 export interface GridColumn {
   readonly field: string;
@@ -264,22 +264,17 @@ export interface SavedViews {
   readonly named: Readonly<Record<string, GridView>>;
 }
 
-/** Read from this browser; empty when storage is unavailable or holds something else. */
-export function loadViews(key: string): SavedViews {
-  try {
-    const raw = localStorage.getItem(`aster-grid:${key}`);
-    const parsed = raw ? (JSON.parse(raw) as SavedViews) : undefined;
-    return parsed && typeof parsed.named === "object" ? parsed : { named: {} };
-  } catch {
-    return { named: {} };
-  }
+/** Read from the preferences; empty when nothing is stored or it holds something else. */
+export function loadViews(preferences: Preferences, key: string): SavedViews {
+  const stored = preferences.get<SavedViews>(`aster-grid:${key}`);
+  return stored && typeof stored === "object" && stored.named && typeof stored.named === "object" ? stored : { named: {} };
 }
 
-export function storeViews(key: string, views: SavedViews): void {
+export function storeViews(preferences: Preferences, key: string, views: SavedViews): void {
   try {
-    localStorage.setItem(`aster-grid:${key}`, JSON.stringify(views));
+    preferences.set(`aster-grid:${key}`, views);
   } catch {
-    // Not kept; the view still applies until the page closes.
+    // Not JSON data; the view still applies until the page closes.
   }
 }
 

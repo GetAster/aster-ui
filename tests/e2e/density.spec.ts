@@ -35,7 +35,7 @@ async function measure(page: Page, density: Density): Promise<Measured> {
   const heights: Record<string, number> = {};
 
   await go(page, "#project/2");
-  heights["button"] = await height(page, "aster-button .aster-button");
+  heights["button"] = await height(page, "main aster-button .aster-button");
   heights["field"] = await height(page, "aster-field .aster-field");
   heights["select"] = await height(page, "aster-select .aster-field");
   heights["picker"] = await height(page, "aster-picker .aster-field");

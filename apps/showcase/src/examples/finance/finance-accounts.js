@@ -29,7 +29,7 @@ export function mountAccounts(root, finance) {
     render(html`<div class="finance-accounts">
       <dl class="aster-ledger finance-ledger">
         ${[["Assets", assets], ["Liabilities", liabilities], ["Equity", equity], ["Revenue", revenue], ["Expenses", expenses]].map(([title, amount]) => html`
-          <div class="aster-figure"><dt>${title}</dt><dd><span class="aster-big finance-num" data-figure=${String(title).toLowerCase()}>${pounds(amount)}</span></dd></div>`)}
+          <div class="aster-figure"><dt>${title}</dt><dd><span class="aster-big finance-figure" data-figure=${String(title).toLowerCase()}>${pounds(amount)}</span></dd></div>`)}
       </dl>
       <p class="finance-balance" data-state=${balanced ? "balanced" : "out"} role="status">
         <span aria-hidden="true">${balanced ? "✓" : "!"}</span>

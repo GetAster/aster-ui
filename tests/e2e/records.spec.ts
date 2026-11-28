@@ -1,4 +1,4 @@
-// M2 acceptance: the project and People pages, page rules, change tracking,
+// The project and People pages, page rules, change tracking,
 // layout and lazy loading.
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -246,7 +246,7 @@ test("the project and People pages load as separate chunks on first visit", asyn
   await visit(page, "#projects/active", "#projects-list [role=option]");
   const initial = scripts.length;
   await page.evaluate(() => (location.hash = "#project/1"));
-  await expect(page.locator("aster-form")).toBeVisible();
+  await expect(page.locator("aster-form").filter({ has: page.locator("aster-select") })).toBeVisible();
   expect(scripts.length).toBeGreaterThan(initial);
   const afterProject = scripts.length;
   await page.evaluate(() => (location.hash = "#people"));

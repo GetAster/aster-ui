@@ -1,4 +1,4 @@
-// M5: aster-carousel on Home: the APG carousel pattern, one card at a time
+// Aster-carousel on Home: the APG carousel pattern, one card at a time
 // on a phone, with no buttons when every card fits.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";

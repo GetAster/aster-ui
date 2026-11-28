@@ -55,11 +55,15 @@ for (const [name, options] of Object.entries(choices)) {
   control(name).options = options.map(([value, label]) => ({ value, label }));
   control(name).label = labels[name];
   control(name).value = state[name];
-  control(name).inert = true;
+  control(name).disabled = control(name).inert = true;
 }
-$("#query").value = state.q;
-$("#online").checked = state.online;
-$("#query").disabled = $("#online").disabled = true;
+Object.assign($("#query"), { label: "Find by name", placeholder: "Try ‘Studio’…", labelled: false, keyboard: "search", value: state.q, hostDisabled: true });
+Object.assign($("#online"), { label: "Online only", labelled: true, labelPosition: "end", checked: state.online, hostDisabled: true });
+for (const [id, label, variant] of [["edit", "Edit first selected"], ["clear", "Clear selection"], ["save", "Save changes", "primary"], ["cancel", "Discard draft"], ["simulate", "Toggle selected status"]]) {
+  $(`#${id}`).label = label;
+  if (variant) $(`#${id}`).variant = variant;
+}
+$("#edit").disabled = $("#clear").disabled = $("#simulate").disabled = true;
 const notify = () => {
   const url = new URL(location.href);
   for (const [key, value] of Object.entries(state)) url.searchParams.set(key, String(value));
@@ -78,6 +82,7 @@ try {
   table.ctx = ctx;
   const tiles = document.createElement("aster-tile-grid");
   tiles.virtualized = true;
+  tiles.contentAction = false;
   const active = signal(state.dataset);
   const currentSelection = signal();
   let model;
@@ -128,7 +133,7 @@ try {
     tiles.toggleAttribute("data-folders", folder);
     tiles.presentTile = row => ({ title: row.name, description: folder ? `${row.items} items, ${row.owner}` : `${row.platform}, ${row.online ? "Online" : "Offline"}` });
     tiles.renderTile = folder
-      ? row => html`<svg class="folder-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 15V10h14l5 5h19v25H5z"/></svg><strong class="folder-name">${row.name}</strong><span class="folder-meta">${row.items} items · ${row.owner}</span>`
+      ? row => html`<div class="folder-card"><svg class="folder-icon" viewBox="0 0 48 48" aria-hidden="true"><path d="M5 15V10h14l5 5h19v25H5z"/></svg><strong class="folder-name">${row.name}</strong><span class="folder-meta">${row.items} items · ${row.owner}</span></div>`
       : row => html`<div class="device-card"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="6" width="38" height="28" rx="3"/><path d="M16 42h16M24 34v8"/></svg><strong>${row.name}</strong><span>${row.platform} · ${row.owner}</span><span class="device-state" ?data-online=${row.online}>${row.online ? "Online" : "Offline"}</span></div>`;
     query(); bindSelection(); show();
   }
@@ -152,7 +157,7 @@ try {
     render(html``, $("#editor-out"));
     $("#save-actions").hidden = true;
     $("#edit").disabled = $("#simulate").disabled = !currentSelection.value.any.value;
-    for (const name of ["dataset", "selection"]) control(name).inert = false;
+    for (const name of ["dataset", "selection"]) control(name).disabled = control(name).inert = false;
   }
   function editRecord(key) {
     if (key === undefined || model || busy) return;
@@ -161,7 +166,7 @@ try {
     render(html`<aster-form .model=${model} .sections=${[{ title: "Edit record", columns: 1, items: ["name", folder ? "owner" : "platform"] }]}></aster-form>`, $("#editor-out"));
     $("#save-actions").hidden = false;
     $("#edit").disabled = $("#simulate").disabled = true;
-    for (const name of ["dataset", "selection"]) control(name).inert = true;
+    for (const name of ["dataset", "selection"]) control(name).disabled = control(name).inert = true;
     stopEditor = effect(() => { $("#save").disabled = model.busy.value || !model.dirty.value; $("#cancel").disabled = model.busy.value; });
     status("Editing a separate draft. Switch presentation to see that it stays open.");
     queueMicrotask(() => $("#editor-out input")?.focus());
@@ -188,7 +193,7 @@ try {
     finally { busy = false; syncActions(); }
   });
   for (const name of Object.keys(choices)) {
-    control(name).inert = false;
+    control(name).disabled = control(name).inert = false;
     control(name).addEventListener("change", event => {
       if (event.target !== control(name)) return;
       if (hasDraft() && ["dataset", "selection"].includes(name)) return;
@@ -205,11 +210,11 @@ try {
   }
   let debounce;
   const applyName = () => { clearTimeout(debounce); state.q = $("#query").value; query(); notify(); };
-  $("#query").disabled = $("#online").disabled = false;
+  $("#query").hostDisabled = $("#online").hostDisabled = false;
+  $("#online").addEventListener("change", () => { state.online = $("#online").checked; query(); notify(); });
   $("#query").addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(applyName, 180); });
   $("#query").addEventListener("change", applyName);
   $("#query").addEventListener("keydown", e => { if (e.key === "Enter") applyName(); });
-  $("#online").addEventListener("change", () => { state.online = $("#online").checked; query(); notify(); });
   tiles.addEventListener("tile-open", event => {
     if (busy) return;
     if (model) {

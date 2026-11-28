@@ -1,12 +1,14 @@
 import { html, nothing } from "lit-html";
 import { AsterElement, define, read, type Bindable, type View } from "../base/element.ts";
 
-/** A button's visual weight: neutral, accented, or destructive. */
-export type ButtonTone = "secondary" | "primary" | "danger";
+/** A button's visual weight: neutral, accented, destructive, or quiet (no frame until hovered). */
+export type ButtonTone = "secondary" | "primary" | "danger" | "quiet";
 /** What a button opens, as `aria-haspopup`. */
 export type ButtonPopup = "menu" | "dialog" | "listbox";
 /** A button's size on the density scale. */
 export type ButtonSize = "sm" | "md" | "lg";
+/** Where a button's label sits against its icon: beside it, or under it as a tab-bar item. */
+export type ButtonLayout = "inline" | "stacked";
 
 /**
  * A button with every state: rest, hover, pressed, focus, busy and
@@ -29,9 +31,11 @@ export class Button extends AsterElement {
   readonly #busy = this.prop<Bindable<boolean>>(false);
   readonly #popup = this.prop<ButtonPopup | undefined>(undefined);
   readonly #expanded = this.prop<Bindable<boolean> | undefined>(undefined);
+  readonly #pressed = this.prop<Bindable<boolean> | undefined>(undefined);
   readonly #confirming = this.prop(false);
   readonly #tone = this.prop<ButtonTone>("secondary");
   readonly #size = this.prop<ButtonSize>("md");
+  readonly #layout = this.prop<ButtonLayout>("inline");
   readonly #disabled = this.prop(false);
   readonly #type = this.prop<"button" | "submit">("button");
   readonly #icon = this.prop<View>(nothing);
@@ -86,7 +90,14 @@ export class Button extends AsterElement {
   set expanded(v: Bindable<boolean> | undefined) {
     this.#expanded.value = v;
   }
-  /** Sugar for `tone`: `"primary"` or `"secondary"`. A `"danger"` tone reads back as secondary. */
+  /** Makes it a toggle button: whether it's on, rendered as `aria-pressed` and drawn pressed in. The page flips it on `click`. Default `undefined`: an ordinary button. */
+  get pressed(): Bindable<boolean> | undefined {
+    return this.#pressed.value;
+  }
+  set pressed(v: Bindable<boolean> | undefined) {
+    this.#pressed.value = v;
+  }
+  /** Sugar for `tone`: `"primary"` or `"secondary"`. A `"danger"` or `"quiet"` tone reads back as secondary. */
   get variant(): "secondary" | "primary" {
     return this.#tone.value === "primary" ? "primary" : "secondary";
   }
@@ -99,7 +110,7 @@ export class Button extends AsterElement {
     return this.#tone.value;
   }
   set tone(v: ButtonTone) {
-    if (v !== "secondary" && v !== "primary" && v !== "danger") throw new TypeError('tone must be "secondary", "primary" or "danger"');
+    if (v !== "secondary" && v !== "primary" && v !== "danger" && v !== "quiet") throw new TypeError('tone must be "secondary", "primary", "danger" or "quiet"');
     this.#tone.value = v;
   }
   /** The button's size. Default `"md"`. */
@@ -109,6 +120,14 @@ export class Button extends AsterElement {
   set size(v: ButtonSize) {
     if (v !== "sm" && v !== "md" && v !== "lg") throw new TypeError('size must be "sm", "md" or "lg"');
     this.#size.value = v;
+  }
+  /** Where the label sits against the icon: `"inline"` beside it, or `"stacked"` under it, small, as a tab-bar item. Default `"inline"`. Without an icon, or with `labelled = false`, the layout has no effect. */
+  get layout(): ButtonLayout {
+    return this.#layout.value;
+  }
+  set layout(v: ButtonLayout) {
+    if (v !== "inline" && v !== "stacked") throw new TypeError('layout must be "inline" or "stacked"');
+    this.#layout.value = v;
   }
   /** The native disabled state: out of the tab order, and no click or submit. Default `false`. */
   get disabled(): boolean {
@@ -163,12 +182,14 @@ export class Button extends AsterElement {
     const icon = this.#icon.value;
     const iconOnly = !this.#labelled.value && icon !== nothing;
     const expanded = this.#expanded.value === undefined ? undefined : read(this.#expanded.value);
+    const pressed = this.#pressed.value === undefined ? undefined : read(this.#pressed.value);
     const name = iconOnly ? labels[showing] : undefined;
     return html`<button class="aster-button" type=${this.#type.value} data-tone=${this.#tone.value}
       data-variant=${this.#tone.value === "primary" ? "primary" : "secondary"} data-size=${this.#size.value}
-      ?data-icon-only=${iconOnly} ?disabled=${disabled}
+      data-layout=${!iconOnly && icon !== nothing ? this.#layout.value : "inline"} ?data-icon-only=${iconOnly} ?disabled=${disabled}
       aria-busy=${busy ? "true" : "false"} aria-disabled=${reason && !disabled ? "true" : nothing}
       aria-haspopup=${this.#popup.value ?? nothing} aria-expanded=${expanded === undefined ? nothing : expanded ? "true" : "false"}
+      aria-pressed=${pressed === undefined ? nothing : pressed ? "true" : "false"}
       aria-label=${name || nothing} title=${reason ?? (name || nothing)}>
       ${icon}
       ${iconOnly ? nothing : html`<span class="aster-label-swap">

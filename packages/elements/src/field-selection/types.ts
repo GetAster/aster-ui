@@ -5,9 +5,21 @@ export interface FieldSelectionOption {
   readonly label?: string;
 }
 
+/**
+ * A schema source may list its top-level fields in `root`, in the order to
+ * offer them; a root option may name a path the schema does not describe, as
+ * long as it has a label. Without `root`, every field of the entity type is
+ * offered.
+ */
 export type FieldSelectionSource =
-  | { readonly schema: Schema; readonly entitySet: string }
+  | { readonly schema: Schema; readonly entitySet: string; readonly root?: readonly FieldSelectionOption[] }
   | { readonly fields: readonly FieldSelectionOption[] };
+
+/** How top-level relationships appear; see `FieldSelectionModel.relationships`. */
+export type FieldSelectionRelationships = "rows" | "foreign-keys";
+
+/** Whether a field (`branch: false`) or relationship (`branch: true`) path is offered. */
+export type FieldSelectionOffered = (path: string, kind: { readonly branch: boolean; readonly collection: boolean }) => boolean;
 
 export type FieldSelectionFilter = "all" | "direct" | "related";
 
@@ -39,5 +51,7 @@ export interface FieldSelectionRow extends SelectedField {
   readonly collection: boolean;
   readonly expanded: boolean;
   readonly reason?: string;
+  /** A top-level foreign-key field's relationship, in `"foreign-keys"` mode. */
+  readonly attached?: { readonly path: string; readonly expanded: boolean; readonly selectedCount: number };
 }
 

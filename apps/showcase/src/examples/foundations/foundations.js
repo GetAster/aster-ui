@@ -7,6 +7,16 @@ import { createFolderPicker } from "./folder-picker.js";
 import { createMockService } from "@getaster/mock";
 
 const byId = id => document.getElementById(id);
+const toggle = (id, label, checked, change) => {
+  const check = byId(id);
+  Object.assign(check, { label, labelled: true, labelPosition: "end", checked });
+  check.addEventListener("change", e => change(e.target.checked));
+};
+Object.assign(byId("validate"), { label: "Validate project" });
+Object.assign(byId("narrow"), { label: "Use narrow container" });
+Object.assign(byId("show-error"), { label: "Reveal a validation error" });
+Object.assign(byId("reorder"), { label: "Reverse cards" });
+Object.assign(byId("view-all"), { label: "View all" });
 const folderPicker = createFolderPicker(byId("folder-picker"));
 window.folderPickerDemo = folderPicker;
 addEventListener("pagehide", () => folderPicker.dispose());
@@ -25,25 +35,25 @@ const split = byId("layout-split");
 Object.assign(split, { size: 280, min: 160, max: 520, label: "Resize project navigation", collapsible: true,
   start: html`<div class="layout-content"><h3>Project navigation</h3><aster-vertical-layout .gap=${"small"} .content=${html`<a href="#group-heading">Project budget</a><a href="#accordion-heading">Settings</a><a href="#path-heading">Workspace folders</a>`}></aster-vertical-layout></div>`,
   end: html`<aster-split id="level-split" .orientation=${"vertical"} .size=${135} .min=${80} .max=${240} .label=${"Resize project notes"}
-    .start=${html`<div class="layout-content"><h3>Project notes</h3><label class="demo-note">Working note<span class="aster-field aster-field-prose" data-ring-owner><textarea aria-label="Working note" placeholder="This note survives resizing and collapse"></textarea></span></label></div>`}
+    .start=${html`<div class="layout-content"><h3>Project notes</h3><aster-field .label=${"Working note"} .labelled=${true} .multiline=${true} .placeholder=${"This note survives resizing and collapse"}></aster-field></div>`}
     .end=${html`<div class="layout-content"><aster-horizontal-layout .gap=${"large"} .content=${html`<div><strong>Budget review</strong><p>Friday, 10:00</p></div><div><strong>Owner</strong><p>Alex Morgan</p></div>`}></aster-horizontal-layout></div>`}></aster-split>` });
 const inspector = byId("inspector-split");
 Object.assign(inspector, { pane: "end", size: 260, min: 200, max: 420, label: "Resize the inspector", collapsible: true,
   chrome: { collapse: "bar" }, labels: { collapse: "Hide the inspector", restore: "Show the inspector" },
   start: html`<div class="layout-content"><h3>Weekly throughput</h3><p>The work area takes whatever the inspector leaves.</p></div>`,
-  end: html`<div class="layout-content"><h3>Inspector</h3><label class="demo-note">Series label<span class="aster-field" data-ring-owner><input aria-label="Series label" value="Throughput"></span></label></div>` });
-byId("responsive").onchange = e => split.responsive = e.target.checked;
-byId("narrow").onclick = () => { const narrow = split.style.maxWidth !== "460px"; split.style.maxWidth = narrow ? "460px" : ""; byId("narrow").textContent = narrow ? "Use full container" : "Use narrow container"; };
+  end: html`<div class="layout-content"><h3>Inspector</h3><aster-field .label=${"Series label"} .labelled=${true} .value=${"Throughput"}></aster-field></div>` });
+toggle("responsive", "Stack in narrow containers", true, checked => { split.responsive = checked; });
+byId("narrow").onclick = () => { const narrow = !split.classList.contains("narrow"); split.classList.toggle("narrow", narrow); byId("narrow").label = narrow ? "Use full container" : "Use narrow container"; };
 
 const accordion = byId("settings");
 let lazyCalls = 0;
 accordion.items = [
-  { id: "general", heading: "General", body: html`<label class="demo-note">Workspace name<span class="aster-field" data-ring-owner><input aria-label="Workspace name" value="Design operations"></span></label>` },
-  { id: "notes", heading: "Notes", summary: html`<span>Created when first opened</span>`, create: () => { lazyCalls++; return html`<label class="demo-note">Private note<span class="aster-field aster-field-prose" data-ring-owner><textarea aria-label="Private note"></textarea></span></label>`; } },
+  { id: "general", heading: "General", body: html`<aster-field .label=${"Workspace name"} .labelled=${true} .value=${"Design operations"}></aster-field>` },
+  { id: "notes", heading: "Notes", summary: html`<span>Created when first opened</span>`, create: () => { lazyCalls++; return html`<aster-field .label=${"Private note"} .labelled=${true} .multiline=${true}></aster-field>`; } },
   { id: "limits", heading: "Limits", body: html`<aster-number-field id="limit" .label=${"Storage limit"} .labelled=${true} .value=${"10"} .min=${"0"} .max=${"100"} .suffixText=${"GB"}></aster-number-field>` },
   { id: "managed", heading: "Managed by administrator", disabled: true, body: html`<p>Contact your administrator.</p>` },
 ];
-byId("multiple").onchange = e => accordion.multiple = e.target.checked;
+toggle("multiple", "Allow multiple open sections", false, checked => { accordion.multiple = checked; });
 byId("show-error").onclick = () => { byId("limit").value = "-1"; };
 const path = byId("path");
 const hierarchy = byId("hierarchy");
@@ -62,14 +72,13 @@ const locationsById = new Map(locations.map(location => [location.id, location])
 const folderNotes = new Map();
 
 function locationContent(location) {
-  if (location.editable) return html`<label class="demo-note">Folder note
-    <span class="aster-field aster-field-prose" data-ring-owner><textarea aria-label=${`${location.title} note`}
-      .value=${folderNotes.get(location.id) ?? ""} @input=${e => folderNotes.set(location.id, e.target.value)}></textarea></span>
-    </label><button class="aster-button" type="button" @click=${e => showLocation(`${location.id}-details`, e.currentTarget)}>Open folder details</button>`;
+  if (location.editable) return html`<aster-field .label=${`${location.title} note`} .labelled=${true} .multiline=${true}
+      .value=${folderNotes.get(location.id) ?? ""} @input=${e => folderNotes.set(location.id, e.target.value)}></aster-field>
+    <aster-button class="hierarchy-action" .label=${"Open folder details"} @click=${e => showLocation(`${location.id}-details`, e.currentTarget)}></aster-button>`;
   if (location.id.endsWith("-details")) return html`<p>Shared with the project team.</p>`;
   const children = locations.filter(child => child.parent === location.id);
-  return html`<aster-vertical-layout .content=${html`${children.map(child => html`<button class="aster-button" type="button"
-    @click=${e => showLocation(child.id, e.currentTarget)}>${child.title} →</button>`)}`}></aster-vertical-layout>`;
+  return html`<aster-vertical-layout .content=${html`${children.map(child => html`<aster-button class="hierarchy-action" .label=${`${child.title} →`}
+    @click=${e => showLocation(child.id, e.currentTarget)}></aster-button>`)}`}></aster-vertical-layout>`;
 }
 
 // Breadcrumbs, child navigation and Back all change the same application-owned path.
@@ -84,10 +93,10 @@ hierarchy.addEventListener("back", e => showLocation(e.detail.id));
 
 const rail = byId("rail");
 rail.label = "Related projects";
-rail.slides = ["Spring launch", "Brand refresh", "Billing update"].map((label, i) => ({ id: String(i), label, view: html`<article class="demo-box"><h3>${label}</h3><p>${["Campaign assets and launch checklist", "Updated identity and shared templates", "Invoices, exports and reconciliation"][i]}</p><label class="demo-note">Quick note<span class="aster-field" data-ring-owner><input aria-label=${`Note for ${label}`} placeholder="Keep a note on this card"></span></label></article>` }));
+rail.slides = ["Spring launch", "Brand refresh", "Billing update"].map((label, i) => ({ id: String(i), label, view: html`<article class="demo-box rail-card"><h3>${label}</h3><p>${["Campaign assets and launch checklist", "Updated identity and shared templates", "Invoices, exports and reconciliation"][i]}</p><aster-field .label=${`Note for ${label}`} .labelled=${true} .placeholder=${"Keep a note on this card"}></aster-field></article>` }));
 byId("reorder").onclick = () => rail.slides = [...rail.slides].reverse();
-byId("rtl").onchange = e => { rail.dir = e.target.checked ? "rtl" : "ltr"; rail.show(0); };
-byId("view-all").onclick = () => { const all = byId("all-cards"); all.hidden = !all.hidden; byId("view-all").textContent = all.hidden ? "View all" : "Hide list"; render(html`<ul>${rail.slides.map(s => html`<li>${s.label}</li>`)}</ul>`, all); };
+toggle("rtl", "Right-to-left rail", false, checked => { rail.dir = checked ? "rtl" : "ltr"; rail.show(0); });
+byId("view-all").onclick = () => { const all = byId("all-cards"); all.hidden = !all.hidden; byId("view-all").label = all.hidden ? "View all" : "Hide list"; render(html`<ul>${rail.slides.map(s => html`<li>${s.label}</li>`)}</ul>`, all); };
 
 let model, ctx, collection, filters, betweenCollection;
 try {
@@ -114,7 +123,7 @@ try {
     .ticks=${100000} .format=${{ style: "currency", compact: true }} .chrome=${{ tickLabels: true }}
     .filter=${{ filters, by: "budget", field: "budget", set: "Projects", label: "Budget" }}></aster-slider>`, byId("between"));
   effect(() => { byId("group-output").textContent = model.dirty.value ? "Unsaved changes in this project" : "Project matches its saved values"; });
-  byId("lock-group").onchange = e => byId("budget-group").disabled = e.target.checked;
+  toggle("lock-group", "Disable group", false, checked => { byId("budget-group").disabled = checked; });
   byId("validate").onclick = () => { const valid = model.validate(); byId("group-output").textContent = valid ? "Project values are valid" : "Review the highlighted fields"; if (!valid) byId("budget-group").focus(); };
 } catch (error) { byId("group").textContent = error.message; byId("group").setAttribute("role", "alert"); }
 window.foundationsDemo = { exact, quantity, split, inspector, accordion, hierarchy, rail, get model() { return model; }, get lazyCalls() { return lazyCalls; } };

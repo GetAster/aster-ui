@@ -135,9 +135,11 @@ test("split axes, collapse and narrow-container adaptation retain DOM and drafts
   const before = await inner.getAttribute("aria-valuenow");
   await inner.press("ArrowDown");
   await expect.poll(() => inner.getAttribute("aria-valuenow")).not.toBe(before);
-  await bar.focus(); await bar.press("Enter");
-  await expect(bar).toHaveAttribute("aria-valuetext", "Collapsed");
   await bar.press("Enter");
+  await expect(bar).toBeHidden();
+  const restore = split.getByRole("button", { name: "Restore pane" });
+  await expect(restore).toBeFocused();
+  await restore.press("Enter");
   await expect(note).toHaveValue("Preserve while resizing");
   const expanded = await bar.getAttribute("aria-valuenow");
   const rect = await bar.boundingBox();
@@ -191,7 +193,7 @@ test("an end-pane split sizes, resizes, persists and collapses the end pane", as
   await input.fill("Kept while collapsed");
   await input.focus();
   await split.getByRole("button", { name: "Hide the inspector" }).click();
-  await expect(bar).toHaveAttribute("aria-valuetext", "Collapsed");
+  await expect(bar).toBeHidden();
   expect(await stored()).toEqual({ width: 316, collapsed: true });
   await expect(end).toHaveAttribute("inert", "");
   await expect(start).not.toHaveAttribute("inert", "");
@@ -265,10 +267,10 @@ test("a split's collapse control sits on the bar, in a toolbar or with the host"
   expect(edgeBox.x + edgeBox.width).toBeGreaterThan(splitBox.x + splitBox.width - 30);
   await edge.click();
   await expect(split).toHaveJSProperty("collapsed", false);
-  // Collapsing focused content moves focus to the bar while it is shown.
+  // Collapsing focused content moves focus to the restore button.
   await end.getByRole("textbox", { name: "Series label" }).focus();
   await split.evaluate((el: any) => { el.collapsed = true; });
-  await expect(bar).toBeFocused();
+  await expect(edge).toBeFocused();
   await split.evaluate((el: any) => { el.collapsed = false; });
   // Right to left mirrors the chevron.
   await split.evaluate(el => el.setAttribute("dir", "rtl"));
@@ -294,6 +296,9 @@ test("a split's collapse control sits on the bar, in a toolbar or with the host"
   await expect(split.getByRole("button")).toHaveCount(0);
   await bar.focus(); await bar.press("Enter");
   await expect(split).toHaveJSProperty("collapsed", true);
+  await expect(bar).toBeFocused();
+  await expect(bar).toHaveCSS("cursor", "default");
+  expect(await bar.evaluate(el => getComputedStyle(el, "::before").content)).toBe("none");
   await bar.press("Enter");
   const errors = await split.evaluate((el: any) => [() => { el.chrome = { collapse: "side" }; }, () => { el.chrome = { place: "bar" }; }, () => { el.labels = { hide: "x" }; }, () => { el.labels = { collapse: 1 }; }]
     .map(set => { try { set(); return "accepted"; } catch (error) { return (error as Error).name; } }));

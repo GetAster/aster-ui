@@ -48,7 +48,7 @@ export function createFolderPicker(host) {
 
   function remember(opener) {
     const list = host.querySelector(`[data-folder-list="${current.at(-1)}"]`);
-    const active = opener ?? document.activeElement;
+    const active = (opener ?? document.activeElement)?.closest?.("[data-node]");
     positions.set(current.at(-1), { top: list?.scrollTop ?? 0, node: list?.contains(active) ? active.dataset.node : positions.get(current.at(-1))?.node, action: list?.contains(active) ? active.dataset.action : positions.get(current.at(-1))?.action });
   }
 
@@ -100,11 +100,12 @@ export function createFolderPicker(host) {
         const picked = selected.has(entry.id);
         const reason = !picked && (entry.unavailable || (foldersOnly && !entry.directory ? "Choose a folder in folders-only mode" : ""));
         return html`<div class="folder-browser-row" ?data-selected=${picked}>
+          <!-- aster-allow native-button: a multi-select row (icon, name, a reason line and size or state) with a disabled state, over an in-memory directory; aster-listbox is single-select over a Collection and aster-button takes a label and icon only -->
           <button type="button" class="folder-choose" data-node=${entry.id} data-action="choose" aria-label=${`Select ${entry.name}`} aria-pressed=${picked ? "true" : "false"}
             ?disabled=${!!reason} title=${reason || pathText(entry.id)} @click=${e => choose(entry, e.currentTarget)}>
             ${icon(entry.directory ? "folder" : "file")}<span>${entry.name}${reason ? html`<small>${reason}</small>` : nothing}</span><small>${picked ? "Selected" : entry.directory ? "Folder" : entry.size}</small>
           </button>
-          ${entry.directory ? html`<button type="button" class="folder-open" data-node=${entry.id} data-action="open" aria-label=${`Open ${entry.name}`} title=${`Open ${entry.name}`} @click=${e => navigate(ancestorIds(entry.id), "push", e.currentTarget)}>${icon("forward")}</button>` : nothing}
+          ${entry.directory ? html`<aster-button class="folder-open" data-node=${entry.id} data-action="open" .label=${`Open ${entry.name}`} .labelled=${false} .icon=${icon("forward")} @click=${e => navigate(ancestorIds(entry.id), "push", e.currentTarget)}></aster-button>` : nothing}
         </div>`;
       })}
     </div>`;
@@ -116,29 +117,29 @@ export function createFolderPicker(host) {
     render(html`<div class="folder-picker-layout">
       <div class="folder-browser">
         <div class="folder-browser-toolbar" role="group" aria-label="Folder navigation">
-          <button type="button" class="folder-history" aria-label="Back in folder history" title="Back" ?disabled=${!back.length} @click=${e => navigate(back.at(-1), "back", e.currentTarget)}>${icon("back")}</button>
-          <button type="button" class="folder-history" aria-label="Forward in folder history" title="Forward" ?disabled=${!forward.length} @click=${e => navigate(forward.at(-1), "forward", e.currentTarget)}>${icon("forward")}</button>
-          <button type="button" class="folder-home" @click=${e => navigate(["workspace"], "push", e.currentTarget)}>Workspace</button>
-          <button type="button" class="folder-current" aria-pressed=${selected.has(current.at(-1)) ? "true" : "false"} @click=${() => choose(nodes.get(current.at(-1)))}>Choose this folder</button>
+          <aster-button .label=${"Back in folder history"} .labelled=${false} .icon=${icon("back")} .disabled=${!back.length} @click=${e => navigate(back.at(-1), "back", e.currentTarget)}></aster-button>
+          <aster-button .label=${"Forward in folder history"} .labelled=${false} .icon=${icon("forward")} .disabled=${!forward.length} @click=${e => navigate(forward.at(-1), "forward", e.currentTarget)}></aster-button>
+          <aster-button .label=${"Workspace"} @click=${e => navigate(["workspace"], "push", e.currentTarget)}></aster-button>
+          <aster-button class="folder-current" .label=${"Choose this folder"} .pressed=${selected.has(current.at(-1))} @click=${() => choose(nodes.get(current.at(-1)))}></aster-button>
         </div>
         <aster-breadcrumbs .label=${"Folder location"} .maxVisible=${4} .items=${current.map(id => ({ id, label: nodes.get(id).name, activate: () => navigate(ancestorIds(id)) }))}></aster-breadcrumbs>
         <aster-progress-status .busy=${busy} .reserveSpace=${true} .pendingText=${"Opening folder…"} .completeText=${"Folder opened"}></aster-progress-status>
-        ${error ? html`<div class="folder-load-error" role="alert"><p>${error}</p><button type="button" class="aster-button" @click=${() => navigate(failedRequest.path, failedRequest.mode)}>Retry opening folder</button></div>` : nothing}
+        ${error ? html`<div class="folder-load-error" role="alert"><p>${error}</p><aster-button .label=${"Retry opening folder"} @click=${() => navigate(failedRequest.path, failedRequest.mode)}></aster-button></div>` : nothing}
         <aster-contextual-hierarchy .navigationVisible=${false} .motion=${"slide"}></aster-contextual-hierarchy>
       </div>
       <aside class="folder-selection" aria-labelledby="folder-selection-heading">
         <h3 id="folder-selection-heading">Selected sources <span>${selected.size}</span></h3>
         <div class="folder-selected-list" tabindex="0" aria-label="Selected sources">
-          ${selected.size ? html`<ul>${each([...selected.values()], entry => entry.id, entry => html`<li>${icon(entry.directory ? "folder" : "file")}<span title=${pathText(entry.id)}>${entry.name}<small>${pathText(entry.id)}</small></span><button type="button" aria-label=${`Remove ${entry.name}`} title=${`Remove ${entry.name}`} @click=${() => {
+          ${selected.size ? html`<ul>${each([...selected.values()], entry => entry.id, entry => html`<li>${icon(entry.directory ? "folder" : "file")}<span title=${pathText(entry.id)}>${entry.name}<small>${pathText(entry.id)}</small></span><aster-button .label=${`Remove ${entry.name}`} .labelled=${false} .icon=${icon("close")} @click=${() => {
             choose(entry);
-            queueMicrotask(() => host.querySelector(".folder-selected-list button, .folder-current")?.focus());
-          }}>${icon("close")}</button></li>`)}</ul>` : html`<p>Choose a file or folder. Your choices stay here as you browse.</p>`}
+            queueMicrotask(() => host.querySelector(".folder-selected-list aster-button, .folder-current")?.focus());
+          }}></aster-button></li>`)}</ul>` : html`<p>Choose a file or folder. Your choices stay here as you browse.</p>`}
         </div>
-        <div class="bar"><button type="button" class="aster-button" ?disabled=${!selected.size || invalidSelection} @click=${() => { confirmation = `${selected.size} ${selected.size === 1 ? "source is" : "sources are"} ready to use in this example.`; paint(); }}>Use selected sources</button><button type="button" class="folder-clear" ?disabled=${!selected.size} @click=${() => { selected.clear(); confirmation = ""; paint(); }}>Clear</button></div>
+        <div class="bar"><aster-button .label=${"Use selected sources"} .disabled=${!selected.size || invalidSelection} @click=${() => { confirmation = `${selected.size} ${selected.size === 1 ? "source is" : "sources are"} ready to use in this example.`; paint(); }}></aster-button><aster-button .label=${"Clear"} .disabled=${!selected.size} @click=${() => { selected.clear(); confirmation = ""; paint(); }}></aster-button></div>
         <p class="folder-confirmation" role="status">${invalidSelection ? "Remove selected files to use folders-only mode." : confirmation}</p>
-        <label><input type="checkbox" .checked=${foldersOnly} @change=${e => { foldersOnly = e.target.checked; paint(); }}> Choose folders only</label>
+        <aster-check .label=${"Choose folders only"} .labelled=${true} .labelPosition=${"end"} .checked=${foldersOnly} @change=${e => { foldersOnly = e.target.checked; paint(); }}></aster-check>
         <p class="folder-simulation">Simulated workspace. This example does not read your computer’s files.</p>
-        <button type="button" class="folder-fault" @click=${() => { failNext = true; confirmation = "The next folder request will fail, so you can try recovery."; paint(); }}>Fail next folder request</button>
+        <aster-button .label=${"Fail next folder request"} @click=${() => { failNext = true; confirmation = "The next folder request will fail, so you can try recovery."; paint(); }}></aster-button>
       </aside>
     </div>`, host);
     const viewer = host.querySelector("aster-contextual-hierarchy");

@@ -39,3 +39,15 @@ test("multiple documents, duplicate keys and unsupported versions are rejected",
     screen + " ".repeat(262145),
   ]) expect(() => compileCompositeYaml(invalid, "screen.yaml")).toThrow();
 });
+
+test("column discovery path policies remain plain YAML data", () => {
+  const yaml = screen.replace("type: Grid", `type: Grid
+    props:
+      policy:
+        discoverable: [owner, owner/name]
+        fields:
+          owner/identity:
+            discoverable: false`);
+  const compiled = compileCompositeYaml(yaml, "discovery.yaml");
+  expect(compiled.definition.children.view!.props?.policy).toEqual({ discoverable: ["owner", "owner/name"], fields: { "owner/identity": { discoverable: false } } });
+});

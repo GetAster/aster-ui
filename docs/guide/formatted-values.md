@@ -4,7 +4,11 @@ A date can display as “Yesterday” while remaining a timestamp in the data mo
 That separation matters when the grid requests another page, applies a date
 filter or exports the query result.
 
-Keep typed values in the service and use `fieldPresentation` for text presentation:
+Grids and read-only form fields show timestamps as a date and time, for example
+“Wed 18 Nov 2026, 10:39”, in the browser's time zone. Editable timestamp inputs
+show the full timestamp, including its offset and fractional seconds.
+
+Use `fieldPresentation` to choose a different display:
 
 ```javascript
 const receivedDateText = value => value == null ? '' : new Intl.DateTimeFormat(undefined, {
@@ -121,6 +125,89 @@ then `formatter(context)`, then `valueMap`, then typed formatting. Callbacks get
 only loaded, visible values. Hidden and unloaded fields never invoke callbacks.
 Register `display` or `formatter` callbacks for `fieldPresentation` through the
 existing composition registry. No code is loaded from metadata.
+
+## Bind named displays from model metadata
+
+`bindFieldPresentations(ctx, model, set, registry, overrides?)` connects model
+references to trusted, separately authored registrations. Give its `presentation`
+to Grid and Form, then call `dispose()` when the view closes. The
+[named displays example](../examples/formatting.html) shows a compact person and
+an abbreviated commit with an ordinary Aster copy button in both hosts.
+
+```ts
+const model = {
+  types: {
+    Tickets: { fields: { requester: { ref: 'People' } } },
+    People: {
+      fields: { name: { type: 'text' }, email: { type: 'text' } },
+      displayField: 'name', display: { renderer: 'person-compact' },
+    },
+  },
+};
+registry.renderer('person-compact', defineCompositeRenderer(
+  ['fieldPresentation'],
+  ({ entity }) => `${entity.name} · ${entity.email}`,
+  { dependencies: { People: ['name', 'email'] } },
+));
+const displays = bindFieldPresentations(ctx, model, 'Tickets', registry);
+grid.fieldPresentation = form.fieldPresentation = displays.presentation;
+```
+
+The model's type names identify entity sets. `inherits` and field mixins resolve
+before binding. A type's `display` applies to its compact related-record display;
+its `displayField` remains the plain text label. A scalar field or custom type can
+also declare `display`. Explicit field metadata wins over custom-type metadata;
+explicit host field presentation wins over the resulting metadata presentation.
+
+In an authored model, the same references use YAML:
+
+```yaml
+model:
+  types:
+    Tickets:
+      fields:
+        requester: {ref: People}
+    People:
+      displayField: name
+      display: {renderer: person-compact}
+      fields:
+        name: {type: text}
+        email: {type: text}
+```
+
+This is model metadata, separate from composition YAML. The registered JavaScript
+implementation above supplies `person-compact`; the application binds the model
+and exposes the resulting presentation to its composition model. A composition
+child can then borrow it through the existing binding syntax:
+
+```yaml
+children:
+  tickets:
+    type: Grid
+    props:
+      fieldPresentation: {ref: model.ticketPresentation}
+```
+
+Registrations used by model metadata must declare `dependencies`, including `{}`
+when they need only `value`. Dependency keys identify the current display type or
+an ancestor, and each field must exist on that type and in served scalar metadata.
+Unknown names fail binding before any reads. Dependencies select data through
+the existing batched `DataContext.lookup`; they grant no additional access.
+
+Direct field callbacks retain the containing record context. For an explicit
+related binding, `value` remains the foreign key, while `entity` and `key` belong
+to the related record. The related projection is frozen and contains only loaded,
+permitted scalar values. Hidden fields, stale fields outside the known projection
+and nested objects are excluded. For related displays, a missing dependency suppresses that callback:
+the permitted `displayField` is shown, or “Unavailable” if no label is available.
+Null references display empty text. A direct scalar display with an unavailable
+dependency uses its raw value as text. Loaded local edits override stored values;
+host-hidden and server-hidden fields remain excluded. Renderers handle loaded null
+values themselves.
+
+This binding supports scalar foreign keys to a single-key entity set. Collection
+references and composite foreign keys are outside this compact display contract.
+It neither executes metadata code nor changes query sorting, filtering or exports.
 
 Migration: replace `Grid.renderers` and `ListEditor.renderers` with
 `fieldPresentation.fields[name].display`, and `Grid.formatters` with

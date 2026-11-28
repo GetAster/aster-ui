@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en" class="aster-app">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Aster UI — plain and window shells</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <style>
+    /* The plain shell: the app fills the viewport, and only the content scrolls. */
+    html, body { height: 100%; }
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: var(--app-frame-block, 0) var(--app-frame-inline, 0);
+      background: var(--aster-page);
+      color: var(--aster-text);
+      font: 14px/1.5 var(--aster-font-ui);
+    }
+    .app-shell {
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      box-sizing: border-box;
+      height: 100%;
+      overflow: hidden;
+      border: var(--app-frame-border, 0);
+      border-radius: var(--app-frame-radius, 0);
+      background: var(--aster-surface);
+      box-shadow: var(--app-frame-shadow, none);
+    }
+
+    /* The window shell: in a desktop browser tab with room to spare, the same
+       app sits in a frame on the page. Installed apps, touch screens and small
+       windows keep the plain shell. */
+    @media (display-mode: browser) and (pointer: fine) and (min-width: 900px) and (min-height: 540px) {
+      :root:not([data-shell="plain"]) {
+        --app-frame-inline: clamp(16px, 2.2vw, 28px);
+        --app-frame-block: 18px;
+        --app-frame-border: 1px solid var(--aster-rule);
+        --app-frame-radius: var(--aster-r-dialog);
+        --app-frame-shadow: var(--aster-e2);
+      }
+    }
+    /* Example only: the Shell choice forces the frame for comparison. */
+    :root[data-shell="window"] {
+      --app-frame-inline: clamp(16px, 2.2vw, 28px);
+      --app-frame-block: 18px;
+      --app-frame-border: 1px solid var(--aster-rule);
+      --app-frame-radius: var(--aster-r-dialog);
+      --app-frame-shadow: var(--aster-e2);
+    }
+
+    .app-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--aster-rule); background: var(--aster-pane); }
+    .app-header strong { margin-inline-end: auto; font-size: 15px; }
+    .workspace { display: flex; flex-direction: column; min-height: 0; }
+    .workspace-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 16px 12px; }
+    .workspace-heading h1 { margin: 0 auto 0 0; font-size: 18px; }
+    .workspace-heading label { display: inline-flex; align-items: center; gap: 6px; color: var(--aster-text-2); }
+    .workspace-heading aster-choice { width: 7.5rem; }
+    /* The content area scrolls below the heading. A grid fills it and scrolls
+       its own rows instead. */
+    .content { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+    .content:has(> aster-grid) { display: flex; flex-direction: column; overflow: hidden; }
+    .content > aster-grid { flex: 1; min-height: 0; }
+    #device-tiles { --tile-min-width: 240px; --tile-height: 150px; }
+    .device-card { display: grid; gap: 4px; }
+    .device-card > span { color: var(--aster-text-2); }
+    @media (max-width: 500px) { .workspace-heading { padding-inline: 12px; } .content { padding-inline: 12px; } }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <strong>Fleet</strong>
+      <aster-button id="account"></aster-button>
+    </header>
+    <main class="workspace">
+      <div class="workspace-heading">
+        <h1>My devices</h1>
+        <label>View <aster-choice id="view"></aster-choice></label>
+        <label>Shell <aster-choice id="shell"></aster-choice></label>
+      </div>
+      <div class="content" id="out" aria-live="polite">Loading the local OData service…</div>
+    </main>
+  </div>
+  <script>try{const s=localStorage.getItem('aster-docs-scheme')||'system';document.documentElement.dataset.scheme=s==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):s}catch{}</script>
+  <script type="module" src="./app-shell.js"></script>
+</body>
+</html>

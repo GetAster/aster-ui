@@ -178,12 +178,15 @@ function partial(
 ): StoredRecord {
   const hidden = new Set([...(before?.hidden ?? [])].filter((f) => !fields.includes(f)));
   for (const f of record.hidden ?? []) hidden.add(f);
-  const entity = blanked({ ...before?.entity, ...record.entity }, hidden);
+  const merged: Record<string, Value> = { ...before?.entity, ...record.entity };
+  const missingPaths = fields.filter(field => field.includes("/") && !Object.hasOwn(record.entity, field));
+  for (const path of missingPaths) delete merged[path];
+  const entity = blanked(merged, hidden);
   const sameVersion = before !== undefined && before.etag === record.etag;
-  if (sameVersion && !before.known && hidden.size === 0) return { entity, ...etagOf(record) };
+  if (sameVersion && !before.known && hidden.size === 0 && !fields.some(field => field.includes("/"))) return { entity, ...etagOf(record) };
   const prior = sameVersion ? (before.known ?? type.fields.map((f) => f.name)) : [];
   const known = new Set([...type.key, ...fields, ...prior]);
-  for (const f of hidden) known.delete(f);
+  for (const f of [...hidden, ...missingPaths]) known.delete(f);
   return { entity, ...etagOf(record), known, ...(hidden.size ? { hidden } : {}) };
 }
 

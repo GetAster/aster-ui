@@ -37,7 +37,8 @@ tiles.virtualized = true;
 The supplied collection's query wins on initial binding, including its filter,
 sort and `$select`. Its existing filter becomes the base; table filter-row
 criteria and `base` are additional constraints. Header sorts and filter edits
-update that same collection. Column layout changes do not change the query.
+update that same collection. Showing a related scalar column adds its to-one navigation projection to the
+same paged query. Other column layout changes do not change the query.
 An external `setQuery` replaces the base, reflects its sort in the table and
 clears the table's additional filter-row criteria. A query controlled by a signal
 should have one owner: do not also write a conflicting query from that signal.
@@ -93,6 +94,14 @@ are plain getters.
 
 ### Chrome and toolbar
 
+The Sort, Filters, Advanced filter and Columns tools use distinct icons with
+accessible names and hover text. Sort uses paired direction arrows; Advanced
+filter adds adjustment marks beside its funnel to distinguish it from Filters.
+Active filter counts and grouping summaries remain visible. Saved views retain
+their text. Row controls use their `icon` with `label` as the
+accessible name and hover text; use `actionIcons.edit` and `actionIcons.remove`
+for those familiar actions. Keep confirmation dialogs explicit about the outcome.
+
 A grid shows a toolbar — row count, Sort, Filters, Advanced filter, Columns
 and Views — and a column header row. A host hides either with
 `showToolbar: false` and `showHeader: false`; every grid keeps today's full
@@ -115,9 +124,10 @@ removes it, and the Filters button with it. One object hides several surfaces:
 `chrome.headerMenu: false` removes each header's menu button and the header
 row's Shift+F10 menu; the row menu's column submenu remains.
 
-The toolbar's own controls are a `toolbar` object, every entry defaulting to
+The toolbar's own controls are a `toolbar` object. These default to
 `true`: `count`, `sort`, `filters`, `advanced`, `columns`, `views` (only shown
-with `persist`) and `extra`, a host view at the end of the toolbar.
+with `persist`), and `expandAll` (tree grids). `add` shows an Add button after Views, and
+`extra` is a host view at the end of the toolbar; both default to nothing.
 `toolbar` is object-only; hiding the toolbar is `showToolbar: false`.
 
 A hidden header is visually hidden, not removed: its `columnheader` cells stay
@@ -156,7 +166,8 @@ view. The person's changes produce new view objects; the grid never mutates
 the one it was given.
 
 - With `persist`, the person's current view and their named views are kept in
-  this browser's local storage, and a Views button appears in the toolbar.
+  the grid's [[class:Preferences]] (this browser's local storage unless you
+  supply another store), and a Views button appears in the toolbar.
 - With `publish`, the view, the selected record and the total are published to
   the page scope, so page rules and other elements can read them.
 - "Reset to the page's view" in the Columns and Views panels goes back to the
@@ -238,7 +249,7 @@ which keeps today's behaviour. One descriptor per kind is allowed.
 |---|---|---|---|
 | `{ kind: "sort" }` | `multi` | `multiSort` | `multi: true` |
 | `{ kind: "edit" }` | `mode`: `"row"` or `"cell"` | `editMode` | `"row"` |
-| `{ kind: "select" }` | `appearance`: `"row"` or `"cell"`; `column` | `selectionAppearance`, `selectionColumn` | `"row"`, no column |
+| `{ kind: "select" }` | `appearance`, `column`, `deselectOnRepeat` | `selectionAppearance`, `selectionColumn` | `"row"`, no column, keep selection on repeat |
 | `{ kind: "page" }` | — | — | off (infinite scroll) |
 
 `multiSort: false` makes every sort action replace the sort instead of adding
@@ -270,6 +281,12 @@ grid.multiSort = true; // sugar: removes the sort descriptor's multi: false
   toggle show each key's priority when more than one is active. Choosing
   another column adds another key; Clear sorting starts over. Sorted columns
   that are hidden still get a row so the panel always shows the sort in use.
+- **Columns chooser.** One ordered list contains every offered column, including
+  hidden columns. Check a column to show it, or uncheck it to hide it without
+  changing its position. Drag its handle to reorder, or focus the handle and
+  press Alt+Up or Alt+Down. The grid keeps at least one column visible and
+  respects the page's hiding and moving policies. Changes use the current view
+  and its existing persistence behavior.
 - **Move and resize.** Dragging a header moves its column; dragging its right
   edge resizes it (never under 48 px), and a double-click on the edge returns
   it to sharing the space.
@@ -291,7 +308,8 @@ grid.multiSort = true; // sugar: removes the sort descriptor's multi: false
 
 The toolbar shows the row count as a polite live region: "1,204 rows",
 "1,204 rows in 4 groups", "300+ rows" when the server gives no count, or
-"About 12,000 rows" when the count is an estimate.
+"About 12,000 rows" when the count is an estimate. Tree grids hide the count
+by default. When enabled, it describes the top-level rows.
 
 ### Rows, cells and editing
 
@@ -557,7 +575,7 @@ editor, the key is appended to `expanded`, and focus moves to the content's
 first field (or its first button), once it has rendered.
 
 ```ts
-const edit: RowControl = { label: "Edit", icon: icons.edit, run: () => grid.expand(row.key) };
+const edit: RowControl = { label: "Edit", icon: actionIcons.edit, run: () => grid.expand(row.key) };
 ```
 
 ## method:Grid.collapse
@@ -586,7 +604,7 @@ const controls = (row: RowState): RowControl[] =>
         { label: "Save", icon: icons.save, run: () => void grid.collapse(row.key, "save") },
         { label: "Cancel", icon: icons.cancel, run: () => void grid.collapse(row.key, "discard") },
       ]
-    : [{ label: "Edit", icon: icons.edit, run: () => grid.expand(row.key) }];
+    : [{ label: "Edit", icon: actionIcons.edit, run: () => grid.expand(row.key) }];
 ```
 
 ## method:Grid.reveal
@@ -684,7 +702,8 @@ is `false`.
 ## attr:GridChrome.toolbar
 
 Whether the toolbar above the table is rendered. Default `true`. When hidden,
-the row count moves to a visually hidden live region described by the grid.
+flat grids and tree grids with an enabled count announce it in a visually
+hidden live region.
 
 ## attr:GridChrome.header
 
@@ -715,7 +734,7 @@ bar does not leave paged mode: one page at a time still loads and shows.
 ## attr:Grid.toolbar
 
 A [[object:GridToolbar]]: which controls the toolbar renders. Every field is
-optional and defaults to `true`; `extra` defaults to nothing. Object-only —
+optional. Most default to `true`; `extra` defaults to nothing. Object-only —
 there is no boolean form; hide the toolbar with `showToolbar` or
 `chrome.toolbar`. Reactive. Default `{}`.
 
@@ -725,13 +744,20 @@ grid.toolbar = { count: false, advanced: false, views: false };
 
 ## object:GridToolbar
 
-The controls shown in a grid's toolbar, all defaulting to `true` except
-`extra`.
+The controls shown in a grid's toolbar.
 
 ## attr:GridToolbar.count
 
-Show the row count in the toolbar. Default `true`. With the toolbar hidden the
-count is still announced.
+Show the count in the toolbar. The default is `true` for flat grids and
+`false` for tree grids. Use `count: true` to show a count such as
+“3 rows at the top level” in a tree. It counts roots under the current
+filter. Opening a branch leaves that number the same.
+
+Use `count: { text: "7 queues total" }` to show a count that the host already
+knows. This is display text. The grid continues to calculate paging and
+accessible row positions from its own rows. The same shape works in YAML.
+With either count option enabled, a tree search that keeps ancestors shows
+its match count in this slot. Ancestors shown only for context do not count.
 
 ## attr:GridToolbar.sort
 
@@ -765,6 +791,15 @@ to [[attr:GridTree.openLimit]] and says when it stops there.
 ```ts
 grid.toolbar = { expandAll: false };
 ```
+
+## attr:GridToolbar.add
+
+Set `{ label, run, opensDialog? }` to show a plus button after **Views**.
+Use a specific accessible label such as **Add queue**. The `run(opener)`
+callback receives the button so a dialog can return focus to it.
+Set `opensDialog: true` when the action opens a dialog. Omit the option
+when addition is unavailable. YAML compositions can supply the handler
+through an input or a registered factory.
 
 ## attr:GridToolbar.extra
 
@@ -868,18 +903,29 @@ effect(() => console.log("Selected entry is", status.value));
 ## attr:Grid.persist
 
 With a name, the grid keeps the person's current view and their named views in
-`localStorage` under `aster-grid:<name>`, and shows the Views button. The
-stored views are read when the grid connects, reconciled with the columns of
-the page's view, and written whenever the view or the named views change.
-Where storage is unavailable, nothing is kept and the view still applies until
-the page closes. Default `""`.
+its [[attr:Grid.preferences]] under the key `aster-grid:<name>`, and shows the
+Views button. The stored views are read when the grid connects, reconciled with
+the columns of the page's view, and written whenever the view or the named
+views change. Where the store can't save, the view still applies until the page
+closes. Default `""`.
 
-Use a name that is unique per grid on the site. Storage is per browser, not per
-user account.
+Use a name that is unique per grid on the site. With the default store, which is
+this browser's `localStorage`, views are per browser, not per user account.
 
 The stored view is restored only when the page has set `view` before the grid
 connects; with no `view`, `persist` reads and writes nothing.
 
+
+## attr:Grid.preferences
+
+The [[class:Preferences]] that `persist` reads and writes. Unset, the grid uses
+the nearest preferences provided on it or an ancestor with
+`providePreferences(element, preferences)`, and otherwise this browser's
+`localStorage` ([[staticMethod:localPreferences]]), under the key
+`aster-grid:<name>`. Setting it re-reads the stored views from the new
+store. A JavaScript object, so it is not part of a YAML composition's plain
+data: a composition receives one as a registered instance. See
+[[class:Preferences]] for supplying your own store.
 
 ## attr:Grid.lookups
 
@@ -950,11 +996,17 @@ await grid.reveal(taskKey);
 
 ## attr:Grid.rowControls
 
-A function from a [[object:RowState]] to the row's [[object:RowControl]]s, or
-`undefined` for none. It is called while the grid renders, for each loaded row
-in view, so the controls follow the row's state and any signal the function
-reads: Edit on a closed row, Save and Cancel on an open one, View on a locked
-page. Return an empty array for a row with no controls. Default `undefined`.
+A function from a [[object:RowState]] to the row's [[object:RowControl]]s.
+It runs while the grid renders, so the controls follow the row's state and
+any signal the function reads. Return `undefined` to use Grid's defaults
+or return an empty array to hide the controls on that row. Leaving the
+property unset uses the defaults on every row.
+
+Grid's default is **Close details** on an expanded row. When the editor
+supplies `dirty`, `save` and `discard`, a dirty row shows **Save**,
+**Revert changes** and **Cancel**. Save closes after a successful write.
+Revert calls `discard` and leaves the row open. Cancel calls `discard` and
+closes the row. The controls wait for a pending save.
 
 The buttons sit in a cell of their own after the last column. They show on
 hover, on the selected row and on the active row. With a mouse, hovering
@@ -965,13 +1017,12 @@ from the grid, ← and → move between them, and Escape returns to the grid. A
 click on a control doesn't select or expand the row.
 
 ```ts
-grid.rowControls = (row) =>
-  locked.value
+grid.rowControls = (row) => {
+  if (row.expanded) return undefined;
+  return locked.value
     ? [{ label: "View", icon: icons.view, run: () => grid.expand(row.key) }]
-    : [
-        { label: "Edit", icon: icons.edit, run: () => grid.expand(row.key) },
-        { label: "Remove", icon: icons.remove, run: () => askRemove(row.entity) },
-      ];
+    : [{ label: "Edit", icon: actionIcons.edit, run: () => grid.expand(row.key) }];
+};
 ```
 
 ## attr:Grid.expansion
@@ -1140,9 +1191,11 @@ One descriptor: how a capability behaves, never whether it is enabled.
   default `true`.
 - `{ kind: "edit", mode?: "row" | "cell" }`: edit a whole row or one cell,
   default `"row"`.
-- `{ kind: "select", appearance?: "row" | "cell", column?: boolean }`: how
-  selection is highlighted, and whether it gets a checkbox column. Defaults
-  `"row"` and no column.
+- `{ kind: "select", appearance?: "row" | "cell", column?: boolean, deselectOnRepeat?: boolean }`.
+  Set `deselectOnRepeat: true` on a grid bound to a single [[class:Selection]]
+  with `fallback: false`. Click the selected row or its selection control,
+  or press Space on the focused selected row, to clear the selection.
+  Keyboard focus stays on the row. The option defaults to `false`.
 - `{ kind: "page" }`: load and show one page at a time instead of scrolling
   through the set, with the paging bar [[attr:GridChrome.pagingBar]] controls;
   [[attr:Grid.pageSize]] sets its size. Flat grids only; a grouped or tree
@@ -1152,7 +1205,7 @@ One descriptor: how a capability behaves, never whether it is enabled.
 const features: GridFeature[] = [
   { kind: "sort", multi: false },
   { kind: "edit", mode: "cell" },
-  { kind: "select", appearance: "cell", column: true },
+  { kind: "select", appearance: "cell", column: true, deselectOnRepeat: true },
   { kind: "page" },
 ];
 ```
@@ -1204,8 +1257,9 @@ when some are, and clearing it keeps picks on rows that aren't loaded. Each
 row's checkbox toggles that record, names it, and shows its ordered position
 when the selection is ordered. With an owned or single selection the column
 shows which row is chosen; the header has nothing to select in bulk. The
-column is a fixed 44 px, always at the left, and is not part of
-[[object:GridView]], so it never enters a saved view.
+column is a fixed 44 px at the left of a table. In narrow cards the checkbox
+sits beside the first field. The column lives outside [[object:GridView]], so
+saved views contain only data columns.
 
 ```ts
 grid.selectionColumn = true;
@@ -1220,7 +1274,7 @@ reaches the header checkbox, and Space selects or clears the loaded rows.
 What the page allows, by capability and field. Entries are a boolean, a list
 of field names, or a predicate. The capability entries are `sortable`,
 `filterable`, `groupable`, `resizable`, `movable`, `hideable`, `freezable`
-`summarizable` and `editable`; `selectable` is a plain boolean because selection has no field
+`summarizable`, `discoverable` and `editable`; `selectable` is a plain boolean because selection has no field
 dimension. A `fields` entry narrows the global entry for one field and can
 never widen it.
 
@@ -1254,7 +1308,7 @@ configured `summaries`.
 ## object:FieldPolicy
 
 Overrides for one field's capabilities: `sortable`, `filterable`, `groupable`,
-`resizable`, `movable`, `hideable`, `freezable`, `summarizable` and `editable`, each with the
+`resizable`, `movable`, `hideable`, `freezable`, `summarizable`, `discoverable` and `editable`, each with the
 same forms as the global entry. Absent leaves the global answer unchanged.
 
 ```ts
@@ -1714,7 +1768,7 @@ const expansion: Expansion = {
       },
       dirty: edit.dirty,
       save: async () => (await edit.save()) !== undefined,
-      discard: () => edit.revert(),
+      discard: () => edit.discard(),
       dispose: () => edit.dispose(),
     };
   },
@@ -1762,8 +1816,8 @@ unsaved changes."). Give the singular; the plural adds "s". Default `"row"`.
 ## object:ExpansionEditor
 
 What [[method:Expansion.content]] returns. Only `view` is required. Give
-`dirty`, `save` and `discard` together so the grid can ask before closing over
-unsaved changes; without `dirty`, the grid never asks.
+`dirty`, `save` and `discard` together to enable the standard editing
+actions and the unsaved-changes prompt.
 
 ## attr:ExpansionEditor.view
 
@@ -1790,14 +1844,15 @@ edit model's own `dirty` signal.
 
 Saves the content. Resolve to `true` on success; the row then closes. Resolve
 to `false` to keep it open, for example when validation fails and the content
-shows the errors. Called by the question's Save button and by
-`collapse(key, "save")`. Without it, those close the row without saving.
+shows the errors. Called by the row's Save icon, the question's Save button
+and `collapse(key, "save")`. A thrown error is announced and keeps the row open.
 
 ## method:ExpansionEditor.discard
 
-Drops the unsaved changes, such as an edit model's `revert()`. Called by the
-question's Discard button and by `collapse(key, "discard")` before the row
-closes.
+Drops the unsaved changes, such as with an edit model's `discard()`. The row's
+**Revert changes** action calls this while the editor stays open. **Cancel**,
+the question's **Discard** button and `collapse(key, "discard")` call it before
+closing the row. Use `dispose` to release the editor's resources when it closes.
 
 ## method:ExpansionEditor.dispose
 
@@ -2089,6 +2144,8 @@ When every visible column has a fixed width, the scroll area fits those columns,
 placing the vertical scrollbar beside the last column. It remains bounded by the
 available width and scrolls horizontally when necessary. Flexible columns fill
 the available width; the narrow card layout always uses the full width.
+An open row editor uses the available grid width and keeps fixed columns at
+their chosen widths.
 
 ## attr:GridColumn.hidden
 
@@ -2427,3 +2484,41 @@ Invalid explicit configuration throws a TypeError naming its member path.
 `field`, `name`, `value`, `key` and `entity` describe one displayed value. The
 raw value retains its type. `entity` is a frozen projection excluding hidden
 and unloaded fields. Those fields also never invoke a display callback.
+
+### Related columns
+
+The Columns panel is the shared [field selection](field-selection.md) tree. Its
+top level is the view's columns in order, and ticking or clearing one shows or
+hides it in place. A compact relationship column keeps its checkbox and
+renderer, and the chevron at the start of its row reveals the related fields
+beneath it. Root discovery requires one scalar foreign key linked to the
+navigation by the service’s referential metadata; composite and unconstrained
+root navigations are not offered.
+
+Ticking a related field keeps it in its place under the relationship and adds
+the column after the relationship's other shown columns that come before it,
+or straight after the compact column. In the grid header it has its full
+breadcrumb label, such as "Author › email". A ticked row has a grab handle at
+the start of the row: drag it, or press Alt+Up or Alt+Down on the active row,
+to reorder it among the columns of its relationship, or among the top-level
+columns. Moving a top-level column carries its related columns with it. Header
+drag and the header's Move menu reorder any column. A collapsed relationship
+shows how many of its fields are shown. A related column whose relationship is
+no longer offered stays in the panel at the top level, with its breadcrumb.
+Saved views preserve paths, widths and ordering.
+
+Related scalar columns load through OData `$expand` and `$select` in the normal
+paged request, including null relationships and field masking. They are read-only;
+filtering and grouping related columns are unavailable. Sorting uses the service's
+to-one navigation ordering support. To-many relationships are omitted from scalar-column discovery. Query CSV export includes related columns; selection-only CSV
+export of related columns is unavailable.
+
+`policy.discoverable` controls which fields and relationships are offered in the
+Columns chooser. It accepts the same boolean, path allowlist or JavaScript
+predicate as other capabilities. Every ancestor relationship must also be allowed;
+a path allowlist therefore includes both `owner` and `owner/name`. A per-field
+branch refusal such as `fields["owner/identity"].discoverable = false` hides that
+branch and its descendants. Existing declared or selected columns remain available
+for hiding and reordering. Discovery is presentation policy, not authorization;
+the service still enforces access to selected data. Plain YAML composition accepts
+booleans and path allowlists, including per-field branch refusals.

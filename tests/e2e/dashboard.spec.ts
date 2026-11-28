@@ -284,3 +284,10 @@ test.describe("dashboard touch",()=>{
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 });
+
+test("a chart inside a widget draws no card frame of its own", async ({ page }) => {
+  await open(page);
+  const frame = card(page, "platforms-1").locator(".aster-component");
+  await expect(frame).toHaveCSS("border-top-width", "0px");
+  await expect(frame).toHaveCSS("padding-top", "0px");
+});

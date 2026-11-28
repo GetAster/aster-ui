@@ -31,7 +31,7 @@ test("sorting runs over the whole query and preserves selected membership",async
 
 test("case-insensitive search composes with team filters and has an accessible empty state",async({page})=>{
   await open(page);
-  const search=page.getByRole("searchbox",{name:"Search people",exact:true});
+  const search=page.getByRole("textbox",{name:"Search people",exact:true});
   await search.fill("engineER");
   await expect(page.locator("#directory-status")).toContainText("24 colleagues");
   await expect(cells(page).first().locator(".directory-team")).toHaveText("Engineering");
@@ -59,7 +59,7 @@ test("template changes and live updates keep selection, and new colleagues join 
   await expect(page.locator("#directory-status")).toContainText("97 colleagues");
   await page.getByRole("button",{name:"Clear selection",exact:true}).click();
   await expect(page.locator("#directory-status")).toContainText("0 selected");
-  await page.getByRole("searchbox",{name:"Search people",exact:true}).fill("New colleague");
+  await page.getByRole("textbox",{name:"Search people",exact:true}).fill("New colleague");
   await expect(cells(page).first()).toHaveAccessibleName("New colleague 097");
   await expect(page.getByRole("button",{name:"Clear selection",exact:true})).toBeDisabled();
 });
@@ -94,6 +94,17 @@ test("keyboard navigation, paging and popup focus recovery use the existing tile
   await expect(page.getByRole("button",{name:"View content of Hugo Lopez",exact:true})).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("gridcell",{name:"Hugo Lopez",exact:true})).toBeFocused();
+});
+
+test("Control and Meta both jump to the first and last tile with Home and End",async({page})=>{
+  await open(page);
+  await cells(page).first().focus();
+  for(const modifier of ["Control","Meta"]){
+    await page.keyboard.press(`${modifier}+End`);
+    await expect(page.getByRole("gridcell",{name:"Hugo Lopez",exact:true})).toBeFocused();
+    await page.keyboard.press(`${modifier}+Home`);
+    await expect(page.getByRole("gridcell",{name:"Amira Ahmed",exact:true})).toBeFocused();
+  }
 });
 
 for(const theme of ["lamplight","harbour"])for(const scheme of ["light","dark"]){

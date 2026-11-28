@@ -261,3 +261,17 @@ test("the helpdesk family tree draws its cards as section panels", async ({ page
   await expect(first.locator(".aster-section-summary")).toBeVisible();
   await expect(first.locator(".aster-section-body")).not.toHaveAttribute("inert", "");
 });
+
+test("the helpdesk type list is a listbox that follows and drives the open type", async ({ page }) => {
+  await page.goto(`/?memory&debug&clients=0&time=0&now=${NOW}#helpdesk`);
+  await page.getByRole("tab", { name: "Types", exact: true }).click();
+  const list = page.getByRole("listbox", { name: "Types" });
+  await expect(list.getByRole("option", { selected: true })).toContainText("Ticket");
+  await list.focus();
+  await page.keyboard.press("Home");
+  const first = list.getByRole("option").first();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".hdm-detail-head h2")).toHaveText((await first.locator("strong").textContent())!);
+  await list.getByRole("option", { name: /^Ticket/ }).click();
+  await expect(page.locator(".hdm-detail-head h2")).toHaveText("Ticket");
+});

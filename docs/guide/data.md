@@ -9,7 +9,7 @@ Examples below use the public
 [sample metadata](../lib/demo/metadata.json):
 `Projects`, `Tasks` (a hierarchy through `parentId`), `People`, `Clients`,
 `TimeEntries`, `Members`, `ShareLinks` and `Notes`. The record-edit and
-page-rule examples add the M6 model, a questionnaire's `Fields`, their
+page-rule examples add a model of a questionnaire's `Fields`, their
 `Answers` and rule `Clauses` (`fixtures/aster/model.ts`).
 
 ## The mental model
@@ -1047,7 +1047,7 @@ or becomes a conflict, as in `EditModel.resume` (`:296–305`).
 **The model screen** uses it for a field: Definition, Answers, Visibility and
 Messages are one `RecordEdit` (`apps/showcase/src/workspace/features/model/field-editor.ts:119`).
 It logs a save only when `ok` is true, with `before` and `change` as JSON
-(`apps/showcase/src/workspace/features/model/infomodel.ts:213`); the log's replay is `RecordEdit.replay`
+(`apps/showcase/src/workspace/features/model/model-page.ts:213`); the log's replay is `RecordEdit.replay`
 (`:485–489`).
 
 **Invariants.**
@@ -1455,8 +1455,8 @@ They are not a roadmap for the server:
 - **Atomic writes beyond a record and what it owns.** `RecordEdit` saves one
   record with its owned collections in one request. The client sends no
   `$batch`, so `ListEdit.save` on its own and the model screen's cascading
-  remove (`apps/showcase/src/workspace/features/model/infomodel.ts:311`) write one record at a time.
-  Unbound actions (spike scope).
+  remove (`apps/showcase/src/workspace/features/model/model-page.ts:311`) write one record at a time.
+  Unbound actions.
 - **Undo for owned changes.** `invert` of an update with `owned` throws, and
   `DataContext.run` ignores `owned` (`changes/changeset.ts:60`,
   `context.ts:161`).

@@ -97,7 +97,7 @@ export function mountInvoices(root, finance, { toast, showEntry }) {
 
   const row = invoice => html`<span class="invoice-row">
     <strong>${invoice.number}</strong><span class="invoice-row-who">${customerOf(invoice.customerId)?.name ?? ""}</span>
-    <span class="invoice-row-due">Due ${formatDate(String(invoice.dueDate))}</span>${statusView(invoice.status)}</span>`;
+    <span class="invoice-row-due">Due ${formatDate(String(invoice.dueDate))}</span><span class="invoice-row-status">${statusView(invoice.status)}</span></span>`;
 
   // A posted invoice keeps its figures; only its payment status still changes.
   const sections = [{

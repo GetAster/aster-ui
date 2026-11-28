@@ -1,7 +1,11 @@
 import { ProgressState, type ProgressPolicy } from "@getaster/data";
 import { computed, effect, signal, untracked } from "@preact/signals-core";
-import { html, nothing } from "lit-html";
+import { html, nothing, render } from "lit-html";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
+import { TOAST_HOST_CHANGE, toastPlacement, watchDialogs } from "../base/toast-host.ts";
+
+/** The container each toaster draws its stack into inside a sheet's region. */
+const SLOT_CLASS = "aster-toaster-slot";
 import { progressPolicyOf } from "../progress/policy.ts";
 import {
   DEFAULT_ACTION_DURATION, DEFAULT_DURATION, resolveToaster, validateToasterChrome, validateToasterFeatures, validateToasterPolicy, validateToastDuration,
@@ -62,7 +66,8 @@ const MARKS: Record<ToastVariant, View> = {
  * Up to `maxVisible` show at once and the rest queue. Errors are assertive
  * (`role="alert"`) and stay until dismissed; the others are polite and time out
  * after `duration`, or `actionDuration` with an action. Hovering, focusing
- * inside, an open modal dialog or `pause()` holds every timer.
+ * inside, a modal dialog covering the toasts or `pause()` holds every timer.
+ * While a sheet is open the stack is drawn inside it, above the sheet.
  */
 export class Toaster extends AsterElement {
   readonly #items = this.prop<readonly ToastItem[]>([]);
@@ -90,6 +95,13 @@ export class Toaster extends AsterElement {
       this.emit<ToastChangeDetail>("toast-change", { id: item.id, change, message: item.message, variant: item.variant, ...(reason ? { reason } : {}) }, { cancelable: false }),
   });
   #pausedByHost = false;
+  /** The open sheet's region the stack is drawn in, or null for this element. */
+  readonly #host = signal<HTMLElement | null>(null);
+  /** This toaster's own container inside the sheet region it is drawn in. */
+  #slot: HTMLElement | null = null;
+  /** Where the last commit drew the stack: a sheet region, or this element. */
+  #drawnAt: HTMLElement | null = null;
+  #stack: View = nothing;
 
   /** How long an info, success or warning toast with no action stays, in milliseconds. Default 6000. */
   get duration(): number {
@@ -226,14 +238,19 @@ export class Toaster extends AsterElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
+    watchDialogs();
     if (!this.#pausedByHost) this.#queue.hold("api", false);
-    const modal = () => this.#queue.hold("modal", document.querySelector("dialog:modal") !== null);
+    const modal = () => {
+      const { host, covered } = toastPlacement();
+      this.#host.value = host;
+      this.#queue.hold("modal", covered);
+    };
     // A dialog announces itself with `open` and `close`; the page's modal state is read, never patched.
-    document.addEventListener("open", modal);
-    document.addEventListener("close", modal);
+    for (const type of ["open", "close", TOAST_HOST_CHANGE]) document.addEventListener(type, modal);
     this.onDisconnect(() => {
-      document.removeEventListener("open", modal);
-      document.removeEventListener("close", modal);
+      for (const type of ["open", "close", TOAST_HOST_CHANGE]) document.removeEventListener(type, modal);
+      this.#host.value = null;
+      this.#clearDrawn();
       this.#queue.hold("api", true);
     });
     this.listen(document, "keydown", (e) => this.#escape(e));
@@ -241,6 +258,46 @@ export class Toaster extends AsterElement {
   }
 
   protected render(): View {
+    const stack = this.#renderStack();
+    const host = this.#host.value;
+    this.#stack = host ? stack : nothing;
+    // A fresh empty template, so each change still commits and reaches the region.
+    return host ? html`` : stack;
+  }
+
+  /** Draws the stack into an open sheet's region, and clears a region it has left. */
+  protected override updated(): void {
+    const host = this.#host.peek();
+    if (host !== this.#drawnAt) {
+      // The stack that was hovered or focused is gone, and will not report leaving.
+      this.#queue.hold("hover", false);
+      this.#queue.hold("focus", false);
+      this.#drawnAt = host;
+    }
+    if (this.#slot && this.#slot.parentElement !== host) this.#clearDrawn();
+    if (!host) return;
+    if (!this.#slot) {
+      this.#slot = document.createElement("div");
+      this.#slot.className = SLOT_CLASS;
+      host.append(this.#slot);
+    }
+    render(this.#stack, this.#slot, { host: this });
+  }
+
+  /** Empties and removes this toaster's container, leaving other toasters' alone. */
+  #clearDrawn(): void {
+    if (!this.#slot) return;
+    render(nothing, this.#slot, { host: this });
+    this.#slot.remove();
+    this.#slot = null;
+  }
+
+  /** Whether a node is inside the stack, wherever it is drawn. */
+  #owns(node: Node | null): boolean {
+    return !!node && (this.contains(node) || !!this.#slot?.contains(node));
+  }
+
+  #renderStack(): View {
     const items = this.#items.value.filter((i) => i.shown);
     const settings = this.#settings.value;
     const polite = items.filter((i) => i.variant !== "error");
@@ -249,7 +306,8 @@ export class Toaster extends AsterElement {
       @pointerenter=${() => this.#queue.hold("hover", true)}
       @pointerleave=${() => this.#queue.hold("hover", false)}
       @focusin=${() => this.#queue.hold("focus", true)}
-      @focusout=${(e: FocusEvent) => !this.contains(e.relatedTarget as Node | null) && this.#queue.hold("focus", false)}>
+      @focusout=${(e: FocusEvent) => !this.#owns(e.relatedTarget as Node | null) && this.#queue.hold("focus", false)}
+      @keydown=${(e: KeyboardEvent) => this.#escape(e)}>
       <div class="aster-toast-group">
         ${each(alerts, (i) => i.id, (i) => this.#toast(i))}
       </div>
@@ -285,11 +343,13 @@ export class Toaster extends AsterElement {
     if (e.key !== "Escape" || e.defaultPrevented || !this.#settings.peek().dismissOnEscape) return;
     // Escape belongs to the focused control unless focus is in the toaster or nowhere in particular.
     const focus = document.activeElement;
-    if (focus && focus !== document.body && !this.contains(focus)) return;
+    if (focus && focus !== document.body && !this.#owns(focus)) return;
     const inside =(e.target as Element | null)?.closest?.(".aster-toast[data-id]")?.getAttribute("data-id");
     const id = inside && this.#queue.has(inside) ? inside : this.#queue.newestShown()?.id;
     if (id === undefined) return;
+    // Handled here, so a sheet the stack is drawn in does not also close.
     e.preventDefault();
+    e.stopPropagation();
     this.#queue.dismiss(id, "escape");
   }
 }

@@ -229,7 +229,7 @@ test("shared Form and field adapters borrow the same editor and release only own
       components: { Form: lib.asterComponents.Form, Field: lib.asterComponents.Field },
     });
     const definition = authoring.validate({ version: 1, name: "BorrowedEditor", model: { type: "editing", inputs: { editor: { ref: "inputs.editor" } } },
-      children: { form: { type: "Form", props: { model: { ref: "model.editor" }, sections: [{ title: "Shared editor", items: ["name"] }] } },
+      children: { form: { type: "Form", props: { model: { ref: "model.editor" }, sections: [{ items: ["name"] }] } },
         field: { type: "Field", props: { model: { ref: "model.editor" }, field: "name", label: "Peer name", labelled: true } } },
       layout: { type: "stack", items: [{ child: "form" }, { child: "field" }] },
     });
@@ -238,6 +238,7 @@ test("shared Form and field adapters borrow the same editor and release only own
     (globalThis as any).borrowedEditor = { workspace, editor };
   });
   const host = page.locator("#borrowed-editor");
+  await expect(host.locator("aster-form aster-section")).toHaveCount(0);
   await host.locator("aster-form input").fill("Shared adapter edit");
   await expect(host.locator("aster-field").last().locator("input")).toHaveValue("Shared adapter edit");
   const state = await page.evaluate(() => {
@@ -262,10 +263,10 @@ test("composed showcase loads only the requested preview and releases it on navi
   await expect(page.locator(".showcase-open")).toHaveCount(examples.length);
   const initialModules = modules.length;
   await expect(page.locator(".showcase-live-preview")).toHaveCount(0);
-  await nav.getByRole("link", { name: "Advanced filtering", exact: true }).click();
+  await nav.getByRole("link", { name: "Filtering", exact: true }).click();
   await expect(page.locator(".showcase-live-preview")).toHaveCount(1);
   await expect(page.frameLocator(".showcase-live-preview").getByRole("heading", { name: "Advanced filtering", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Advanced filtering", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Filtering", exact: true })).toHaveAttribute("aria-current", "page");
   expect(modules).toHaveLength(initialModules + 1);
   const preview = page.frameLocator(".showcase-live-preview");
   await preview.locator("html").evaluate(() => { (globalThis as any).appearanceSentinel = "preserved"; });
@@ -279,7 +280,7 @@ test("composed showcase loads only the requested preview and releases it on navi
   await expect(page).toHaveURL(/#showcase\/tabs$/);
   await page.goBack();
   await expect(preview.getByRole("heading", { name: "Advanced filtering", exact: true })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Advanced filtering", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Filtering", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goForward();
   await expect(preview.getByRole("heading", { name: "Tabs", exact: true })).toBeVisible();
   await page.reload();

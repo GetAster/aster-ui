@@ -4,6 +4,274 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.0
+
+Aster UI 0.5 is ready for phones, installed apps and strict security
+policies. Elements no longer write style attributes, so they work under a
+Content Security Policy that blocks them. Layouts keep clear of the safe area,
+a title bar and the on-screen keyboard, a dialog can open as a sheet from the
+bottom edge, and the documentation states the minimum browser versions.
+Applications can keep remembered settings in their own store, follow a query
+with aster-odata's change tracking, show whether the service is reachable, and
+add columns from related records to a grid. The preview package adds a rich
+text field, a configurable conversation composer, a shared account menu and a
+title bar for frameless windows.
+
+A few changes need attention when you upgrade. They are listed under
+Breaking changes below.
+
+### Added
+
+- A composite's `place(name, { fill: true })` makes a placed child fill the
+  room its parent gives it, without a resize loop.
+- Ledger dividers follow the figures when a narrow ledger wraps them onto a
+  second row.
+- TileGrid `shape="square"` draws icon-led square tiles with a centred accent
+  icon and name, tighter on touch, and `contentAction = false` omits the
+  Content action from virtualized tiles that hold static text.
+- Sidebar `orientation` lays the items in one scrolling row (`"horizontal"`),
+  or only on a phone (`"auto"`). Arrow keys follow the row, the current item
+  scrolls into view, icons give way to labels on a narrow row, and touch
+  targets are 44px.
+- `platformSupport()` in `@getaster/elements` reports the features the
+  elements need that the current browser lacks, such as anchor positioning and
+  the Popover API, as `{ supported, missing }`. The consumer template logs them
+  in development. The [supported platforms](docs/guide/supported-platforms.md)
+  guide lists the minimum browser and WebView versions, the platforms tested,
+  and how overlays behave in macOS 15 WebViews.
+- `Preferences` in `@getaster/data` keeps remembered settings (grid views,
+  split sizes, sidebar folds and the conversation composer's mode) in a store
+  the app chooses, such as a Tauri store or IndexedDB, through a small
+  `PreferenceBackend`. Reads are synchronous, writes are serialised and
+  coalesced, and a failed save is retried and reported through `error`. Set an
+  element's `preferences` property, share a store with its descendants through
+  `providePreferences(element, preferences)`, or replace the application
+  default with `setDefaultPreferences()`. The default is this browser's local
+  storage under the same keys, so existing state is unchanged.
+- `DataContext.track()` opens a query with aster-odata's change tracking. Call
+  `refresh()` to apply a complete set of changes or read a snapshot again.
+  `TrackedQuery.refusal` gives the reason when the service declines tracking.
+  `DataContext.dispose()` stops tracking for a context on logout or an account
+  switch. The [data reference](docs/reference/data.md) describes response
+  codes, removals and retries.
+- Viewport insets. `base.css` composes `--aster-inset-top`, `-right`,
+  `-bottom` and `-left` from the safe area, the title bar and the on-screen
+  keyboard, and an app can replace any edge with `--aster-host-inset-*`. Dialogs,
+  the toast group, menus, windows, maximised portlets and the picker, grid and
+  conversation focus panels size against the usable rectangle. While an
+  editable element in an open dialog or overlay has focus, the height the
+  on-screen keyboard hides is measured and those sizes shrink to stay above it.
+  A modal dialog centres in the usable rectangle and, when taller than it,
+  scrolls its body between the header and footer. With no inset set nothing
+  moves. See
+  [viewport insets](docs/reference/elements.md#viewport-insets).
+- The `aster-app` root class turns off mobile text inflation and the long-press
+  callout outside text, and contains overscroll in the grid, split panes,
+  windows and portlets. See
+  [application documents](docs/reference/elements.md#application-documents).
+- `NetworkError` in `@getaster/data` marks a request that got no HTTP
+  response, with a `reason` of `"unreachable"` or `"timeout"` and the
+  underlying `cause`. `fetchTransport` raises it for a failed `fetch`, and
+  takes a `timeout` option as its third argument. Aborting a request through
+  its signal still rejects with the abort error.
+- `DataContext.reachability` is a signal of `"reachable"`, `"unreachable"` or
+  `"unknown"`. A `NetworkError` from any request sets `"unreachable"` and any
+  HTTP response, including an error status, sets `"reachable"`. Pass a
+  `reachabilitySource` to follow the browser's online and offline events
+  without the data core touching the DOM. The DataView example shows a
+  tracked query beside a reachability indicator.
+- `Dialog.bodyLayout` chooses between padded content (`"padded"`, the
+  default) and content that reaches the panel edges (`"edge-to-edge"`), in
+  JavaScript and YAML composition.
+- `Dialog.presentation` set to `"sheet"` presents the same dialog from the
+  bottom edge, at the height of its content, in JavaScript and YAML
+  composition. Dragging the sheet is native scrolling between an open and a
+  closed snap position: a slow release below half its height or a flick down
+  dismisses it, and a drag past open shows more sheet, never the page behind.
+  Escape, a backdrop press and `close()` take the same path, and `close` fires
+  once the sheet has gone. A drag on the dimmed area above it does not move
+  it, and the page behind does not scroll while it is open. Its handle, like
+  the iOS grabber, ignores a tap and starts a drag; it is a button that closes
+  the sheet from the keyboard and assistive technology. A sheet whose dialog
+  cannot be dismissed has no closed position. Toasts shown while a sheet is
+  open appear above it and stay usable; a centred modal dialog still holds
+  them behind it. The sheet sizes against the usable rectangle given by the
+  `--aster-inset-*` variables.
+- The grid's Columns tool is the same field tree as the Data Navigator's field
+  chooser. It shows and hides columns in place, and adds scalar columns from
+  related records: a ticked related field stays under its relationship, and
+  its column carries a breadcrumb header such as "Author › email". Ticked rows
+  have a grab handle at the start of the row and reorder by drag or Alt+Up and
+  Alt+Down, within their relationship or among the top-level columns; moving a
+  top-level column carries its related columns.
+- Named model displays let a grid and a read-only form share compact
+  renderers, such as a person or an abbreviated commit, with the related
+  fields they depend on. See the formatted-values guide.
+- Toolbar and row actions use named icons for familiar repeated actions
+  (`actionIcons`), keeping their labels as accessible names and hover text.
+  Sort, Filters, Advanced filter and Columns have distinct icons.
+- `styles()` sets inline style properties through the CSSOM from the first
+  render, for elements that must work under a strict style policy.
+- `@getaster/elements-preview`: a rich text field with formatting and history
+  controls; a configurable conversation composer with rich text, a host-labelled
+  send action and a remembered mode; a shared account menu. Conversation history
+  loads in both scroll directions.
+- `TitleBar` in `@getaster/elements-preview` is a preview title bar for
+  frameless windows and installed apps: a leading View, a centred title and
+  trailing actions. Its background and title are drag regions for Tauri and
+  Window Controls Overlay, and the controls it holds are not.
+  `--aster-title-bar-inset-start` and `-end` reserve room for controls the
+  host draws over the page. A fixed or sticky bar publishes its height so
+  `--aster-inset-top` clears it. Your own title bar can publish its edge
+  the same way with `claimInset()` from `@getaster/elements`. See the
+  [title bar reference](docs/reference/title-bar.md).
+- Guides: managing focus and the focus ring, enforcing Aster controls in a
+  consumer project with `aster-lint`, and running in Tauri and installed web
+  apps.
+- The [app shells guide](docs/guide/app-shells.md) describes the plain shell,
+  which fills the viewport, and the window shell, which frames the same app in
+  a desktop browser tab, with an example of both and when to use each. The
+  agent skill tells agents to offer the two the same way.
+- The standalone distribution in `dist-local/lib/` includes
+  `asset-manifest.json`, which lists each script, style and font with its size
+  and SHA-256 and marks the mock's WebAssembly module optional, so an
+  application's service worker can precache one consistent version. See
+  [installation and distribution](docs/guide/library.md#precache-the-distribution).
+- `aster-field`, `aster-check` and `aster-switch` work without a model or
+  binding, for state the page keeps itself (a search box, an "Online only"
+  filter, a "Background refresh" setting). An unbound field's `value` now
+  follows typing; a check and a switch take `checked`, which a click updates.
+  The field and check fire the native `input` and `change` events; the switch
+  fires `change`.
+- `aster-button` takes `pressed`, a boolean or a signal, which makes it a
+  toggle button: `aria-pressed`, drawn pressed in. The page flips it on
+  `click`.
+- `aster-button` takes `tone: "quiet"`: no frame at rest, shown on hover and
+  press, for sidebar footers and dense toolbars.
+- `aster-field` takes `rows`, the lines a multiline field starts at (a
+  message body), growing from there.
+- `aster-button` takes `layout: "stacked"`, a small label under its icon with
+  the whole button as the target, for an item in a phone's tab bar.
+- `--aster-font-mono`, a monospace typeface token in both themes, for code,
+  identifiers and formulas. `css-font` in `aster-lint` now names it.
+- A `FormSection` without a `title` is drawn as a plain grid of its fields,
+  with no heading and no collapsing, for a dialog whose own heading already
+  names it. A `FormField` takes `trailing`, an action beside a text field, and
+  `labelled`, to keep its label as an accessible name only.
+- `aster-lint` accepts the documented host properties,
+  `--aster-title-bar-inset-start` and `-end` and `--aster-host-inset-*`, in
+  application CSS. `HOST_VAR_NAMES` lists them.
+- Hierarchical record editors. A grid tree with `draggable` and `editable` shows
+  a **Move** grip with a **Move to...** menu, drag-to-outdent with a depth guide
+  and a top-level drop target. `tree.reorder` adds sibling ordering with an
+  insertion line and **Move up** and **Move down**, and `tree.canMove` refuses
+  a move with a reason.
+- `aster-field`, `aster-form` fields and `aster-tree-picker` take `actions`,
+  icon buttons inside the field such as Copy, with the field's value, text and
+  opener passed to the callback. `aster-tree-picker` also takes `clearable`.
+- A grid expanded row editor gets standard actions: **Close details**, or
+  **Save**, **Revert changes** and **Cancel** when the editor reports `dirty`,
+  `save` and `discard`. The editor spans the grid's width without resizing
+  fixed columns. `toolbar.add` shows an Add button after Views, and
+  `toolbar.count` takes `{ text }` or, for a tree, shows the top-level count and
+  the number of search matches.
+- `ODataSource.update` can link or unlink existing records in a collection
+  navigation, and `DeltaEntry` and `Deltas` are exported from `@getaster/data`.
+- `aster-lint` recommends `selectionColumn` for a grid that enables selection
+  without choosing a selection column. The showcase gains record detail layout
+  demonstrations.
+- The conversation composer's options take `secondaryAction`, a `Command`
+  shown before Send in the inline and focused composers (for switching between
+  a public reply and an internal note), `draftLabel` to name the editor, and
+  `tone: "caution"` to tint it. Its failure is shown under the composer.
+  Send is now a standard primary button, so every action in the row shares
+  one height and type size, and on touch each reaches 44 px.
+
+### Breaking changes
+
+- Continuation links are checked against the service root before they reach
+  the transport. `fetchTransport` and the mock service declare their root. For
+  a wrapper transport, pass an absolute `serviceRoot` to `DataContext.connect`
+  to follow absolute next links. A root given as an origin-relative path allows
+  root-relative links under that path. With no configured root, a wrapper
+  transport accepts service-relative links only. A custom `continuation`
+  resolver can set a different rule.
+- `Dialog` content is now padded by default and aligns with the built-in
+  heading and footer. Set `bodyLayout = "edge-to-edge"` if your content
+  supplies its own padding or should reach the panel edges. Remove app padding
+  on `.aster-dialog-panel` if the built-in body padding replaces it.
+- `fetchTransport` rejects with `NetworkError` when `fetch` fails, where it
+  rejected with `fetch`'s own `TypeError`. Code that checks for `TypeError` to
+  detect a lost connection should check `error instanceof NetworkError`; the
+  original error is its `cause`.
+- `FieldSelection` no longer has a separate "Selected fields" list with Move
+  up, Move down and Remove buttons. Ticked fields stay in place in the tree and
+  reorder there with a grab handle or Alt+Up and Alt+Down; `move` swaps a field
+  with the ticked field before or after it in the same relationship. `chrome`
+  accepts `{ search?, filter? }`; remove `chrome: { selected: false }`, which
+  is now the only layout. New: `relationships`, `offered`, a `root` list on a
+  schema source, and `moveTo` and `group` on the model.
+- `@getaster/mock` runs the Aster WebData 0.2.0 engine. A write to a property
+  the caller may read but not set is answered with 403 `Forbidden` and a
+  top-level `target`, where it was a 400 `ReadOnly` with details. Tests that
+  expect the 400 should expect the 403; `ODataError.fieldErrors()` still
+  places the message on the field. A query the engine cannot track gives its
+  reason in `TrackedQuery.refusal`.
+
+### Fixed
+
+- `ODataError.fieldErrors()` maps an error's top-level `target` to its message
+  when the error has no details, so a 403 for one property lands on that
+  field instead of the whole form.
+- On a touch screen a square tile too small for its 44px actions grows
+  taller instead of drawing them over its name and description.
+- `aster-select`, `aster-picker` and `aster-choice` shrink to the width they
+  are given, truncating a long value, instead of overflowing it.
+- An `aster-form` whose first or last section is untitled adds no space
+  above or below it.
+- In Safari, Ctrl+End in a large grid reaches the last row: the row the
+  keyboard moves to stays in view while its page loads, instead of the grid
+  stopping several rows short.
+- An `aster-component` (a chart) inside a dashboard widget no longer draws its
+  own card frame and padding inside the widget's card.
+- An icon-only `aster-button` is at least 44px square on a touch screen, as
+  tabs and window controls already were.
+- An `aster-button` given a width, such as a full-width row, now widens its
+  button instead of leaving it at the label's width.
+- On a touch screen a field, and the options in a select, choice or picker
+  list, are at least 44px tall, though comfortable density stops at 38px.
+- Interactive chrome no longer prints: the tab strip, the list editor's
+  handles, row actions and Add, and toasts.
+- A tile's Select and Deselect button keeps one width as its label changes, so
+  the actions beside it stay still.
+- A grid given a new `ctx` reads through it: it builds a new collection or
+  tree for that context, and releases the old one through the context that
+  owned it. Before, it kept showing the old context's rows.
+- A tree grid's related columns, such as Project › State in a task tree, now
+  load their values; each level reads them as a flat grid does.
+  `TreeOptions.select` sets the fields a tree reads. A tree no longer asks for
+  child counts before a level has any rows: grouped counts whose filter cannot
+  match anything are answered without a request.
+- Command-Home and Command-End move a tile grid's focus to the first and last
+  tile on macOS, as Control-Home and Control-End do elsewhere.
+- Aster elements render without style attributes, so they lay out and place
+  their overlays correctly under a Content Security Policy that blocks them, as
+  in a Tauri app with a CSP. Selects, pickers, date calendars, menus and grid
+  panels open against their anchors, and grids, forms, sliders, meters, list
+  editors and tile grids keep their layout. Pasted rich text no longer carries
+  inline styles; bold and italic are kept.
+- Completing a display's dependencies no longer discards edits in a form.
+- A page taller than the window no longer repeats the Lamplight theme's lamp
+  glow at each screen height; the backdrop is painted once.
+- A split pane's resize bar is hidden while its pane is collapsed, and focus
+  moves to the restore button.
+- In a narrow grid, the selection checkbox of a card sits beside its first
+  field instead of on a row of its own labelled "Select".
+- A tile grid inside a scrolling area no longer makes the whole page scroll:
+  its screen-reader text stays inside the area.
+- Read-only timestamp fields in a form show a readable date and time, such as
+  "Wed 18 Nov 2026, 10:39", as grids do; editable ones keep the full timestamp.
+
 ## 0.4.122
 
 Live OData connections accept service URLs with or without a trailing slash.
@@ -41,11 +309,6 @@ demonstrates invoices, account balances and journal validation.
 - Queries support server-calculated columns and scoped relationship reads.
   The mock supports calculated queries and metadata-declared products,
   concatenated labels and account roll-ups.
-
-The hosted showcase also demonstrates the proprietary `@getaster/data-navigator`
-extension: nested grid and form views, scoped filters, calculated and aggregate
-columns, and saved views. Its implementation is excluded from GitHub source and
-public npm releases. The four public packages remain Apache-licensed.
 
 ### Breaking changes
 

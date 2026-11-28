@@ -42,7 +42,7 @@ test("deep links, live controls and full-size links describe the same example", 
   await choose(frame, "Presentation", "Table");
   await expect(page).toHaveURL(/view=table/);
   await expect(page.locator("#standalone-example")).toHaveAttribute("href", /view=table/);
-  await frame.getByRole("searchbox", { name: "Find by name" }).fill("Team");
+  await frame.getByRole("textbox", { name: "Find by name" }).fill("Team");
   await expect(page).toHaveURL(/q=Team/);
   await page.evaluate(() => { Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
     writeText: async (text: string) => { document.body.dataset.exampleLink = text; },
@@ -50,7 +50,7 @@ test("deep links, live controls and full-size links describe the same example", 
   await page.getByRole("button", { name: "Copy example link", exact: true }).click();
   await expect(page.locator("body")).toHaveAttribute("data-example-link", page.url());
   await page.reload();
-  await expect(frame.getByRole("searchbox", { name: "Find by name" })).toHaveValue("Team");
+  await expect(frame.getByRole("textbox", { name: "Find by name" })).toHaveValue("Team");
   await expect(frame.getByRole("combobox", { name: "Presentation", exact: true })).toHaveText("Table");
   await expect(frame.locator(".aster-grid-row[data-key]").first()).toContainText("Linux");
 });

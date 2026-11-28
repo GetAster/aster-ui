@@ -32,13 +32,30 @@
   .ac-edge{text-align:center;padding:0 0 18px;color:var(--aster-text-2)}
   .ac-edge button{border:1px solid var(--aster-rule);border-radius:6px;padding:7px 12px;background:var(--aster-sunk);font-size:10px}
   .ac-edge button:disabled{border-color:transparent;background:transparent;cursor:default}
-  .ac-composer{margin:0 16px 14px;border:1px solid var(--aster-rule);border-radius:8px;padding:11px 13px;flex:none;background:var(--aster-surface)}
-  .ac-composer label{display:block;font-size:10px;font-weight:600;color:var(--aster-text-2)}
-  .ac-composer textarea{display:block;width:100%;border:0;resize:vertical;min-height:52px;max-height:160px;background:transparent;padding:6px 0;margin:6px 0;font-size:12px;color:var(--aster-text);line-height:1.6;field-sizing:content}
-  .ac-composer footer{display:flex;justify-content:space-between;align-items:center;gap:12px}
-  .ac-composer footer>span{font-size:9px;color:var(--aster-text-2)}
-  .ac-composer button[type=submit]{font-size:11px;white-space:nowrap;background:var(--aster-accent);color:var(--aster-on-accent);padding:7px 12px;border-radius:5px;min-height:32px}
-  .ac-composer button:disabled{opacity:.5}
+  .ac-composer{margin:0 24px 14px;flex:none}
+  .ac-composer label{display:block}
+  .ac-compose-label{display:block;margin-block-end:4px;font-size:10px;font-weight:600;color:var(--aster-text-2)}
+  .ac-compose-editor{display:block;border:1px solid var(--aster-rule);border-radius:var(--aster-r-ctl);background:var(--aster-surface);color:var(--aster-text)}
+  .ac-compose-editor:has(:is(textarea,.aster-rich-text-input [role="textbox"]):focus){outline:2px solid var(--aster-focus);outline-offset:var(--aster-focus-offset)}
+  .ac-composer .ac-compose-editor :is(textarea,.aster-rich-text-input [role="textbox"]):focus{outline:none}
+  .ac-compose-editor .aster-rich-text{border:0;background:transparent}
+  .ac-composer textarea{display:block;box-sizing:border-box;width:100%;border:0;resize:vertical;background:transparent;padding:8px 10px;margin:0;font:inherit;font-weight:400;color:inherit;line-height:1.55;field-sizing:content;border-radius:inherit}
+  aster-markdown-composer{display:block}
+  .ac-composer footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-block-start:8px}
+  .ac-compose-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-inline-start:auto}
+  .ac-composer[data-tone=caution] .ac-compose-editor{background:color-mix(in oklch,var(--aster-caution) 13%,var(--aster-surface))}
+  .ac-compose-status{color:var(--aster-text-2);font-size:11px}
+  .ac-compose-switch svg,.ac-compose-expand svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.4}
+  .ac-composer :is(textarea,.aster-rich-text-input [role="textbox"]){min-block-size:3rem;max-block-size:160px;overflow-y:auto}
+  .ac-reader-pane .ac-composer :is(textarea,.aster-rich-text-input [role="textbox"]){max-block-size:28vh}
+  .ac-markdown{white-space:normal}
+  .ac-markdown p{margin:0 0 .65em}
+  .ac-markdown p:last-child{margin-bottom:0}
+  .ac-markdown pre{overflow-x:auto;white-space:pre;padding:8px 10px;background:var(--aster-sunk);border-radius:var(--aster-r-ctl)}
+  .ac-compose-actions .aster-button{white-space:nowrap}
+  /* One row, one height: on touch the labelled actions reach the 44px the icon actions beside them have. */
+  @media(pointer:coarse){.ac-compose-actions .aster-button{min-height:44px}}
+  .ac-composer button:disabled:not(.aster-button){opacity:.5}
   .ac-feedback{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:3px 18px;min-height:44px;font-size:10px;color:var(--aster-text-2)}
   .ac-feedback button{color:var(--aster-accent);padding:4px 0}
   .ac-error{color:var(--aster-negative);font-size:11px;margin:9px 0 0}
@@ -52,7 +69,7 @@
   .ac-email{border:1px solid var(--aster-rule);border-radius:7px;padding:15px;max-width:78ch;background:var(--aster-surface);font-size:12px;line-height:1.75}
   .ac-email p{white-space:pre-wrap;margin:0}
   .ac-email details{border-top:1px solid var(--aster-rule);margin-top:12px;padding-top:9px;color:var(--aster-text-2);font-size:11px}
-  .ac-focus-dialog{position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--aster-surface);color:var(--aster-text)}
+  .ac-focus-dialog{position:fixed;inset:var(--aster-inset-top) var(--aster-inset-right) var(--aster-inset-bottom) var(--aster-inset-left);width:var(--aster-usable-width);max-width:none;height:var(--aster-usable-height);max-height:none;margin:0;padding:0;border:0;border-radius:0;background:var(--aster-surface);color:var(--aster-text)}
   .ac-focus-dialog[open]{display:flex;flex-direction:column}
   .ac-focus-dialog::backdrop{background:var(--aster-scrim)}
   .ac-focus-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:20px;padding:18px 28px;border-bottom:1px solid var(--aster-rule);flex:none}
@@ -80,17 +97,16 @@
     .ac-focus-actions aster-command-bar{grid-column:1 / -1;grid-row:2}
     .ac-reader-close{grid-column:2}
     .ac-reader-close,.ac-focus-launch{width:44px;height:44px}
-    .ac-composer{margin-inline:10px}
-    .ac-composer textarea{font-size:16px;min-height:48px}
-    .ac-composer footer>span{max-width:130px}
+    .ac-composer{margin-inline:16px}
+    .ac-composer :is(textarea,.aster-rich-text-input [role="textbox"]){font-size:16px}
     .ac-tools button,.ac-entry-actions button,.ac-return button:first-child,.ac-edge button,.ac-feedback button,.ac-selection button{min-height:44px}
   }
   @media(prefers-reduced-motion:reduce){aster-conversation-reader *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
-  @media(forced-colors:active){.ac-entry[data-kind=note],.ac-badge,.ac-composer,.ac-selection{border:1px solid CanvasText}.ac-composer button{border:1px solid ButtonText}}
+  @media(forced-colors:active){.ac-entry[data-kind=note],.ac-badge,.ac-compose-editor,.ac-selection{border:1px solid CanvasText}.ac-compose-editor{--aster-focus:Highlight}.ac-composer button{border:1px solid ButtonText}}
 }
 
 @layer aster.elements {
-  /* Match InfoModel's floating row controls without changing reading geometry on hover. */
+  /* Match the grid's floating row controls without changing reading geometry on hover. */
   .ac-message-controls { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 1; display: flex; gap: 2px; padding: 2px; border-radius: var(--aster-r-ctl); background: var(--aster-surface); box-shadow: var(--aster-e2); }
   .ac-entry[data-kind=note]>.ac-message-controls { inset-block-start: 8px; inset-inline-end: 8px; }
   .ac-message-controls button { display: grid; place-items: center; width: var(--aster-ctl-tight); height: calc(var(--aster-ctl-tight) - 2px); padding: 0; border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }

@@ -1,0 +1,38 @@
+import type { Value } from "../schema/model.ts";
+import type { StoredRecord } from "../store/store.ts";
+
+/** Instance annotations aster-odata writes (`Aster.Data.V1`, alias `AsterData`). */
+export const HIDDEN = ["@AsterData.Hidden", "@Aster.Data.V1.Hidden"];
+
+/**
+ * Splits control information (`@odata.*`) from the entity's properties.
+ * `@AsterData.Hidden` lists the fields the caller may not see on this
+ * record; they arrive as `null`.
+ */
+export function toRecord(json: Record<string, unknown>, selected: readonly string[] = []): StoredRecord {
+  const entity: Record<string, Value> = {};
+  const types: Record<string, string> = {};
+  let etag: string | undefined;
+  let hidden: ReadonlySet<string> | undefined;
+  for (const [name, v] of Object.entries(json)) {
+    if (name.endsWith("@odata.type") && !name.startsWith("@")) types[name.slice(0, -11)] = String(v);
+    else if (name === "@odata.etag") etag = String(v);
+    else if (HIDDEN.includes(name) && Array.isArray(v) && v.length > 0) hidden = new Set(v.map(String));
+    else if (!name.includes("@")) entity[name] = v as Value;
+  }
+  for (const path of selected.filter(path => path.includes("/"))) {
+    let current: unknown = json;
+    let masked = false;
+    for (const part of path.split("/")) {
+      if (current === null) break;
+      if (!current || typeof current !== "object" || Array.isArray(current)) { current = undefined; break; }
+      const object = current as Record<string, unknown>;
+      masked ||= HIDDEN.some(annotation => Array.isArray(object[annotation]) && object[annotation].includes(part));
+      current = object[part];
+    }
+    if (masked) { hidden = new Set([...hidden ?? [], path]); entity[path] = null; }
+    else if (current === null || ["string", "number", "boolean"].includes(typeof current)) entity[path] = current as Value;
+  }
+  for (const name of Object.keys(entity)) if (entity[name] !== null && typeof entity[name] === "object") delete entity[name];
+  return { entity, ...(Object.keys(types).length ? { types } : {}), ...(etag === undefined ? {} : { etag }), ...(hidden ? { hidden } : {}) };
+}

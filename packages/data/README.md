@@ -72,3 +72,12 @@ scripts and contains no UI controls, fonts, charting runtime or mock WebAssembly
 
 Apache-2.0. See the included `LICENSE` and package-specific `NOTICE`.
 Separately installed dependencies retain their own licenses.
+
+## Selected lookup fields
+
+`ctx.lookup(set, key, fields?)` keeps the existing batched foreign-key lookup.
+With `fields`, it loads missing dependencies from partial cached records and
+unions simultaneous selections into one request per set. Selected fields merge
+through the record store; server-hidden fields retain their masking state.
+Permission-sensitive consumers must use the stored record's `known` and `hidden`
+sets when projecting the returned entity for a callback.

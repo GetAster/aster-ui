@@ -1,4 +1,5 @@
 import { filterOperators, describeCriteria, type FilterDraft, type FilterNode, type FilterCondition, type EntityType, type Field, type Value, type Criteria } from "@getaster/data";
+import { styles } from "../base/styles.ts";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { signal } from "@preact/signals-core";
@@ -105,7 +106,7 @@ export class FilterBuilder extends AsterElement {
     const related = node.kind === "related";
     const nav = related ? type?.navigation(node.field) : undefined;
     const options = related ? nav?.collection === false ? ["via"] : ["any", "all"] : ["and", "or", "not"];
-    return html`<div class="aster-rule-group aster-filter-group" role="group" aria-label=${name} data-clause=${node.id} style=${`--depth:${depth}`}>
+    return html`<div class="aster-rule-group aster-filter-group" role="group" aria-label=${name} data-clause=${node.id} ${styles({ "--depth": depth })}>
       <div class="aster-rule-head">
         ${related ? this.#choice(`${node.id}-navigation`, `${name}: relationship`, node.field, (type?.navigations ?? []).map((n) => ({ value: n.name, label: n.name })), (field) => {
           const next = type?.navigation(field); model.change(node.id, { field, op: next?.collection ? "any" : "via" });

@@ -9,6 +9,8 @@ export type CapabilityValue = boolean | readonly string[];
  * grant what it refuses.
  */
 export interface FieldPolicy {
+  /** Whether this field or relationship is offered in Columns discovery. */
+  discoverable?: Capability;
   /** Whether this field may be sorted, when the global entry permits it. */
   sortable?: Capability;
   /** Whether this field may be filtered, when the global entry permits it. */
@@ -36,6 +38,8 @@ export interface FieldPolicy {
  * a saved view cannot carry another person's capabilities.
  */
 export interface GridPolicy {
+  /** Which fields and relationships the Columns chooser offers; not authorization. Default on. */
+  discoverable?: Capability;
   /** Global sort capability, default on. */
   sortable?: Capability;
   /** Global filter capability, default on. */
@@ -76,4 +80,10 @@ export function permits(entry: Capability | undefined, field: string, fallback: 
 /** The host's answer: the global entry, narrowed by the field's own entry. */
 export function policyPermits(policy: GridPolicy, capability: keyof FieldPolicy, field: string, fallback: boolean): boolean {
   return permits(policy[capability], field, fallback) && permits(policy.fields?.[field]?.[capability], field, true);
+}
+
+/** A refused relationship also removes its descendants from discovery. */
+export function columnDiscoverable(policy: GridPolicy, path: string): boolean {
+  const parts = path.split("/");
+  return parts.every((_, index) => policyPermits(policy, "discoverable", parts.slice(0, index + 1).join("/"), true));
 }

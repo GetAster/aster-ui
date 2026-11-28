@@ -29,6 +29,8 @@ function track(context, create) {
   const session = create();
   return { ...session, dispose() { metrics.disposed.set(context.id,(metrics.disposed.get(context.id)??0)+1); session.dispose(); } };
 }
+const pickButton = (label, pressed, run) => html`<aster-button class="chart-pick" .label=${label} .pressed=${pressed} @click=${run}></aster-button>`;
+const retryButton = run => html`<aster-button .label=${"Retry totals"} @click=${run}></aster-button>`;
 const confirm = document.querySelector("#confirm");
 let settle, decision = false;
 function askRemove(title) {
@@ -36,8 +38,8 @@ function askRemove(title) {
     settle = resolve; decision = false;
     confirm.labelledBy = "confirm-title";
     confirm.content = html`<h2 id="confirm-title">Remove unsaved ${title}?</h2><p>This widget has unsaved notes. Discard them and remove the widget?</p>
-      <div class="bar"><button type="button" class="aster-button" @click=${()=>confirm.close()}>Keep widget</button>
-      <button type="button" class="aster-button" @click=${()=>{decision=true;confirm.close();}}>Discard and remove</button></div>`;
+      <div class="bar"><aster-button .label=${"Keep widget"} @click=${()=>confirm.close()}></aster-button>
+      <aster-button .label=${"Discard and remove"} @click=${()=>{decision=true;confirm.close();}}></aster-button></div>`;
     queueMicrotask(()=>confirm.show(document.activeElement));
   });
 }
@@ -53,7 +55,7 @@ dashboard.registerType("summary",{create:context=>track(context,()=>{
       @change=${event=>dashboard.configure(context.id,{metric:event.detail})}></aster-choice>
       <output aria-label=${metric === "cost" ? "Monthly cost" : "Matching devices"}>${values ? Number(values[metric]).toLocaleString("en-GB") : "…"}</output>
       <p>Exact totals across all matching records, including devices outside the loaded page.</p>
-      ${summary.status.value === "error" ? html`<p role="status">Unable to load totals. <button type="button" class="aster-button" @click=${()=>summary.refresh()}>Retry totals</button></p>` : html``}</div>`;
+      ${summary.status.value === "error" ? html`<p role="status">Unable to load totals. ${retryButton(()=>summary.refresh())}</p>` : html``}</div>`;
   },dispose:()=>summary.dispose() };
 })});
 let vendor;
@@ -67,8 +69,9 @@ dashboard.registerType("platforms",{create:context=>track(context,()=>{
   const host=document.createElement("aster-component");
   host.className="dashboard-chart";
   host.label="Devices by platform";
+  // aster-allow native-table: the chart's data view is a few static rows, each with a pick button; aster-grid and aster-listbox draw a Collection of records and the library has no in-memory collection
   host.alternative=()=>html`<table><caption>All matching devices. Choose a platform to filter every widget.</caption><thead><tr><th scope="col">Platform</th><th scope="col">Devices</th></tr></thead><tbody>
-    ${groups.status.value==="idle"?(groups.rows.value??[]).map(row=>html`<tr><td><button type="button" class="aster-button" aria-pressed=${String(platform.value===row.value)} @click=${()=>choose(row.value)}>${row.value}</button></td><td>${row.count}</td></tr>`):html`<tr><td colspan="2">${groups.status.value==="error"?html`Unable to load totals. <button class="aster-button" @click=${()=>groups.refresh()}>Retry totals</button>`:"Loading totals…"}</td></tr>`}
+    ${groups.status.value==="idle"?(groups.rows.value??[]).map(row=>html`<tr><td>${pickButton(row.value,platform.value===row.value,()=>choose(row.value))}</td><td>${row.count}</td></tr>`):html`<tr><td colspan="2">${groups.status.value==="error"?html`Unable to load totals. ${retryButton(()=>groups.refresh())}`:"Loading totals…"}</td></tr>`}
     </tbody></table>`;
   host.adapter=echartsAdapter({load,option:env=>{
     const colors=echartsColors(env);
@@ -86,12 +89,11 @@ dashboard.registerType("devices",{create:context=>track(context,()=>{
 })});
 dashboard.registerType("notes",{create:context=>track(context,()=>{
   const dirty=signal(false);
-  const input=document.createElement("textarea");
-  input.setAttribute("aria-label","Notes text");
-  input.placeholder="Keep a note while you explore the fleet…";
+  const input=document.createElement("aster-field");
+  Object.assign(input,{label:"Notes text",labelled:false,multiline:true,placeholder:"Keep a note while you explore the fleet…"});
   input.addEventListener("input",()=>dirty.value=true,{signal:context.signal});
   return {render:()=>html`<div class="dashboard-notes"><p>Your draft stays here when you move, resize or maximize this widget.</p>${input}
-    <footer><button type="button" class="aster-button" @click=${()=>{dirty.value=false;say("Notes saved for this visit.");}}>Save notes</button><span role="status">${dirty.value?"Unsaved changes":"Saved"}</span></footer></div>`,
+    <footer><aster-button .label=${"Save notes"} @click=${()=>{dirty.value=false;say("Notes saved for this visit.");}}></aster-button><span role="status">${dirty.value?"Unsaved changes":"Saved"}</span></footer></div>`,
     beforeRemove:()=>dirty.peek()?askRemove(dashboard.widgets.find(widget=>widget.id===context.id)?.title??"notes"):true,dispose(){}};
 })});
 const defaults = [
@@ -101,6 +103,7 @@ const defaults = [
   {id:"devices-1",type:"devices",title:"Device fleet",width:3,height:2},
 ];
 await dashboard.restore({version:1,widgets:defaults});
+for(const [id,label] of [["add-widget","Add widget"],["save-layout","Save layout"],["restore-layout","Restore layout"],["reset-layout","Reset layout"],["add-device","Add Linux device"],["raise-costs","Raise selected costs"]])document.querySelector(`#${id}`).label=label;
 const picker=document.querySelector("#widget-type");
 picker.label="Widget type"; picker.value="summary";
 picker.options=[{value:"summary",label:"Summary"},{value:"platforms",label:"Platform chart"},{value:"devices",label:"Device grid"},{value:"notes",label:"Notes"}];
@@ -127,7 +130,9 @@ document.querySelector("#restore-layout").addEventListener("click",()=>{
   catch {say("The saved dashboard layout could not be read.");}
 });
 document.querySelector("#reset-layout").addEventListener("click",()=>restore({version:1,widgets:defaults}));
-document.querySelector("#online").addEventListener("change",event=>event.target.checked?filters.set({by:"online",label:"Online only",set:"Devices",criteria:{op:"eq",field:"online",value:true}}):filters.remove("online"));
+const availability=document.querySelector("#online");
+Object.assign(availability,{label:"Online only",labelled:true,labelPosition:"end"});
+availability.addEventListener("change",event=>event.currentTarget.checked?filters.set({by:"online",label:"Online only",set:"Devices",criteria:{op:"eq",field:"online",value:true}}):filters.remove("online"));
 const changing=signal(false);
 let nextId=241;
 async function change(action) {

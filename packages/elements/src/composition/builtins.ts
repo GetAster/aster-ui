@@ -1,8 +1,8 @@
 import { FieldSelection } from "../field-selection/field-selection.ts";
 import { FieldSelectionModel } from "../field-selection/model.ts";
-import { validateFieldSelectionChrome, validateFieldSelectionSource, validateFieldSelectionValue, validateFieldSelectionFilter, validateFieldSelectionDepth, validateFieldSelectionPolicy } from "../field-selection/config.ts";
+import { validateFieldSelectionChrome, validateFieldSelectionRelationships, validateFieldSelectionSource, validateFieldSelectionValue, validateFieldSelectionFilter, validateFieldSelectionDepth, validateFieldSelectionPolicy } from "../field-selection/config.ts";
 import { validateFieldPresentations, validateFieldPresentation, type FieldPresentations } from "../field/presentation.ts";
-import { Collection, Command, DataContext, EditModel, FilterDraft, ListEdit, Selection, SharedFilters, Tree } from "@getaster/data";
+import { Collection, Command, DataContext, EditModel, FilterDraft, ListEdit, Preferences, Selection, SharedFilters, Tree } from "@getaster/data";
 import { nothing } from "lit-html";
 import { compositeTypes as t, type CompositeType, type CompositeTypes } from "./contracts.ts";
 import { compositeElement } from "./registry.ts";
@@ -12,6 +12,7 @@ import { ProgressStatus } from "../progress/status.ts";
 import { Sidebar } from "../sidebar/sidebar.ts";
 import { Button } from "../button/button.ts";
 import { Field } from "../field/field.ts";
+import { fieldActionList } from "../field/actions.ts";
 import { NumberField } from "../field/number-field.ts";
 import { canonicalNumeric, compareNumeric } from "../field/numeric.ts";
 import { CompositeField } from "../field/composite-field.ts";
@@ -103,13 +104,14 @@ const formItem = checked<import("../form/form.ts").FormItem>("field name, config
   typeof v === "string" || (object(v) && optionalNumber(v.span) && (
     (typeof v.field === "string" && sourceOptions(v.options)
       && (v.presentation === undefined || presentationValid(v.presentation))
-      && (v.title === undefined || typeof v.title === "string")
+      && (v.title === undefined || typeof v.title === "string") && optionalBoolean(v.labelled)
       && (v.hint === undefined || typeof v.hint === "string")
       && (v.placeholder === undefined || typeof v.placeholder === "string")
-      && optionalBoolean(v.readOnly) && optionalBoolean(v.disabled) && !("required" in v)
+      && (v.actions === undefined || fieldActionList.validate(v.actions))
+      && optionalBoolean(v.readOnly) && optionalBoolean(v.disabled) && !("required" in v) && v.describeValue === undefined && v.trailing === undefined
       && (v.control === undefined || formControlName.validate(v.control)))
     || (typeof v.title === "string" && t.signal(t.string).validate(v.value)))));
-const sections = t.array(t.object({ title: t.string, columns: t.optional(t.positiveInteger), open: t.optional(t.boolean), items: t.array(formItem) }));
+const sections = t.array(t.object({ title: t.optional(t.string), columns: t.optional(t.positiveInteger), open: t.optional(t.boolean), items: t.array(formItem) }));
 const formPolicy = t.object({ readOnly: t.optional(t.boolean), disabled: t.optional(t.boolean) });
 const formChrome = t.object({
   columns: t.optional(t.positiveInteger),
@@ -135,14 +137,20 @@ const gridChrome = t.object({
   headerMenu: t.optional(t.boolean),
   pagingBar: t.optional(t.boolean),
 });
+const countText = t.object({ text: t.string });
+const toolbarCount = t.custom<NonNullable<GridToolbar["count"]>>("boolean or count text",
+  (v): v is NonNullable<GridToolbar["count"]> => t.boolean.validate(v) || countText.validate(v),
+  { anyOf: [t.boolean.schema ?? {}, countText.schema ?? {}] });
 const gridToolbar = t.object({
-  count: t.optional(t.boolean),
+  count: t.optional(toolbarCount),
   sort: t.optional(t.boolean),
   filters: t.optional(t.boolean),
   advanced: t.optional(t.boolean),
   columns: t.optional(t.boolean),
   views: t.optional(t.boolean),
   expandAll: t.optional(t.boolean),
+  add: t.optional(checked<NonNullable<GridToolbar["add"]>>("Grid.toolbar.add",
+    v => object(v) && typeof v.label === "string" && v.label.trim().length > 0 && fn(v.run) && optionalBoolean(v.opensDialog))),
   extra: t.optional(checked<GridToolbar["extra"]>("Grid.toolbar.extra", v => v === undefined || view(v))),
 });
 // Capability switches in a composition catalog are plain data: a boolean or a
@@ -151,13 +159,14 @@ const gridCapability = t.custom<CapabilityValue>("boolean or field allowlist", (
   typeof value === "boolean" || Array.isArray(value) && value.every((field) => typeof field === "string"), { anyOf: [{ type: "boolean" }, { type: "array", items: { type: "string" } }] });
 const fieldPolicy = t.object({
   sortable: t.optional(gridCapability), filterable: t.optional(gridCapability), groupable: t.optional(gridCapability),
-  resizable: t.optional(gridCapability), movable: t.optional(gridCapability), hideable: t.optional(gridCapability),
+  discoverable: t.optional(gridCapability), resizable: t.optional(gridCapability), movable: t.optional(gridCapability), hideable: t.optional(gridCapability),
   freezable: t.optional(gridCapability), editable: t.optional(gridCapability),
 });
 const fieldPolicies = t.custom<Readonly<Record<string, FieldPolicy>>>("field policy record",
   (value): value is Readonly<Record<string, FieldPolicy>> => object(value) && Object.values(value).every((entry) => fieldPolicy.validate(entry)),
   { type: "object", additionalProperties: fieldPolicy.schema ?? {} });
 const gridPolicy = t.object({
+  discoverable: t.optional(gridCapability),
   sortable: t.optional(gridCapability),
   filterable: t.optional(gridCapability),
   groupable: t.optional(gridCapability),
@@ -263,9 +272,11 @@ export const asterComponents = Object.freeze({
     busy: bindable(t.boolean),
     popup: t.optional(literals("menu", "dialog", "listbox")),
     expanded: t.optional(bindable(t.boolean)),
+    pressed: t.optional(bindable(t.boolean)),
     variant: literals("secondary", "primary"),
-    tone: literals("secondary", "primary", "danger"),
+    tone: literals("secondary", "primary", "danger", "quiet"),
     size: literals("sm", "md", "lg"),
+    layout: literals("inline", "stacked"),
     disabled: t.boolean,
     type: literals("button", "submit"),
     icon: checked<Button["icon"]>("Button.icon", view),
@@ -278,7 +289,9 @@ export const asterComponents = Object.freeze({
     readOnly: t.boolean,
     keyboard: t.string,
     multiline: t.boolean,
+    rows: t.optional(t.number),
     trailing: checked<Field["trailing"]>("Field.trailing", view),
+    actions: fieldActionList,
   }),
   NumberField: element<NumberField>()("aster-number-field", {
     ...bound, value: checked<NumberField["value"]>("numeric value", v => v === null || typeof v === "string" || typeof v === "number" && Number.isFinite(v)),
@@ -308,6 +321,7 @@ export const asterComponents = Object.freeze({
   Check: element<Check>()("aster-check", {
     ...bound,
     labelPosition: literals("above", "start", "end"),
+    checked: t.boolean,
   }),
   Select: element<Select>()("aster-select", {
     ...bound,
@@ -330,6 +344,8 @@ export const asterComponents = Object.freeze({
     ...bound,
     options: t.optional(t.instance(TreeChoices)),
     placeholder: t.string,
+    clearable: t.boolean,
+    actions: fieldActionList,
   }),
   DateField: element<DateField>()("aster-date", {
     ...bound,
@@ -352,6 +368,7 @@ export const asterComponents = Object.freeze({
   Switch: element<Switch>()("aster-switch", {
     binding: checked<Switch["binding"]>("Switch.binding", v => v === undefined || object(v) && v.ctx instanceof DataContext && typeof v.set === "string" && typeof v.key === "string" && typeof v.field === "string"),
     label: t.string,
+    checked: t.boolean,
     disabled: t.boolean,
     readOnly: t.boolean,
     onLabel: t.optional(t.string),
@@ -367,6 +384,7 @@ export const asterComponents = Object.freeze({
     label: t.string,
     publish: t.string,
     persist: t.string,
+    preferences: t.instance(Preferences),
     presentation: gridPresentation,
     labels: gridLabels,
     summaries: checked<Grid["summaries"]>("Grid.summaries", v => Array.isArray(v) && v.every(s => object(s) && (s.label === undefined || typeof s.label === "string") && (s.method === "count" || ["sum", "min", "max", "average", "countdistinct"].includes(String(s.method)) && typeof s.field === "string"))),
@@ -376,6 +394,7 @@ export const asterComponents = Object.freeze({
     filterOperators: checked<Grid["filterOperators"]>("Grid.filterOperators", v => object(v) && Object.values(v).every(list => Array.isArray(list) && list.every(op => typeof op === "string" && op.length > 0))),
     tree: checked<Grid["tree"]>("Grid.tree", v => v === undefined || object(v) && typeof v.parentField === "string"
       && optionalBoolean(v.draggable) && optionalBoolean(v.reparent) && optionalBoolean(v.dropOnLeaves) && optionalBoolean(v.cascadeSelection)
+      && (v.canMove === undefined || fn(v.canMove)) && (v.reorder === undefined || fn(v.reorder))
       && optionalBoolean(v.showOpener) && (v.autoOpen === undefined || Number.isSafeInteger(v.autoOpen) && typeof v.autoOpen === "number" && v.autoOpen >= 0)
       && (v.pageSize === undefined || t.positiveInteger.validate(v.pageSize)) && (v.matchLimit === undefined || t.positiveInteger.validate(v.matchLimit))
       && (v.openLimit === undefined || t.positiveInteger.validate(v.openLimit))
@@ -428,6 +447,8 @@ export const asterComponents = Object.freeze({
     actions: checked<TileGrid["actions"]>("TileGrid.actions", v => v === undefined || fn(v)),
     empty: checked<TileGrid["empty"]>("TileGrid.empty", view),
     layout: literals("uniform", "content"),
+    shape: literals("card", "square"),
+    contentAction: t.boolean,
     virtualized: t.boolean,
   }),
   Listbox: element<Listbox>()("aster-listbox", {
@@ -532,6 +553,7 @@ export const asterComponents = Object.freeze({
     max: t.number,
     label: t.string,
     persist: t.string,
+    preferences: t.instance(Preferences),
     chrome: t.object({ collapse: t.optional(t.custom<"toolbar" | "bar" | false>("toolbar, bar or false", (v): v is "toolbar" | "bar" | false => v === "toolbar" || v === "bar" || v === false, { enum: ["toolbar", "bar", false] })) }),
     labels: t.object({ collapse: t.optional(t.string), restore: t.optional(t.string) }),
   }),
@@ -612,6 +634,8 @@ export const asterComponents = Object.freeze({
   }),
   Dialog: element<Dialog>()("aster-dialog", {
     content: checked<Dialog["content"]>("Dialog.content", view),
+    bodyLayout: literals("padded", "edge-to-edge"),
+    presentation: literals("dialog", "sheet"),
     labelledBy: t.optional(t.string),
     title: t.string,
     header: t.boolean,
@@ -658,6 +682,8 @@ export const asterComponents = Object.freeze({
     filter: checked<FieldSelection["filter"]>("all, direct or related", v => !!validateFieldSelectionFilter(v)),
     maxDepth: checked<number>("positive depth", v => !!validateFieldSelectionDepth(v)),
     chrome: checked<FieldSelection["chrome"]>("field selection chrome", v => !!validateFieldSelectionChrome(v)),
+    relationships: checked<FieldSelection["relationships"]>("rows or foreign-keys", v => !!validateFieldSelectionRelationships(v)),
+    offered: checked<FieldSelection["offered"]>("FieldSelection.offered", v => v === undefined || fn(v)),
     policy: checked<FieldSelection["policy"]>("field policy reasons", v => !!validateFieldSelectionPolicy(v)),
     search: t.string, label: t.string,
   }),

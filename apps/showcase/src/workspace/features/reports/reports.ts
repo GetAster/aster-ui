@@ -11,7 +11,7 @@ import {
   type Query,
   type RelativeDate,
 } from "@getaster/data";
-import { AsterElement, define, each, formatDate, provideScope, type GridView, type Lookup, type View } from "@getaster/elements";
+import { AsterElement, define, each, formatDate, provideScope, type GridView, type Lookup, type View, styles } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import type { AppSetup } from "../../setup.ts";
 
@@ -161,8 +161,8 @@ export class ReportsPage extends AsterElement {
       <span class="report-toggles-label" id=${id}>${label}</span>
       ${options.map((o) => {
         const pressed = current?.label === o.contribution.label;
-        return html`<button type="button" class="report-toggle" aria-pressed=${pressed ? "true" : "false"}
-          @click=${() => (pressed ? r.filters.remove(by) : r.filters.set(o.contribution))}>${o.label}</button>`;
+        return html`<aster-button .size=${"sm"} .label=${o.label} .pressed=${pressed}
+          @click=${() => (pressed ? r.filters.remove(by) : r.filters.set(o.contribution))}></aster-button>`;
       })}
     </div>`;
   }
@@ -201,11 +201,12 @@ export class ReportsPage extends AsterElement {
             const label = `Status: ${s.label}`;
             const pressed = picked?.label === label;
             const contribution: Contribution = { by: "status", label, set: "TimeEntries", kind: "value", criteria: { op: "eq", field: "status", value: s.value } };
+            // aster-allow native-button: a chart bar is a toggle that filters the page, drawn as label, share track and value in one target; Button has `pressed` but only a label and icon, and Meter shows a value against a limit by state, not a selectable share
             return html`<button type="button" class="report-bar-row" aria-pressed=${pressed ? "true" : "false"}
               aria-label=${`${s.label}: ${fmt(Math.round(h))} hours, ${Math.round(share * 100)}%`}
               @click=${() => (pressed ? r.filters.remove("status") : r.filters.set(contribution))}>
               <span class="report-bar-label">${s.label}</span>
-              <span class="report-bar-track" aria-hidden="true"><span class="report-bar-fill" style=${`--share:${share}`}></span></span>
+              <span class="report-bar-track" aria-hidden="true"><span class="report-bar-fill" ${styles({ "--share": share })}></span></span>
               <span class="report-bar-value">${hoursText(h)}</span>
             </button>`;
           },

@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { createHash } from "node:crypto";
 import { shell } from "../apps/docs/src/templates/shell.ts";
 import { checkPublicLinks } from "./docs/check-links.ts";
+import { checkAssetManifest } from "./site/asset-manifest.ts";
 import { agentIndex, mapMarkdownLinks } from "../apps/docs/build/agent-docs.ts";
 
 export const siteOrigin = "https://ui.getaster.now";
@@ -105,6 +106,8 @@ if (import.meta.main) {
   const destination = join(root, "dist-site");
   rmSync(destination, { recursive: true, force: true });
   stageProductSite(join(root, "dist-local"), destination, version, revision, packageRevision);
+  const manifestProblems = checkAssetManifest(join(destination, "lib"));
+  if (manifestProblems.length) throw new Error(`Published library does not match its asset manifest:\n${manifestProblems.join("\n")}`);
   const problems = checkPublicLinks(destination, [""]);
   if (problems.length) throw new Error(`Published site links failed:\n${problems.join("\n")}`);
   console.log(`Product site staged at ${destination}`);

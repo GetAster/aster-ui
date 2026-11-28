@@ -1,4 +1,4 @@
-// M1 acceptance 3: after every action, every figure, badge, tab and row
+// After every action, every figure, badge, tab and row
 // agrees with the server's data.
 import { expect, test } from "@playwright/test";
 import { expectConsistent, externalPatch, open, row, server } from "./fixtures.ts";

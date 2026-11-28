@@ -1,4 +1,5 @@
 import type { EditModel } from "@getaster/data";
+import { styles } from "../base/styles.ts";
 import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
@@ -114,7 +115,7 @@ export class Meter extends AsterElement {
     const spoken = raw === undefined ? "No value" : `${say(raw)} of ${say(bounds.max)}${state ? `, ${labels[state]}` : ""}`;
     const labelId = `${this.#id}-label`;
     const showLabel = chrome.label !== false && label !== "";
-    return html`<div class="aster-meter" data-state=${state ?? "none"} style=${`--fill:${raw === undefined ? 0 : meterFill(raw, bounds)}`}>
+    return html`<div class="aster-meter" data-state=${state ?? "none"} ${styles({ "--fill": raw === undefined ? 0 : meterFill(raw, bounds) })}>
       ${showLabel || mode !== false ? html`<div class="aster-meter-head">
         ${showLabel ? html`<span class="aster-meter-label" id=${labelId}>${label}</span>` : nothing}
         ${mode === false ? nothing : html`<span class="aster-meter-value" aria-hidden="true">${state && chrome.state !== false ? html`<span class="aster-meter-mark">${MARKS[state]}</span>` : nothing}${shown}</span>`}
@@ -125,8 +126,8 @@ export class Meter extends AsterElement {
         aria-valuetext=${spoken}>${spoken}</meter>
       <div class="aster-meter-track" aria-hidden="true">
         <div class="aster-meter-bar"></div>
-        ${bounds.low > bounds.min && bounds.low < bounds.max ? html`<i class="aster-meter-edge" style=${`--at:${meterAt(bounds.low, bounds)}`}></i>` : nothing}
-        ${bounds.high > bounds.min && bounds.high < bounds.max && bounds.high !== bounds.low ? html`<i class="aster-meter-edge" style=${`--at:${meterAt(bounds.high, bounds)}`}></i>` : nothing}
+        ${bounds.low > bounds.min && bounds.low < bounds.max ? html`<i class="aster-meter-edge" ${styles({ "--at": meterAt(bounds.low, bounds) })}></i>` : nothing}
+        ${bounds.high > bounds.min && bounds.high < bounds.max && bounds.high !== bounds.low ? html`<i class="aster-meter-edge" ${styles({ "--at": meterAt(bounds.high, bounds) })}></i>` : nothing}
       </div>
     </div>`;
   }

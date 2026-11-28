@@ -1,4 +1,5 @@
 import { batch, effect } from "@preact/signals-core";
+import { styles } from "../base/styles.ts";
 import { selectionPublication, type Collection, type Entity, type KeyText, type Selection } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
@@ -44,6 +45,8 @@ export class TileGrid extends AsterElement {
   readonly #actions = this.prop<((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined>(undefined);
   readonly #empty = this.prop<View>(html`<p>No records.</p>`);
   readonly #layout = this.prop<"uniform" | "content">("uniform");
+  readonly #shape = this.prop<"card" | "square">("card");
+  readonly #contentAction = this.prop(true);
   readonly #active = this.prop<KeyText | undefined>(undefined);
   readonly #inside = this.prop<KeyText | undefined>(undefined);
   readonly #columns = this.prop(1);
@@ -105,6 +108,15 @@ export class TileGrid extends AsterElement {
   set empty(v: View) { this.#empty.value = v; }
   get layout(): "uniform" | "content" { return this.#layout.value; }
   set layout(v: "uniform" | "content") { this.#layout.value = v; }
+  /** `"square"`: icon-led square tiles, a centred icon over the name, as for folders. Default `"card"`. */
+  get shape(): "card" | "square" { return this.#shape.value; }
+  set shape(v: "card" | "square") {
+    if (v !== "card" && v !== "square") throw new TypeError("aster-tile-grid.shape: expected card | square");
+    this.#shape.value = v;
+  }
+  /** Offers the Content action on a virtualized tile, which reaches content the tile clips. `false` for static text. Default `true`. */
+  get contentAction(): boolean { return this.#contentAction.value; }
+  set contentAction(v: boolean) { this.#contentAction.value = !!v; }
   /** Window uniform rows and load their pages. Content layout remains owner-loaded. */
   get virtualized(): boolean { return this.#virtual.value; }
   set virtualized(v: boolean) { this.#virtual.value = v; }
@@ -245,7 +257,7 @@ export class TileGrid extends AsterElement {
     return html`<div class="aster-tile-grid" role="grid" aria-label=${this.#label.value}
       aria-describedby=${`${this.#id}-help`} aria-multiselectable=${this.#selectable.value && this.#selection.value?.multiple ? "true" : nothing}
       aria-rowcount=${exact ? Math.max(1, rowCount) : -1} aria-colcount=${cols}
-      tabindex=${tiles.length ? -1 : 0} data-layout=${this.#layout.value} data-virtual=${String(virtual)}
+      tabindex=${tiles.length ? -1 : 0} data-layout=${this.#layout.value} data-shape=${this.#shape.value} data-virtual=${String(virtual)}
       aria-busy=${status === "loading" ? "true" : "false"}
       @scroll=${(e: Event) => { if (virtual) this.#top.value = (e.currentTarget as HTMLElement).scrollTop; }}
       @keydown=${(e: KeyboardEvent) => this.#key(e, tiles, cols)}
@@ -259,10 +271,10 @@ export class TileGrid extends AsterElement {
           this.#navigation++;
               }
       })}>
-      <div class="aster-tile-canvas" style=${virtual ? `height: ${model.extent}px` : nothing}>
+      <div class="aster-tile-canvas" ${styles({ height: virtual ? `${model.extent}px` : undefined })}>
         ${each(rows, (r) => String(r.index), (r) => html`<div class="aster-tile-row" role="row" aria-rowindex=${r.index + 1}
           data-pinned=${String(virtual && (r.index < start || r.index >= end))}
-          style=${virtual ? `top: ${(r.index < start || r.index >= end) ? Math.max(0, Math.min(model.extent - this.#stride.value + this.#gap.value, model.rowTop(r.index * this.#stride.value, this.#top.value))) : model.rowTop(r.index * this.#stride.value, this.#top.value)}px` : nothing}>
+          ${styles({ top: virtual ? `${(r.index < start || r.index >= end) ? Math.max(0, Math.min(model.extent - this.#stride.value + this.#gap.value, model.rowTop(r.index * this.#stride.value, this.#top.value))) : model.rowTop(r.index * this.#stride.value, this.#top.value)}px` : undefined })}>
           ${each(r.cells, (c) => c.tile?.state.key ?? `placeholder-${c.position}`, (c) => c.tile ? this.#renderTile(c.tile, c.position % cols) : virtual ? html`
             <div class="aster-tile aster-tile-placeholder" role="gridcell" aria-disabled="true" aria-colindex=${c.position % cols + 1}
               aria-label=${`Loading record ${c.position + 1}`}><span>Loading…</span></div>` : nothing)}
@@ -320,11 +332,11 @@ export class TileGrid extends AsterElement {
         ${state.selectionOrder ? `Selection ${state.selectionOrder} of ${this.#selection.value!.count.value}.` : ""}</span>` : nothing}
       ${state.selectionOrder ? html`<span class="aster-tile-order" aria-hidden="true">${state.selectionOrder}</span>` : nothing}
       <div class="aster-tile-actions">
-        ${this.#windowed() ? html`<button type="button" class="aster-button" tabindex="-1"
+        ${this.#windowed() && this.#contentAction.value ? html`<button type="button" class="aster-button" tabindex="-1"
           aria-label=${`View content of ${content.title}`} @click=${() => this.#enter(state.key)}>Content</button>` : nothing}
         ${this.#selectable.value && this.#selection.value?.multiple ? html`<button type="button" class="aster-button" tabindex="-1" data-selection-action
           aria-label=${`${state.selected ? "Deselect" : "Select"} ${content.title}`} aria-pressed=${String(state.selected)}
-          @click=${() => this.#toggle(state.key)}>${state.selected ? "Deselect" : "Select"}</button>` : nothing}
+          @click=${() => this.#toggle(state.key)}><span class="aster-label-swap"><span ?data-off=${state.selected}>Select</span><span ?data-off=${!state.selected}>Deselect</span></span></button>` : nothing}
         ${this.#selectable.value && state.selectionOrder ? html`
           <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${`Move ${content.title} earlier in selection`}
             ?disabled=${state.selectionOrder === 1} @click=${() => this.#move(state.key, -1)}>↑</button>
@@ -624,8 +636,8 @@ export class TileGrid extends AsterElement {
         next = Math.max(0, Math.min(total - 1, index + (e.key === "PageDown" ? page : -page)));
         break;
       }
-      case "Home": next = e.ctrlKey ? 0 : Math.floor(index / cols) * cols; break;
-      case "End": next = e.ctrlKey ? total - 1 : Math.min(total - 1, (Math.floor(index / cols) + 1) * cols - 1); break;
+      case "Home": next = e.ctrlKey || e.metaKey ? 0 : Math.floor(index / cols) * cols; break;
+      case "End": next = e.ctrlKey || e.metaKey ? total - 1 : Math.min(total - 1, (Math.floor(index / cols) + 1) * cols - 1); break;
       case " ": this.#choose(key!, e.shiftKey, this.#selection.peek()?.multiple ?? false); break;
       case "Enter": this.emit<TileOpenDetail>("tile-open", { key: key! }); break;
       case "F2":

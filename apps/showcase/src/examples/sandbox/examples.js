@@ -1,7 +1,7 @@
 // The playground's examples: plain JavaScript modules, run as written.
 // Each starts the mock (aster-odata in WebAssembly) with the demo's data.
 
-const setup = `import { DataContext, PageScope, PickerOptions, EditModel, editPublication, effect, html, keyText, render, provideScope } from "../lib/aster-ui.js";
+const setup = `import { DataContext, PageScope, PickerOptions, EditModel, editPublication, effect, html, keyText, render, provideScope, styles } from "../lib/aster-ui.js";
 import { createMockService } from "../lib/aster-ui-mock.js";
 
 // The demo's OData service, in this page.
@@ -27,15 +27,21 @@ const people = new PickerOptions(ctx, { set: "People" });
 let edit;
 
 function view() {
-  render(html\`
+  const list = html\`
     <aster-grid .ctx=\${ctx} .set=\${"Projects"} .label=\${"Projects"} .publish=\${"projects"}
+      .selectionColumn=\${true}
       .lookups=\${{ leadId: { set: "People", display: "name" } }}
       .view=\${{ columns: [{ field: "name" }, { field: "leadId" }, { field: "state" }, { field: "health" }], sort: [{ field: "name" }], filters: {}, frozen: 1 }}
-      style="height: 300px"></aster-grid>
-    \${edit
-      ? html\`<aster-form .model=\${edit} .sections=\${[{ title: "Project", columns: 2, items: [{ field: "name", span: 2 }, { field: "leadId", options: people }, "state"] }]}></aster-form>
-          <aster-button .label=\${"Save"} .variant=\${"primary"} @click=\${() => edit.save()}></aster-button>\`
-      : html\`<p>Choose a project.</p>\`}
+      \${styles({ height: "100%" })}></aster-grid>\`;
+  const detail = edit
+    ? html\`<aster-form .model=\${edit} .sections=\${[{ title: "Project", columns: 2, items: [{ field: "name", span: 2 }, { field: "leadId", options: people }, "state"] }]}></aster-form>
+        <aster-button .label=\${"Save"} .variant=\${"primary"} @click=\${() => edit.save()}></aster-button>\`
+    : html\`<p>Choose a project.</p>\`;
+  render(html\`
+    <aster-split .orientation=\${"vertical"} .label=\${"Resize the project list"}
+      .size=\${260} .min=\${150} .max=\${400} .persist=\${"playground-project-list"}
+      .start=\${list} .end=\${html\`<div \${styles({ padding: "12px" })}>\${detail}</div>\`}
+      \${styles({ height: "540px" })}></aster-split>
   \`, out);
 }
 

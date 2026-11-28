@@ -2,14 +2,18 @@ import { html, nothing } from "lit-html";
 import { inputView } from "./input.ts";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "./bound-field.ts";
+import { fieldActions, validateFieldActions, type FieldAction } from "./actions.ts";
 import { formatValue, inputKind, parseInput } from "./values.ts";
+import { absoluteTime } from "../format.ts";
 
 /**
  * A text field. Bound to an edit model's field, it shows that field's value
  * and writes every keystroke back, parsed by the field's type (numbers,
  * decimals, dates); text that doesn't parse stays as typed, and validation
- * says what's wrong. Without a model it shows `value`, and `readOnly`
- * selects everything on focus.
+ * says what's wrong. Without a model it edits `value` on its own, for page
+ * state such as a search box: typing updates `value`, and the native `input`
+ * and `change` events bubble from the inner input. `readOnly` selects
+ * everything on focus.
  *
  * The frame owns the focus ring. `trailing` renders beside the frame (an
  * Invite button), so the error still spans under both.
@@ -21,6 +25,8 @@ export class Field extends BoundField {
   readonly #trailing = this.prop<View>(nothing);
   readonly #keyboard = this.prop("");
   readonly #multiline = this.prop(false);
+  readonly #rows = this.prop<number | undefined>(undefined);
+  readonly #actions = this.prop<readonly FieldAction[]>([]);
 
   get value(): string {
     return this.#value.value;
@@ -47,6 +53,14 @@ export class Field extends BoundField {
   set multiline(v: boolean) {
     this.#multiline.value = v;
   }
+  /** The lines a multiline field shows when empty, such as 8 for a message body; it grows from there. Setting it makes the field multiline. Default `undefined`: two lines. */
+  get rows(): number | undefined {
+    return this.#rows.value;
+  }
+  set rows(v: number | undefined) {
+    if (v !== undefined && (!Number.isInteger(v) || v < 1)) throw new TypeError("rows must be a whole number of at least 1, or undefined");
+    this.#rows.value = v;
+  }
   /** The `inputmode` to offer, when the field's type doesn't say (a number kept as text). */
   get keyboard(): string {
     return this.#keyboard.value;
@@ -60,6 +74,13 @@ export class Field extends BoundField {
   set trailing(v: View) {
     this.#trailing.value = v;
   }
+  get actions(): readonly FieldAction[] {
+    return this.#actions.value;
+  }
+  set actions(v: readonly FieldAction[]) {
+    validateFieldActions(v);
+    this.#actions.value = v;
+  }
 
   override focus(options?: FocusOptions): void {
     this.querySelector<HTMLElement>("input, textarea")?.focus(options);
@@ -71,14 +92,23 @@ export class Field extends BoundField {
 
   protected control(c: ControlContext): View {
     const bound = this.model !== undefined;
-    // While typing, a Decimal shows exactly what was typed, not padded to its scale.
-    const text = bound ? (typeof c.value === "string" && c.meta?.type === "Edm.Decimal" ? c.value : formatValue(c.meta, c.value)) : this.#value.value;
     const readOnly = this.#readonly.value || c.state.readOnly;
+    let text = this.#value.value;
+    if (bound) {
+      // While typing, a Decimal shows exactly what was typed, not padded to its scale.
+      text = typeof c.value === "string" && c.meta?.type === "Edm.Decimal" ? c.value : formatValue(c.meta, c.value);
+      if (readOnly && c.meta?.type === "Edm.DateTimeOffset" && typeof c.value === "string") text = absoluteTime(c.value);
+    }
     const kind = inputKind(c.meta);
     return inputView({ id: c.id, value: text, type: kind.type, keyboard: this.#keyboard.value || kind.inputmode || "",
       ...(this.labelled ? {} : { label: c.label }), placeholder: this.#placeholder.value, readOnly, required: c.state.required,
-      disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(this.#multiline.value || isProse(c.meta) ? { rows: 2 } : {}),
-      input: (text) => this.write(parseInput(c.meta, text)) });
+      disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(this.#rows.value || this.#multiline.value || isProse(c.meta) ? { rows: this.#rows.value ?? 2 } : {}),
+      actions: fieldActions(this.#actions.value, !c.state.enabled, (opener) => {
+        const text = this.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")?.value ?? "";
+        const model = this.model;
+        return { value: model ? model.values.peek()[this.field] : text, text, opener };
+      }),
+      input: (text) => { if (bound) this.write(parseInput(c.meta, text)); else this.#value.value = text; } });
   }
 }
 

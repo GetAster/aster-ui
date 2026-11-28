@@ -1,4 +1,5 @@
 export const examples = [
+  { id: "formatting", navigationLabel: "Named displays", title: "Display fields and related records", category: "Fields & layouts", file: "formatting.html", action: "Explore named displays", ref: "staticMethod:bindFieldPresentations", description: "Reuse named renderers for compact people and abbreviated commits in a grid and read-only form.", task: "Copy a complete commit from its abbreviated display." },
   { id: "foundations", navigationLabel: "Fields & layouts", title: "Fields and layouts for everyday work", category: "Fields & layouts", file: "foundations.html", action: "Explore fields and layouts", ref: "class:CompositeField",
     description: "Group related editors, keep numeric values exact, resize nested panes and navigate retained settings and context.",
     task: "Edit a budget, revert its group, then resize the workspace and open its settings." },

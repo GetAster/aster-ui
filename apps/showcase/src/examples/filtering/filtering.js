@@ -26,9 +26,15 @@ table.summaries=[{method:"count",label:"Matching devices"},{method:"sum",field:"
 const tiles=document.createElement("aster-tile-grid"); tiles.ctx=ctx; tiles.collection=collection; tiles.selection=selection; tiles.label="Device tiles"; tiles.presentTile=d=>({ title:d.name, description:d.platform });
 tiles.renderTile=(d)=>html`<div class="device-card"><strong>${d.name}</strong><span>${d.platform}</span><span>${d.online ? "Online" : "Offline"}</span></div>`;
 document.querySelector("#out").append(table);
-document.querySelector("#view").addEventListener("change",e=>document.querySelector("#out").replaceChildren(e.target.value==="tiles"?tiles:table));
-document.querySelector("#online").addEventListener("change",e=> { const {filter,...rest}=collection.query; collection.setQuery({...rest,...(e.target.checked?{filter:{op:"eq",field:"online",value:true}}:{})}); });
+const view=document.querySelector("#view");
+view.label="View"; view.options=[{value:"table",label:"Table"},{value:"tiles",label:"Tiles"}]; view.value="table";
+view.addEventListener("change",e=>document.querySelector("#out").replaceChildren(e.detail==="tiles"?tiles:table));
+const online=document.querySelector("#online");
+online.label="Devices"; online.options=[{value:"all",label:"All devices"},{value:"online",label:"Online only"}]; online.value="all";
+online.addEventListener("change",e=> { const {filter,...rest}=collection.query; collection.setQuery({...rest,...(e.detail==="online"?{filter:{op:"eq",field:"online",value:true}}:{})}); });
 const nested={op:"and",args:[{op:"or",args:[{op:"eq",field:"platform",value:"Linux"},{op:"eq",field:"platform",value:"Windows"}]},{op:"lt",field:"cost",other:"limit"}]};
+document.querySelector("#example").label="Load nested example";
+document.querySelector("#missing").label="Load obsolete saved filter";
 document.querySelector("#example").addEventListener("click",()=> { table.view={...table.view,criteria:nested}; });
 document.querySelector("#missing").addEventListener("click",()=> { table.view={...table.view,criteria:{op:"or",args:[{op:"eq",field:"removed",value:"a"},{op:"eq",field:"platform",value:"Linux"}]}}; });
 const builder=document.querySelector("#builder");

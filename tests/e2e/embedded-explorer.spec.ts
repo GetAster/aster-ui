@@ -68,7 +68,7 @@ test("embedded charts update and survive hide, show and remount", async ({ page 
   await frame.getByRole("button", { name: "Add Linux device", exact: true }).click();
   await expect(frame.locator("#platforms").getByRole("row", { name: "Linux 81", exact: true })).toBeVisible();
   await frame.getByRole("button", { name: "Hide charts", exact: true }).click();
-  await frame.getByRole("button", { name: "Show charts", exact: true }).click();
+  await frame.getByRole("button", { name: "Hide charts", exact: true }).click();
   await frame.getByRole("button", { name: "Remount charts", exact: true }).click();
   await expect(frame.locator("#platforms svg")).toBeVisible();
 });

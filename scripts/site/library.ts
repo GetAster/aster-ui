@@ -13,7 +13,8 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
     writeFileSync(join(LIB, "aster-data-navigator.css"), notice + readFileSync(join(ROOT, "packages/data-navigator/src/styles/navigator.css"), "utf8"));
     copyFileSync(join(ROOT, "packages/data-navigator/LICENSE"), join(LIB, "data-navigator.LICENSE.txt"));
   }
-  writeFileSync(join(LIB, "aster-ui-preview.css"), ["conversation", "hierarchy"].map(name => readFileSync(join(ROOT, `packages/elements-preview/src/styles/${name}.css`), "utf8")).join("\n"));
+  writeFileSync(join(LIB, "aster-ui-preview.css"), ["account-menu", "conversation", "hierarchy", "title-bar"].map(name => readFileSync(join(ROOT, `packages/elements-preview/src/styles/${name}.css`), "utf8")).join("\n"));
+  copyFileSync(join(ROOT, "packages/elements-preview/src/styles/rich-text.css"), join(LIB, "aster-ui-rich-text.css"));
   copyFileSync(WASM, join(LIB, "odata_mock.wasm"));
   const STYLES = join(ROOT, "packages/elements/src/styles");
   writeFileSync(join(LIB, "aster-ui.css"), ["base.css", "field-selection.css", "elements.css"].map((f) => readFileSync(join(STYLES, f), "utf8").replace('@import "./field-selection.css";', "")).join("\n"));
@@ -33,13 +34,14 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
     "@getaster/elements/format": "packages/elements/src/format.js",
     "@getaster/elements/grid-state": "packages/elements/src/grid-state.js",
     "@getaster/elements-preview": "packages/elements-preview/src/index.js",
+    "@getaster/elements-preview/rich-text": "packages/elements-preview/src/rich-text/field.js",
     "@getaster/mock": "packages/mock/src/index.js",
     "@getaster/data-navigator": "packages/data-navigator/src/index.js",
     "@getaster/data-navigator/model": "packages/data-navigator/src/model/index.js",
   };
   for (const file of new Bun.Glob("**/*.d.ts").scanSync(TYPES)) {
     const path = join(TYPES, file);
-    const text = readFileSync(path, "utf8").replace(/(from "\.{1,2}\/[^"]+)\.ts"/g, '$1.js"').replace(/from "(@getaster\/[\w-]+(?:\/(?:grid-state|format|model))?)"/g, (m, name: string) => {
+    const text = readFileSync(path, "utf8").replace(/(from "\.{1,2}\/[^"]+)\.ts"/g, '$1.js"').replace(/from "(@getaster\/[\w-]+(?:\/(?:grid-state|format|model|rich-text))?)"/g, (m, name: string) => {
       const target = PACKAGES[name];
       if (!target) return m;
       const rel = relative(dirname(path), join(TYPES, target));
@@ -51,6 +53,7 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
   writeFileSync(join(LIB, "aster-ui-mock.d.ts"), 'export * from "./types/scripts/lib/aster-ui-mock.js";\n');
   if (existsSync(join(ROOT, "packages/data-navigator/src/index.ts"))) writeFileSync(join(LIB, "aster-data-navigator.d.ts"), 'export * from "./types/scripts/lib/aster-data-navigator.js";\n');
   writeFileSync(join(LIB, "aster-ui-preview.d.ts"), 'export * from "./types/scripts/lib/aster-ui-preview.js";\n');
+  writeFileSync(join(LIB, "aster-ui-rich-text.d.ts"), 'export * from "./types/scripts/lib/aster-ui-rich-text.js";\n');
 }
 
 /** Link the emitted extension modules against the exact shared browser artifact. */
@@ -64,16 +67,18 @@ export async function buildBrowserModules(ROOT: string, LIB: string, production:
   });
   if (!lib.success) throw new AggregateError(lib.logs, "The library didn't build");
   // Extension packages share the stable module runtime.
-  for (const [entry, source] of [["aster-ui-preview", "elements-preview"], ["aster-data-navigator", "data-navigator"]]) {
+  const extensions = [["aster-ui-preview", "elements-preview"], ["aster-ui-rich-text", "elements-preview"], ["aster-data-navigator", "data-navigator"]];
+  for (const [entry, source] of extensions) {
     if (!existsSync(join(ROOT, `packages/${source}/src/index.ts`))) continue;
     const extension = await Bun.build({
       entrypoints: [join(ROOT, `scripts/lib/${entry}.ts`)], outdir: LIB,
       minify: true, target: "browser", ...production,
-      external: ["./aster-ui.js"],
+      external: ["./aster-ui.js", "./aster-ui-rich-text.js"],
       plugins: [{ name: "stable-runtime", setup(build) {
         build.onResolve({ filter: /^\.\/aster-ui\.js$/ }, (args) => ({ path: args.path, external: true }));
         build.onLoad({ filter: new RegExp(`/packages/${source}/src/.*\\.ts$`) }, (args) => ({
-          contents: readFileSync(args.path, "utf8").replace(/from "(@getaster\/(?:data|elements(?:\/(?:grid-state|format))?)|@preact\/signals-core|lit-html)"/g, 'from "./aster-ui.js"'), loader: "ts",
+          contents: readFileSync(args.path, "utf8").replace(/from "(@getaster\/(?:data|elements(?:\/(?:grid-state|format))?)|@preact\/signals-core|lit-html)"/g, 'from "./aster-ui.js"')
+            .replaceAll('import("@getaster/elements-preview/rich-text")', 'import("./aster-ui-rich-text.js")'), loader: "ts",
         }));
       } }],
     });
@@ -84,7 +89,7 @@ export async function buildBrowserModules(ROOT: string, LIB: string, production:
     }
   }
   const linked = await Bun.build({
-    entrypoints: ["aster-ui-preview", "aster-data-navigator"].map(name => join(LIB, `${name}.js`)).filter(existsSync),
+    entrypoints: extensions.map(([name]) => join(LIB, `${name}.js`)).filter(existsSync),
     target: "browser",
   });
   if (!linked.success) throw new AggregateError(linked.logs, "Browser extensions import unavailable shared runtime exports");

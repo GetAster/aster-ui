@@ -54,6 +54,8 @@ describe("grid features", () => {
     expect(() => validateFeatures([{ kind: "edit", mode: "form" }])).toThrow('edit.mode must be "row" or "cell"');
     expect(() => validateFeatures([{ kind: "select", appearance: "checkbox" }])).toThrow('select.appearance must be "row" or "cell"');
     expect(() => validateFeatures([{ kind: "select", column: "yes" }])).toThrow("select.column must be a boolean");
+    expect(() => validateFeatures([{ kind: "select", deselectOnRepeat: "yes" }])).toThrow("select.deselectOnRepeat must be a boolean");
+    expect(() => validateFeatures([{ kind: "select", deselectOnRepeat: true }])).not.toThrow();
     expect(() => validateFeatures([{ kind: "sort" }, { kind: "edit" }, { kind: "page" }])).not.toThrow();
   });
 });

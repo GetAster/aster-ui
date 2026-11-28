@@ -4,7 +4,7 @@ import { html, render } from "lit-html";
 const toaster = document.querySelector("#toaster");
 const dialog = document.querySelector("#modal");
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
-const button = (label, run) => html`<button type="button" class="aster-button" @click=${run}>${label}</button>`;
+const button = (label, run) => html`<aster-button .label=${label} @click=${run}></aster-button>`;
 
 render(html`
   ${button("Info", () => toaster.show("Draft saved"))}
@@ -31,15 +31,23 @@ render(html`
   ${button("Save (fails)", () => void toaster.promise(wait(500).then(() => { throw new Error("Network down"); }), { loading: "Saving…", success: "Saved", error: e => `Could not save: ${e.message}` }).catch(() => {}))}
 `, document.querySelector("#work"));
 
-dialog.content = html`<div class="dialog-body"><h2 id="modal-title">A modal dialog</h2>
+dialog.title = "A modal dialog";
+dialog.content = html`<div class="dialog-body">
   <p>Toast timers stop while this is open.</p>
   ${button("Show a toast", () => toaster.show("Raised from the dialog"))}
   ${button("Close", () => dialog.close())}</div>`;
-dialog.labelledBy = "modal-title";
+const sheet = document.querySelector("#sheet");
+sheet.presentation = "sheet";
+sheet.title = "A sheet";
+sheet.showCloseButton = true;
+sheet.content = html`<div class="dialog-body">
+  <p>The same dialog from the bottom edge. Drag it down, press Escape or use Close.</p>
+  ${button("Show a toast", () => toaster.show("Raised from the sheet"))}</div>`;
 render(html`
   ${button("Show five", () => { for (let i = 1; i <= 5; i++) toaster.show(`Message ${i}`); })}
   ${button("Same message twice", () => { toaster.show("Offline", { dedupe: true }); toaster.show("Offline", { dedupe: true }); })}
   ${button("Open modal dialog", e => dialog.show(e.currentTarget))}
+  ${button("Open sheet", e => sheet.show(e.currentTarget))}
   ${button("Pause", () => toaster.pause())}
   ${button("Resume", () => toaster.resume())}
   ${button("Dismiss all", () => toaster.dismissAll())}

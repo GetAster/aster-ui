@@ -130,7 +130,9 @@ export function checkSortable(key: SortKey, type: EntityType, set?: EntitySet, s
   if (isPath(key.field)) {
     const nav = key.field.split("/")[0]!;
     if (set?.nonSortable.has(nav)) throw new CriteriaError(`'${key.field}' is not sortable: ${nav} is not`);
-    return resolvePath(key.field, type, schema);
+    const field = resolvePath(key.field, type, schema);
+    if (field.type === "Edm.Binary") throw new CriteriaError(`field '${key.field}' cannot be sorted`);
+    return field;
   }
   const f = type.field(key.field);
   if (!f) throw new CriteriaError(`unknown field '${key.field}' on ${type.name}`);
@@ -164,7 +166,6 @@ export function resolvePath(path: string, type: EntityType, schema: Schema | und
   const name = steps.at(-1)!;
   const f = at.field(name);
   if (!f) throw new CriteriaError(`unknown field '${name}' on ${at.name}`);
-  if (f.type === "Edm.Binary") throw new CriteriaError(`field '${path}' cannot be sorted`);
   return f;
 }
 
@@ -199,12 +200,36 @@ export function toQueryString(query: Query, schema: Schema): string {
   for (const k of orderBy) checkSortable(k, type, set, schema);
   parts.push(`$orderby=${encodeURIComponent(toOrderBy(orderBy, type, schema))}`);
   if (query.select && query.select.length > 0) {
-    for (const s of query.select) {
-      if (!type.field(s)) throw new CriteriaError(`unknown field '${s}' on ${type.name}`);
-    }
-    parts.push(`$select=${encodeURIComponent(query.select.join(","))}`);
+    const projection = selectProjection(query.select, type, schema);
+    if (projection.select) parts.push(`$select=${encodeURIComponent(projection.select)}`);
+    if (projection.expand) parts.push(`$expand=${encodeURIComponent(projection.expand)}`);
   }
   return parts.join("&");
+}
+
+/** Scalar navigation paths share a response through to-one expansions. */
+function selectProjection(paths: readonly string[], type: EntityType, schema: Schema): { select: string; expand: string } {
+  const direct: string[] = [];
+  const branches = new Map<string, string[]>();
+  for (const path of paths) {
+    const [name, ...rest] = path.split("/");
+    if (!name || rest.some(part => !part)) throw new CriteriaError(`invalid selected field '${path}'`);
+    if (!rest.length) {
+      if (!type.field(name)) throw new CriteriaError(`unknown field '${name}' on ${type.name}`);
+      direct.push(name);
+    } else {
+      const navigation = type.navigation(name);
+      if (!navigation || navigation.collection) throw new CriteriaError(`selected path '${path}' needs a to-one relationship`);
+      const children = branches.get(name) ?? [];
+      children.push(rest.join("/")); branches.set(name, children);
+    }
+  }
+  const expand = [...branches].map(([name, children]) => {
+    const target = schema.set(type.navigation(name)!.target).type;
+    const child = selectProjection(children, target, schema);
+    return `${name}(${[child.select ? `$select=${child.select}` : "", child.expand ? `$expand=${child.expand}` : ""].filter(Boolean).join(";")})`;
+  }).join(",");
+  return { select: [...new Set([...direct, ...type.key])].join(","), expand };
 }
 
 /** One aggregate over a property (OData Data Aggregation `with`). */

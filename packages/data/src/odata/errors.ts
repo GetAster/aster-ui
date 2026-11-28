@@ -43,12 +43,17 @@ export class ODataError extends Error {
     return this.status === 409;
   }
 
-  /** Detail messages by property path. Details without a target are left out. */
+  /**
+   * Detail messages by property path. Details without a target are left out.
+   * An error with no details but a top-level target, such as a 403 for a
+   * property the caller may not set, reports its own message for that target.
+   */
   fieldErrors(): Record<string, string[]> {
     const out: Record<string, string[]> = {};
     for (const d of this.details) {
       if (d.target) (out[d.target] ??= []).push(d.message);
     }
+    if (this.details.length === 0 && this.target) out[this.target] = [this.message];
     return out;
   }
 }

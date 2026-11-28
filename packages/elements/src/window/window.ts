@@ -1,5 +1,6 @@
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { readInsets } from "../base/insets.ts";
 import { openWhen } from "../overlay/anchor.ts";
 import { windowBar } from "./chrome.ts";
 import {
@@ -581,7 +582,10 @@ export class Window extends AsterElement {
 
   /** The nearest viewport edge inside the parent, when `keepInParentRect` is on. */
   #limits(): WindowLimits {
-    const viewport: WindowLimits = { left: MARGIN, top: MARGIN, right: innerWidth - MARGIN, bottom: innerHeight - MARGIN };
+    const inset = readInsets();
+    const viewport: WindowLimits = {
+      left: MARGIN + inset.left, top: MARGIN + inset.top, right: innerWidth - MARGIN - inset.right, bottom: innerHeight - MARGIN - inset.bottom,
+    };
     if (!this.#keepInParentRect.peek()) return viewport;
     const r = this.parentElement?.getBoundingClientRect();
     if (!r || r.width <= 0 || r.height <= 0) return viewport;

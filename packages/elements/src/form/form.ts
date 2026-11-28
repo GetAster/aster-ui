@@ -1,8 +1,9 @@
 import { resolveFieldPresentation, validateFieldPresentations, type FieldPresentations, type FieldPresentation } from "../field/presentation.ts";
-import type { Collection, EditModel } from "@getaster/data";
+import type { FieldAction } from "../field/actions.ts";
+import type { Collection, EditModel, Value } from "@getaster/data";
 import { effect, type ReadonlySignal } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
-import { styleMap } from "lit-html/directives/style-map.js";
+import { styles } from "../base/styles.ts";
 import type { PickerOptions } from "../picker/options.ts";
 import type { TreeChoices } from "../picker/tree-choices.ts";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
@@ -42,13 +43,21 @@ export interface FormField {
   readonly hint?: string;
   /** Placeholder text, for the controls that have one. */
   readonly placeholder?: string;
+  /** Buttons for a text field or tree picker. */
+  readonly actions?: readonly FieldAction[];
   /** Restricts this host field to read-only. */
   readonly readOnly?: boolean;
   /** Disables this host field. */
   readonly disabled?: boolean;
   /** A typed editor override, or a renderer for a custom control (JavaScript only). */
   readonly control?: FormControl;
+  /** A custom control's saved value as plain text, for change and revert descriptions. */
+  readonly describeValue?: (value: Value | undefined) => string;
   readonly presentation?: FieldPresentation;
+  /** Draw the label. Default `true`; `false` keeps it as the control's accessible name only. */
+  readonly labelled?: boolean;
+  /** An action beside a text field, such as an Invite button (JavaScript only). Ignored by other controls. */
+  readonly trailing?: View;
 }
 
 /** A value shown read-only, such as a figure derived from other fields. */
@@ -61,9 +70,10 @@ export interface FormValue {
 export type FormItem = string | FormField | FormValue;
 
 export interface FormSection {
-  readonly title: string;
+  /** The section's heading; without one the fields are drawn as a plain grid, not collapsible, for example inside an expanded row. */
+  readonly title?: string;
   readonly columns?: number;
-  /** Starts collapsed when false. */
+  /** A titled section starts collapsed when false. */
   readonly open?: boolean;
   readonly items: readonly FormItem[];
 }
@@ -274,19 +284,21 @@ export class Form extends AsterElement {
     const timing = validationOn(this.#features.value);
     return html`${summary}${[...this.#shared].map(([reason, id]) => html`<p class="aster-hint aster-form-reason" id=${id}>${reason}</p>`)}
       ${this.#sections.value.map((section) => {
+      const grid = html`<div class="aster-form-grid" ${styles({ "--columns": section.columns ?? formColumns(chrome) })}>
+          ${section.items.map((item) => this.#item(model, item, timing, showErrors))}
+        </div>`;
+      if (section.title === undefined) return grid;
       const changed = section.items.filter(isField).filter((i) => model.pending(nameOf(i)).value).length;
       return html`<aster-section .heading=${section.title} .level=${this.#level.value} .open=${section.open ?? true}
         .summary=${changed ? `${changed} ${changed === 1 ? "change" : "changes"}` : nothing}
-        .body=${html`<div class="aster-form-grid" style=${styleMap({ "--columns": String(section.columns ?? formColumns(chrome)) })}>
-          ${section.items.map((item) => this.#item(model, item, timing, showErrors))}
-        </div>`}></aster-section>`;
+        .body=${grid}></aster-section>`;
     })}`;
   }
 
   #item(model: EditModel, item: FormItem, timing: ValidateOn, showErrors: boolean): View {
     const span = typeof item === "object" ? (item.span ?? 1) : 1;
     if (typeof item === "object" && "value" in item) {
-      return html`<aster-field style=${styleMap({ "--span": String(span) })} .labelled=${true} .label=${item.title}
+      return html`<aster-field ${styles({ "--span": span })} .labelled=${true} .label=${item.title}
         .value=${item.value.value} .readOnly=${true}></aster-field>`;
     }
     const configured = typeof item === "object" ? item : undefined;
@@ -295,13 +307,16 @@ export class Form extends AsterElement {
       readOnly: this.#policy.value.readOnly === true || configured?.readOnly === true,
       disabled: this.#policy.value.disabled === true || configured?.disabled === true,
       options: configured?.options,
-      labelled: true,
+      labelled: configured?.labelled ?? true,
       span,
       sharedReasons: this.#shared,
       title: configured?.title,
       hint: configured?.hint,
       placeholder: configured?.placeholder,
+      actions: configured?.actions,
       control: configured?.control,
+      describeValue: configured?.describeValue,
+      trailing: configured?.trailing,
       validateOn: timing,
       showErrors,
     });

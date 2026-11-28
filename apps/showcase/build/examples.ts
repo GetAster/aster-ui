@@ -13,6 +13,7 @@ export async function buildShowcaseExamples(root: string, out: string, productio
     "@getaster/data": "../lib/aster-ui.js",
     "@getaster/elements": "../lib/aster-ui.js",
     "@getaster/elements-preview": "../lib/aster-ui-preview.js",
+    "@getaster/elements-preview/rich-text": "../lib/aster-ui-rich-text.js",
     "@getaster/data-navigator/model": "../lib/aster-data-navigator.js",
     "@getaster/data-navigator": "../lib/aster-data-navigator.js",
     "@getaster/mock": "../lib/aster-ui-mock.js",

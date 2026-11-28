@@ -8,8 +8,6 @@ body { height:auto; min-height:100dvh; padding:24px; background:var(--aster-surf
 .directory-toolbar { padding:16px; background:var(--aster-sunk); border:1px solid var(--aster-rule); border-radius:var(--aster-r-card); }
 .directory-toolbar .bar { margin:0; } .directory-toolbar p { margin:12px 0 0; color:var(--aster-text-2); }
 .search-field { display:flex; flex-direction:column; gap:4px; flex:1; min-width:min(220px,100%); }
-.search-field .aster-field, .profile-form .aster-field { flex:none; }
-.search-field .aster-field input { width:100%; min-width:0; }
 .directory-choice { display:flex; flex-direction:column; gap:4px; } .directory-choice aster-choice { width:12rem; }
 #people { display:block; margin-block:20px; --tile-min-width:280px; --tile-height:280px; --tile-viewport-height:min(42rem,75dvh); }
 .directory-card { display:flex; flex-direction:column; align-items:center; gap:7px; text-align:center; min-width:0; }
@@ -27,10 +25,10 @@ body { height:auto; min-height:100dvh; padding:24px; background:var(--aster-surf
 #people[data-template=compact] .directory-name { font-size:14px; } #people[data-template=compact] .directory-team { justify-self:start; }
 #people[data-template=compact] .directory-location { display:none; }
 .profile-form { display:grid; gap:16px; min-width:min(300px,70vw); } .profile-form h2, .profile-form p { margin:0; }
-.profile-form label { display:flex; flex-direction:column; gap:6px; } .profile-form .aster-field input { width:100%; }
 .profile-form footer { display:flex; gap:12px; }
+.watch { margin-block:24px; padding:16px; background:var(--aster-sunk); border:1px solid var(--aster-rule); border-radius:var(--aster-r-card); } .watch h2 { margin:0 0 8px; font-size:16px; } .watch p { margin:8px 0; } .watch .bar { margin:12px 0 0; }
 a { color:var(--aster-accent); }
-@media(pointer:coarse) { #people { --tile-height:300px; } .search-field .aster-field, .profile-form .aster-field { min-height:44px; } }
+@media(pointer:coarse) { #people { --tile-height:300px; } }
 @media(max-width:760px) { body { padding:12px; } .directory-choice { flex:1; min-width:140px; } .directory-choice aster-choice { width:100%; } }
 </style><link rel="stylesheet" href="../../shared/navigation/showcase.css"></head><body><main>
 <h1>DataView</h1>
@@ -38,12 +36,12 @@ a { color:var(--aster-accent); }
 <div class="bar">
 <div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div>
 <div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div>
-<button type="button" class="aster-button" id="add-person">Add colleague</button>
-<button type="button" class="aster-button" id="toggle-availability">Toggle selected availability</button>
-<button type="button" class="aster-button" id="clear-selection">Clear selection</button>
+<aster-button id="add-person"></aster-button>
+<aster-button id="toggle-availability"></aster-button>
+<aster-button id="clear-selection"></aster-button>
 </div>
 <section class="directory-toolbar" aria-label="Directory controls"><div class="bar">
-<label class="search-field">Search people<span class="aster-field"><input id="search" type="search" placeholder="Name, role or team" autocomplete="off"></span></label>
+<div class="search-field"><aster-field id="search"></aster-field></div>
 <div class="directory-choice"><span>Team</span><aster-choice id="team"></aster-choice></div>
 <div class="directory-choice"><span>Sort by</span><aster-choice id="sort"></aster-choice></div>
 <div class="directory-choice"><span>Presentation</span><aster-choice id="presentation"></aster-choice></div>
@@ -51,6 +49,13 @@ a { color:var(--aster-accent); }
 <p>Arrow keys browse · Space selects · Enter opens · F2 enters card actions. Use Open to edit a profile.</p>
 <aster-tile-grid id="people" data-template="cards"></aster-tile-grid>
 <p id="directory-action" role="status" aria-live="polite">Changes in this demo stay in this visit.</p>
+<section class="watch" aria-labelledby="watch-title"><h2 id="watch-title">Available colleagues, kept current</h2>
+<p><span id="reachability" class="aster-status" role="status">Connection not checked yet</span></p>
+<p id="watch-mode" role="status" aria-live="polite">Reading the available colleagues…</p>
+<p id="watch-rows"></p>
+<div class="bar"><aster-button id="watch-refresh"></aster-button>
+<aster-switch id="simulate-loss"></aster-switch></div></section>
 <aster-dialog id="profile"></aster-dialog>
+<aster-toaster id="toaster"></aster-toaster>
 <p><a href="./">Back to the playground</a></p>
 </main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./dataview.js"></script></body></html>

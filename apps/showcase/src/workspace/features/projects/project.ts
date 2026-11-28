@@ -122,7 +122,7 @@ export class ProjectPage extends AsterElement {
       <div class="head project-head">
         <a class="back" href=${`#projects/${String(record.state ?? "active")}`}>Projects</a>
         <h1>${record.name}</h1>
-        ${record.state === "archived" ? html`<span class="aster-status">Archived</span>` : nothing}
+        ${record.state === "archived" ? html`<span class="project-head-status"><span class="aster-status">Archived</span></span>` : nothing}
         <aster-button .label=${"Revert"} .reason=${changes ? undefined : "No changes to revert."}
           @click=${() => this.#revert()}></aster-button>
         <aster-button class="save" .variant=${"primary"} .label=${"Save"} .busyLabel=${"Saving…"} .confirmLabel=${"Saved"}
@@ -163,20 +163,20 @@ export class ProjectPage extends AsterElement {
   #conflict(edit: EditModel): View {
     const fields = edit.conflict.value?.fields.map((f) => edit.type.field(f)?.title ?? f).join(", ");
     return html`<p class="row-note" role="alert">Someone else changed ${fields} while you were editing.
-      <button type="button" @click=${() => edit.rebase()}>Keep mine</button>
-      <button type="button" @click=${() => edit.discard()}>Take theirs</button></p>`;
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Keep mine"} @click=${() => edit.rebase()}></aster-button>
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Take theirs"} @click=${() => edit.discard()}></aster-button></p>`;
   }
 
   #leaveBar(): View {
     const go = this.#leaving.peek()!;
     return html`<div class="leave row-note" role="alert">You have unsaved changes.
-      <button type="button" @click=${async () => (await this.#save()) && (this.#leaving.value = undefined, go())}>Save and leave</button>
-      <button type="button" @click=${() => {
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Save and leave"} @click=${async () => (await this.#save()) && (this.#leaving.value = undefined, go())}></aster-button>
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Discard them"} @click=${() => {
         this.#revert();
         this.#leaving.value = undefined;
         go();
-      }}>Discard them</button>
-      <button type="button" @click=${() => (this.#leaving.value = undefined)}>Stay</button></div>`;
+      }}></aster-button>
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${"Stay"} @click=${() => (this.#leaving.value = undefined)}></aster-button></div>`;
   }
 
   async #load(): Promise<void> {

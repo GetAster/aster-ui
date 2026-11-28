@@ -1,4 +1,4 @@
-import { computed, effect, untracked, type ReadonlySignal } from "@preact/signals-core";
+import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import { creatable, invert, writable, type ChangeSet, type FieldChange } from "./changes/changeset.ts";
 import { Collection, type CollectionOptions } from "./collection/collection.ts";
 import { Summary } from "./collection/summary.ts";
@@ -7,11 +7,27 @@ import { Grouping, type GroupingOptions } from "./collection/grouping.ts";
 import { sameQuery, type Aggregate } from "./criteria/compile.ts";
 import type { Query } from "./criteria/ast.ts";
 import { ODataError } from "./odata/errors.ts";
-import { ODataSource, type Deltas } from "./odata/source.ts";
+import { ODataSource, type Deltas, type ODataSourceOptions } from "./odata/source.ts";
+import { TrackedQuery, type TrackedQueryDefinition, type TrackOptions } from "./tracked/tracked-query.ts";
 import type { Entity, Schema, Value } from "./schema/model.ts";
-import { keyFromText, keyText, keyValues, type KeyText } from "./store/keys.ts";
+import { keyFromText, keyOf, keyText, keyValues, type KeyText } from "./store/keys.ts";
 import { RecordStore, type StoredRecord } from "./store/store.ts";
 import type { Transport } from "./transport.ts";
+
+/** What the host knows about the network, fed from `online` and `offline` events without the data core touching the DOM. */
+export interface ReachabilitySource {
+  /** Calls `listener` on each change and returns the unsubscribe. */
+  subscribe(listener: (state: "online" | "offline") => void): () => void;
+}
+
+/** Whether the service last answered: `"unknown"` until a request settles or after the network returns. */
+export type Reachability = "reachable" | "unreachable" | "unknown";
+
+export interface DataContextOptions {
+  now?: () => number;
+  /** Network events from the host; `"offline"` makes `reachability` unreachable, `"online"` unknown. */
+  reachabilitySource?: ReachabilitySource;
+}
 
 export interface Saved {
   readonly key: KeyText;
@@ -31,23 +47,78 @@ export class DataContext {
   /** Stops a collection following its query signal. */
   readonly #following = new Map<Collection, () => void>();
   /** Keys asked for through `lookup` and not yet answered, by set. */
-  readonly #wanted = new Map<string, Set<KeyText>>();
+  readonly #wanted = new Map<string, Map<KeyText, readonly string[] | undefined>>();
   readonly #requested = new Set<string>();
+  readonly #tracked = new Set<TrackedQuery>();
+  readonly #reachability = signal<Reachability>("unknown");
+  readonly #unsubscribe: (() => void)[] = [];
+  #disposed = false;
+
+  /**
+   * Whether the service is reachable: a `NetworkError` from any request sets
+   * `"unreachable"`, any HTTP response (4xx and 5xx included) `"reachable"`.
+   */
+  get reachability(): ReadonlySignal<Reachability> {
+    return this.#reachability;
+  }
 
   /** The clock relative dates in queries are resolved against, at each fetch. */
   readonly now: () => number;
 
-  constructor(source: ODataSource, options: { now?: () => number } = {}) {
+  constructor(source: ODataSource, options: DataContextOptions = {}) {
     this.source = source;
     this.now = options.now ?? Date.now;
+    this.#unsubscribe.push(source.observe((outcome) => {
+      this.#reachability.value = outcome === "answered" ? "reachable" : "unreachable";
+    }));
+    if (options.reachabilitySource) {
+      this.#unsubscribe.push(options.reachabilitySource.subscribe((state) => {
+        this.#reachability.value = state === "offline" ? "unreachable" : "unknown";
+      }));
+    }
     this.store = new RecordStore(source.schema);
     this.store.subscribe((change) => {
       for (const c of this.#collections) c.apply(change);
     });
   }
 
-  static async connect(transport: Transport, options: { now?: () => number } = {}): Promise<DataContext> {
-    return new DataContext(await ODataSource.connect(transport), options);
+  /** `serviceRoot` or `continuation` say where the service's own links may lead; see `ODataSourceOptions`. */
+  static async connect(transport: Transport, options: DataContextOptions & ODataSourceOptions = {}): Promise<DataContext> {
+    const { now, reachabilitySource, ...links } = options;
+    const ctx = new DataContext(await ODataSource.connect(transport, links), {
+      ...(now ? { now } : {}),
+      ...(reachabilitySource ? { reachabilitySource } : {}),
+    });
+    ctx.#reachability.value = "reachable";
+    return ctx;
+  }
+
+  /**
+   * A query kept current by the service's delta protocol, in rows of its own
+   * (never the `RecordStore`). Resolves after the first complete read; an
+   * aborted `signal`, or `dispose()`, rejects and publishes nothing.
+   */
+  async track(definition: TrackedQueryDefinition, options: TrackOptions = {}): Promise<TrackedQuery> {
+    if (this.#disposed) throw new Error("data context is disposed");
+    if (options.signal?.aborted) throw options.signal.reason;
+    const tracked = new TrackedQuery(this.source, definition, options, (t) => this.#tracked.delete(t));
+    this.#tracked.add(tracked);
+    await tracked.load();
+    return tracked;
+  }
+
+  /** Tracked queries this context currently owns. */
+  get liveTracked(): number { return this.#tracked.size; }
+
+  /**
+   * Ends this context's service: tracked queries stop, cancel what is in
+   * flight and clear their rows and checkpoints at once. Hosts call it on
+   * logout or account switch; collections are released with `release`.
+   */
+  dispose(): void {
+    this.#disposed = true;
+    for (const stop of this.#unsubscribe.splice(0)) stop();
+    for (const t of [...this.#tracked]) t.dispose();
   }
 
   get schema(): Schema {
@@ -105,20 +176,28 @@ export class DataContext {
    * that isn't in the store is fetched; lookups made in the same task share
    * one request per set.
    */
-  lookup(set: string, key: KeyText): ReadonlySignal<Entity | undefined> {
-    const id = `${set} ${key}`;
-    if (!this.store.get(set, key) && !this.#requested.has(id)) {
+  lookup(set: string, key: KeyText, fields?: readonly string[]): ReadonlySignal<Entity | undefined> {
+    const type = this.schema.set(set).type;
+    if (fields) for (const name of fields) if (!type.field(name)) throw new TypeError(`Unknown lookup field ${set}.${name}`);
+    const selected = fields ? [...new Set([...type.key, ...fields])].sort() : undefined;
+    const record = this.store.get(set, key);
+    const required = selected ?? (record?.known ? type.fields.filter(field => !["None", "Write", "Org.OData.Core.V1.Permission/None", "Org.OData.Core.V1.Permission/Write"].includes(String(field.annotations["Core.Permissions"] ?? ""))).map(field => field.name) : []);
+    const missing = !record || required.some(name => !record.hidden?.has(name) && (record.known ? !record.known.has(name) : record.entity[name] === undefined));
+    const id = `${set} ${key} ${selected?.join(",") ?? "*"}`;
+    if (missing && !this.#requested.has(id)) {
       this.#requested.add(id);
-      let keys = this.#wanted.get(set);
-      if (!keys) {
-        keys = new Set();
-        this.#wanted.set(set, keys);
+      let wanted = this.#wanted.get(set);
+      if (!wanted) {
+        wanted = new Map();
+        this.#wanted.set(set, wanted);
         queueMicrotask(() => void this.#fetchWanted(set));
       }
-      keys.add(key);
+      const previous = wanted.get(key);
+      wanted.set(key, wanted.has(key) && (!previous || !selected) ? undefined : [...new Set([...(previous ?? []), ...(selected ?? [])])]);
+      if (!selected) wanted.set(key, undefined);
     }
-    const record = this.store.record(set, key);
-    return computed(() => record.value?.entity);
+    const stored = this.store.record(set, key);
+    return computed(() => stored.value?.entity);
   }
 
   async create(set: string, values: Entity, by?: object): Promise<Saved> {
@@ -131,7 +210,7 @@ export class DataContext {
 
   /**
    * Sends only `changes`, with `ifMatch` or else the stored record's ETag.
-   * `deltas` changes owned collections in the same request (deep update).
+   * `deltas` changes children or references in the same request (deep update).
    */
   async update(set: string, key: KeyText, changes: Entity, by?: object, ifMatch?: string, deltas?: Deltas): Promise<Saved> {
     const before = this.#require(set, key);
@@ -201,21 +280,30 @@ export class DataContext {
   }
 
   async #fetchWanted(set: string): Promise<void> {
-    const keys = [...(this.#wanted.get(set) ?? [])];
+    const wanted = this.#wanted.get(set) ?? new Map<KeyText, readonly string[] | undefined>();
+    const keys = [...wanted.keys()];
+    const requested = [...this.#requested];
+    const answered = (key: KeyText) => {
+      for (const id of requested) if (id.startsWith(`${set} ${key} `)) this.#requested.delete(id);
+    };
     this.#wanted.delete(set);
     const type = this.schema.set(set).type;
     const [keyField] = type.key;
+    const fields = [...wanted.values()].some(value => value === undefined) ? undefined : [...new Set([...wanted.values()].flatMap(value => value ?? []))];
     try {
-      if (type.key.length === 1 && keyField !== undefined) {
-        const values = keys.map((k) => keyFromText(k)[0]!);
-        const page = await this.source.query({ set, filter: { op: "in", field: keyField, values } }, { top: values.length });
-        this.store.putAll(set, page.records, { kind: "fetch" });
+      if (type.key.length === 1 && keyField !== undefined || fields) {
+        const filter = type.key.length === 1 && keyField !== undefined
+          ? { op: "in" as const, field: keyField, values: keys.map(k => keyFromText(k)[0]!) }
+          : { op: "or" as const, args: keys.map(k => ({ op: "and" as const, args: type.key.map((field, i) => ({ op: "eq" as const, field, value: keyFromText(k)[i]! })) })) };
+        const page = await this.source.query({ set, filter, ...(fields ? { select: fields } : {}) }, { top: keys.length });
+        this.store.putAll(set, page.records, { kind: "fetch" }, fields);
+        for (const record of page.records) answered(keyOf(type, record.entity));
       } else {
-        await Promise.all(keys.map((k) => this.reload(set, k)));
+        await Promise.all(keys.map(async key => { if (await this.reload(set, key)) answered(key); }));
       }
     } catch {
       // The records stay missing; a later lookup asks again.
-      for (const k of keys) this.#requested.delete(`${set} ${k}`);
+      for (const id of this.#requested) if (keys.some(key => id.startsWith(`${set} ${key} `))) this.#requested.delete(id);
     }
   }
 

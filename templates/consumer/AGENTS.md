@@ -10,6 +10,10 @@ changing a screen; `bun install` places it in `.claude/skills/aster-ui` and
 - Leave paging, sorting, filtering, selection, drafts, validation and refresh
   after save to the data layer: collections, `Selection`, `PageScope` and
   `EditModel`.
+- Use Grid's `selectionColumn: true` when the grid needs visible row selection.
+  Start with row expansion for compact record details. Use a resizable Split
+  for stacked or side-by-side details. See the
+  [connected views guide](https://ui.getaster.now/docs/guide/connected-views.md#choose-the-detail-layout).
 - Configure elements through properties (`props:` in YAML, `.prop=${}` in
   lit-html), never attributes. Use Aster elements, not native or hand-made
   controls, and style with theme tokens.

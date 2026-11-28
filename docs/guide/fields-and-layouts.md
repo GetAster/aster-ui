@@ -8,6 +8,15 @@ Try the [interactive example](../playground/foundations.html). It includes exact
 numeric values, a model-bound group, nested splits, lazy accordion panels,
 breadcrumbs and cards that retain their inputs when reordered.
 
+## Field focus rings
+
+A text field, number field, select, picker or date field draws its focus ring
+on its frame, the `.aster-field` wrapper marked `data-ring-owner`. The frame
+draws the ring whenever it contains focus, using `:focus-within`, including
+after a click. The focused element inside can be an input, a combobox or a
+button; inspect `document.activeElement` to find it. For focus your app sets when content opens,
+and for rings the browser causes, see [Manage focus](focus.md).
+
 ## Group related model fields
 
 Budget and spend remain separate OData properties. A CompositeField gives them

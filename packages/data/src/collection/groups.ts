@@ -96,6 +96,11 @@ export class Groups {
     if (this.#disposed) return;
     clearTimeout(this.#timer);
     const generation = ++this.#generation;
+    // A filter that can match nothing, such as `in` over no values, needs no request.
+    if (this.#query.filter && matchesNothing(this.#query.filter)) {
+      batch(() => { this.#rows.value = this.#rows.peek()?.length === 0 ? this.#rows.peek() : []; this.#status.value = "idle"; this.#error.value = undefined; });
+      return;
+    }
     batch(() => { this.#status.value = "loading"; this.#error.value = undefined; });
     try {
       const rows = await this.#source.aggregate(this.#query.set, {
@@ -141,4 +146,14 @@ export class Groups {
 
 function fail(message: string): never {
   throw new Error(message);
+}
+
+/** Criteria that no record can satisfy, judged from their shape alone. */
+function matchesNothing(criteria: Criteria): boolean {
+  switch (criteria.op) {
+    case "in": return criteria.values.length === 0;
+    case "and": return criteria.args.some(matchesNothing);
+    case "or": return criteria.args.length > 0 && criteria.args.every(matchesNothing);
+    default: return false;
+  }
 }

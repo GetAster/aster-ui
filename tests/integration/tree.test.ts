@@ -1,4 +1,4 @@
-// M5: the tree model over a self-referencing set (tasks and subtasks),
+// The tree model over a self-referencing set (tasks and subtasks),
 // against the mock: levels on demand, child counts, filtering with ancestors
 // kept, revealing a deep node, moves, and sync across trees.
 import { beforeEach, expect, test } from "bun:test";
@@ -13,11 +13,15 @@ let mock: MockService;
 let ctx: DataContext;
 /** Requests sent and not yet answered. */
 let inflight = 0;
+/** Every request's URL, in order. */
+let sent: string[] = [];
 
 beforeEach(async () => {
   mock = await createMockService({ metadata, data, now: () => "2026-10-07T15:20:00Z" });
   inflight = 0;
+  sent = [];
   ctx = await DataContext.connect(async (r) => {
+    sent.push(decodeURIComponent(r.url));
     inflight++;
     try {
       return await mock.transport(r);
@@ -84,6 +88,20 @@ test("expanding loads a level under its parent; collapsing hides it, reopening k
   expect(rows(tree)[at + 1]).toEqual([childrenOf(chain[0]!)[0]!, 2]);
 });
 
+test("refresh detects the first child created by a separate operation", async () => {
+  const tree = backlog();
+  const parent = top.find(id => childrenOf(id).length === 0)!;
+  await tree.level(undefined).ensure(0, 100);
+  await eventually(() => expect(tree.rows.value.find(row => row.key === k(parent))?.folder).toBe(false));
+  const added = await ctx.source.create("Tasks", { projectId: 4, parentId: parent, title: "New child", done: false });
+  await tree.refresh();
+  expect(tree.rows.value.find(row => row.key === k(parent))?.folder).toBe(true);
+  const key = keyText([added.entity.id!]);
+  const at = await tree.reveal(key);
+  expect(tree.rows.value[at]).toMatchObject({ key, parent: k(parent), level: 2 });
+  tree.dispose();
+});
+
 test("a wide level loads by page: 3,000 siblings, placeholders past the first page", async () => {
   const tree = backlog();
   await tree.level(undefined).ensure(0, 100);
@@ -115,13 +133,19 @@ test("keep-ancestors filtering shows each match with its path, opened; strict hi
   filter.value = { op: "startswith", field: "title", value: "Level 9" };
   // The opened levels load themselves, one after another down the path.
   await eventually(() => expect(rows(tree)).toEqual(chain.map((id, i) => [id, i + 1])));
+  expect(tree.matchCount.value).toBe(1);
 
   const strict = backlog(signal<Criteria | undefined>({ op: "startswith", field: "title", value: "Level 9" }), { filterMode: "strict" });
   await strict.level(undefined).ensure(0, 100);
   expect(rows(strict)).toEqual([]);
+  expect(strict.matchCount.value).toBeUndefined();
+
+  filter.value = { op: "eq", field: "title", value: "No matching task" };
+  await eventually(() => expect(tree.matchCount.value).toBe(0));
 
   // Clearing the filter brings the whole top level back; the opened path stays open.
   filter.value = undefined;
+  expect(tree.matchCount.value).toBeUndefined();
   await settle(200);
   await tree.level(undefined).ensure(0, 100);
   expect(rows(tree).filter(([, level]) => level === 1).map(([id]) => id)).toEqual(top);
@@ -137,6 +161,7 @@ test("a failed search for the matches' paths is kept as the tree's error, not th
   filter.value = { op: "startswith", field: "title", value: "Level 9" };
   await settle(200);
   expect(tree.error.value).toBeDefined();
+  expect(tree.matchCount.value).toBeUndefined();
   expect(tree.searching.value).toBe(false);
   filter.value = { op: "startswith", field: "title", value: "Level 8" };
   await settle(200);
@@ -149,6 +174,7 @@ test("a filter matching more than the limit gives up and says so", async () => {
   filter.value = { op: "startswith", field: "title", value: "Item" };
   await settle(300);
   expect(tree.tooBroad.value).toBe(true);
+  expect(tree.matchCount.value).toBeUndefined();
   filter.value = { op: "startswith", field: "title", value: "Item 2999" };
   await settle(300);
   expect(tree.tooBroad.value).toBe(false);
@@ -276,4 +302,26 @@ test("T21: long runs of random creates, moves and deletes keep the tree as the s
     expect([parent, level.keys.value]).toEqual([parent, want]);
   }
   stop();
+});
+
+test("child counts are not requested before a level has any rows", async () => {
+  const tree = backlog();
+  await tree.level(undefined).ensure(0, 100);
+  await settle();
+  expect(sent.filter((url) => url.includes("filter(false)") || url.includes("in ()"))).toEqual([]);
+  expect(sent.some((url) => url.includes("groupby((parentId)"))).toBe(true);
+  tree.dispose();
+});
+
+test("each level reads the fields the tree selects, related ones through $expand in the same request", async () => {
+  const tree = backlog(undefined, { select: computed(() => ["id", "parentId", "title", "project/name"]) });
+  await tree.level(undefined).ensure(0, 100);
+  await settle();
+  const reads = sent.filter((url) => url.startsWith("Tasks?$filter="));
+  expect(reads.length).toBe(1);
+  expect(reads[0]).toContain("$expand=project($select=name");
+  const first = tree.rows.value[0]!;
+  // Related values are stored under their path, as a flat collection stores them.
+  expect(typeof tree.entity(first.key!)?.["project/name"]).toBe("string");
+  tree.dispose();
 });

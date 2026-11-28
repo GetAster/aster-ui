@@ -6,14 +6,19 @@
   "exports": {
     ".": "./src/index.ts",
     "./conversation": "./src/conversation/session.ts",
+    "./rich-text": "./src/rich-text/field.ts",
     "./styles/*": "./src/styles/*"
   },
   "dependencies": {
     "@getaster/data": "workspace:*",
     "@getaster/elements": "workspace:*",
     "@preact/signals-core": "1.14.4",
-    "lit-html": "3.3.3"
+    "lit-html": "3.3.3",
+    "marked": "15.0.12",
+    "turndown": "7.2.5",
+    "wordgard": "0.7.0"
   },
+  "devDependencies": { "@types/turndown": "5.0.6" },
   "license": "Apache-2.0",
   "repository": {
     "type": "git",

@@ -259,7 +259,7 @@ repair, rather than being rewritten or partially applied.
 ### Value controls and field transitions
 
 `Validation.AllowedValues` supplies finite choices. Equality uses the existing
-select control; “is one of” uses the same labeled checkbox group as the infomodel
+select control; “is one of” uses the same labelled checkbox group as the model page's
 rule editor. Booleans offer typed Yes/No choices. Lists preserve nulls where
 metadata permits them and retain unavailable selected values visibly for repair.
 Unavailable choices and empty finite selections block Apply; no selected value

@@ -9,9 +9,6 @@ main a { color:var(--aster-accent); text-underline-offset:4px; }
 .showcase-appearance aster-choice { width: 9rem; }
 .showcase-appearance #scheme { width: 7rem; }
 .showcase-grouping aster-choice { width: min(17rem, 65vw); }
-@media (pointer: coarse) {
-  .showcase-appearance .aster-field, .showcase-appearance .aster-option { min-height: 44px; }
-}
 /* Match the canvas to the page, including browser rubber-band overscroll. */
 html, body { background:var(--showcase-canvas, var(--aster-surface)); }
 body { transition:color 300ms ease; }

@@ -13,6 +13,7 @@ children:
       collection: { ref: model.collection }
       selection: { ref: model.selection }
       selectable: true
+      selectionColumn: true
       view:
         columns:
           - { field: name }

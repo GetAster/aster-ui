@@ -158,6 +158,20 @@ paragraph saying "No records.". Loading and not-yet-loaded messages are separate
 `--tile-height` as a minimum. `"content"` allows independent row heights.
 Enable [[attr:TileGrid.virtualized]] for uniform-height paging.
 
+## attr:TileGrid.shape
+
+`"card"` (default) is the media-over-text card. `"square"` draws icon-led
+square tiles: the icon in the accent colour, centred over a two-line name and
+the description, tighter on touch screens, as for a folder view. Squares come
+from the column width, so with [[attr:TileGrid.virtualized]] the row height
+still follows `--tile-height`. Set `--tile-min-width` to choose the size.
+
+## attr:TileGrid.contentAction
+
+Boolean, default `true`. A [[attr:TileGrid.virtualized]] tile clips its content
+and offers a Content action that enters it. Set `false` when the tiles hold
+static text that never needs to scroll or take focus, to omit the action.
+
 ## attr:TileGrid.virtualized
 
 Boolean, default `false` for an owner-loaded collection. When true with uniform

@@ -182,6 +182,7 @@ theme, which measures the text as it's actually drawn.
 |---|---|---|---|---|---|
 | `--aster-font-ui` | Typeface for everything but figures. | `"Bricolage Grotesque Variable", "Bricolage Grotesque", "Bricolage Grotesque Fallback", ui-sans-serif, system-ui, sans-serif` |  | `ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif` |  |
 | `--aster-font-figure` | Typeface for figures (amounts, counts) and page titles. | `"Fraunces Variable", "Fraunces", "Fraunces Fallback", "Fraunces Fallback Times", ui-serif, Georgia, serif` |  | `ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif` |  |
+| `--aster-font-mono` | Typeface for code, identifiers and formulas. | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` |  | `ui-monospace, "SF Mono", Menlo, Consolas, monospace` |  |
 | `--aster-font-size` | Body text size; other sizes are set relative to the layout, not to this. | `13px` |  | `14px` |  |
 | `--aster-line` | Body line height. | `1.45` |  | `1.5` |  |
 | `--aster-weight` | Body text weight. | `450` |  | `420` |  |

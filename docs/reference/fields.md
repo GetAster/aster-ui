@@ -41,6 +41,9 @@ Three controls aren't bound to an edit model:
 An `aster-field` with no model shows its `value` property, such as a link to
 copy.
 
+Inputs that set `autocomplete="off"` also set `data-op-ignore` so 1Password
+skips them. Searchable pickers still offer matches from their own data.
+
 ### Where options come from
 
 A picker's options are records from the service. Give it a
@@ -346,9 +349,22 @@ Tag `aster-check`. Bind it to an `Edm.Boolean` field with
 clicking it then sets `true`. Space toggles it, as on any checkbox. Read-only,
 it carries `aria-readonly="true"` and ignores clicks.
 
+Without a model it's a standalone checkbox for page state, such as "Online
+only" above a list: [[attr:Check.checked]] holds its state, a click or Space
+updates it, and the native `change` event bubbles from the inner checkbox.
+
 ```ts
 html`<aster-check .model=${edit} .field=${"done"} .labelled=${true}></aster-check>`;
+
+// Unbound: a page filter.
+html`<aster-check .label=${"Online only"} .labelled=${true} .labelPosition=${"end"} .checked=${online.value}
+  @change=${(e: Event) => (online.value = (e.currentTarget as Check).checked)}></aster-check>`;
 ```
+
+## attr:Check.checked
+
+The state when there's no model. Default `false`. A click updates it; with
+a model, the field's value is used instead.
 
 ## type:CheckLabelPosition
 
@@ -1145,6 +1161,18 @@ control doesn't open.
 Shown in the empty input. Default `""`, which shows "None" on a nullable
 field and "Choose…" otherwise.
 
+## attr:TreePicker.clearable
+
+Set to `true` to show a Clear button inside the field, beside the dropdown
+arrow. It appears when an editable, nullable field has a selection. Clearing
+sets the value to `null` and returns focus to the input. Default `false`.
+
+## attr:TreePicker.actions
+
+Additional [[object:FieldAction]] buttons inside the field, before Clear and
+the dropdown arrow. Default `[]`. The callback gets the selected key as
+`value` and the current input text as `text`.
+
 ## class:TreeChoices
 
 Make one per hierarchy and share it between tree pickers. It throws a
@@ -1443,15 +1471,21 @@ grows with its text up to a maximum height, where the browser supports CSS
 Read-only by its state, the input is `readonly`: it takes focus, and its
 reason can be read.
 
-Without a model it shows [[attr:Field.value]], and typing changes the input
-but not `value`. To follow typing in an unbound field, listen for the
-native `input` event, which bubbles from the inner input.
+Without a model it's a standalone text field for page state, such as a
+search box: it shows [[attr:Field.value]], typing updates `value`, and the
+native `input` and `change` events bubble from the inner input. Use
+[[attr:BoundField.hostReadOnly]] and [[attr:BoundField.hostDisabled]] for
+its state; nothing marks it required or optional.
 
 ```ts
 // Bound, with a button beside it.
 html`<aster-field .model=${invite} .field=${"name"} .label=${"Invite by name or email"}
   .placeholder=${"Name or email address"}
   .trailing=${html`<aster-button .type=${"submit"} .label=${"Invite"}></aster-button>`}></aster-field>`;
+
+// Unbound: a search box that filters as you type.
+html`<aster-field .label=${"Search messages"} .value=${query.value} .keyboard=${"search"}
+  @input=${(e: Event) => (query.value = (e.currentTarget as Field).value)}></aster-field>`;
 
 // Unbound and read-only: a link to copy.
 html`<aster-field .value=${url} .readOnly=${true} .label=${"Share link"}></aster-field>`;
@@ -1463,8 +1497,8 @@ Focuses the input or textarea.
 
 ## attr:Field.value
 
-Used only when there's no model. Default `""`. Setting it re-renders the
-input with the new text.
+The text when there's no model. Default `""`. Typing updates it; setting it
+re-renders the input with the new text.
 
 ## attr:Field.placeholder
 
@@ -1498,10 +1532,66 @@ where Enter submits, as in a [[class:ListEditor]] row. Default `false`.
 html`<aster-field .model=${edit} .field=${"description"} .multiline=${true}></aster-field>`;
 ```
 
+## attr:Field.rows
+
+How many lines a multiline field shows when it's empty, such as 8 for the
+body of a message; it grows with the text from there, up to a maximum
+height, then scrolls. Setting it makes the field multiline. Default
+`undefined`: two lines. A whole number of at least 1.
+
+```ts
+html`<aster-field .label=${"Message"} .rows=${8} .value=${draft.value}
+  @input=${(e: Event) => (draft.value = (e.currentTarget as Field).value)}></aster-field>`;
+```
+
 ## attr:Field.trailing
 
 A template shown beside the frame, inside the same row, such as an Invite
 or Copy button. The error and hint span under both. Default `nothing`.
+
+## attr:Field.actions
+
+A list of [[object:FieldAction]] buttons inside the text field or textarea,
+in the order supplied. Default `[]`. Each enabled button is a tab stop.
+Use the built-in `trailing` property for a separate button beside the field.
+
+```ts
+field.actions = [{ label: "Copy link", icon: "copy", run: ({ text }) => copyLink(text) }];
+```
+
+In YAML composition, give the host's callback a named input. The same
+action object works in [[attr:FormField.actions]].
+
+```yaml
+type: Field
+props:
+  label: Share link
+  readOnly: true
+  value: { ref: inputs.shareLink }
+  actions:
+    - label: Copy link
+      icon: copy
+      run: { ref: inputs.copyLink }
+```
+
+## object:FieldAction
+
+- `label` is the accessible name and hover text. Use a non-blank label that
+  names the action.
+- `icon` is a key from `actionIcons`, such as `copy`, or a trusted icon template.
+- `run(context)` runs the application callback with [[object:FieldActionContext]].
+  The callback owns its error handling and any focus changes.
+- `disabled: true` disables that button. A disabled field disables every
+  action. Read-only fields allow actions such as Copy.
+- `opensDialog: true` tells assistive technology that the button opens a dialog.
+
+## object:FieldActionContext
+
+- `value` is the current model draft value for a bound field or the current input
+  text for a standalone text field.
+- `text` is the text currently visible in the input.
+- `opener` is the button that was activated. Pass it to a dialog to restore
+  focus when the dialog closes.
 
 ## class:Switch
 
@@ -1509,7 +1599,8 @@ Tag `aster-switch`. Use it for settings that take effect at once, such as
 "Allow comments" on a share link; for a Boolean in a form that's saved
 together, use [[class:Check]]. Give it [[attr:Switch.binding]]; the record
 must be in the store (loaded by a collection, a lookup or `reload`), or the
-switch shows off.
+switch shows off. Without a binding it's a standalone switch for page
+state: see [[attr:Switch.checked]].
 
 Pressing the switch, or anywhere on its row, saves the new value through
 [[method:DataContext.update]]. The switch shows the new state at once and is
@@ -1517,7 +1608,7 @@ Pressing the switch, or anywhere on its row, saves the new value through
 save fails, the switch goes back and the row shows "Couldn’t turn this on:"
 with the service's message and "It’s back as it was." under it, with
 `role="alert"`. It's a `button` with `role="switch"` and `aria-checked`, so
-Space and Enter toggle it. No event is raised: the store changes, and
+Space and Enter toggle it. Bound, it raises no event: the store changes, and
 everything showing the record follows. Read-only or disabled, it shows the
 stored state but doesn't write; [[attr:Switch.onLabel]] and
 [[attr:Switch.offLabel]] reword the state beside the switch.
@@ -1534,12 +1625,24 @@ html`${["allowComments", "allowDownloads"].map(
 ## attr:Switch.binding
 
 The record and field to toggle, as a [[object:SwitchBinding]]. Default
-`undefined`, which renders nothing.
+`undefined`: a standalone switch showing [[attr:Switch.checked]].
+
+## attr:Switch.checked
+
+The state when there's no binding, for a setting the page keeps itself,
+such as "Background refresh". Default `false`. Pressing the switch or its
+row updates it and fires `change` on the element; read-only or disabled, it
+doesn't. With a binding, the stored record is used instead.
+
+```ts
+html`<aster-switch .label=${"Background refresh"} .checked=${refresh.value}
+  @change=${(e: Event) => (refresh.value = (e.currentTarget as Switch).checked)}></aster-switch>`;
+```
 
 ## attr:Switch.label
 
 The row's text and the switch's accessible name. Default `""`, which uses
-the field's title, then its name.
+the field's title, then its name. Give one when there's no binding.
 
 ## attr:Switch.disabled
 
@@ -1946,3 +2049,24 @@ A number, or text such as `"80%"`, a share of `max - min`.
 ## type:MeterState
 
 `"optimum"`, `"suboptimum"` or `"poor"`.
+## staticMethod:bindFieldPresentations
+
+`bindFieldPresentations(ctx, model, set, registry, overrides?)` returns
+`{ presentation, dispose }`. Assign `presentation` to Grid, Form or ListEditor's
+`fieldPresentation`; dispose the binding when its owning view closes.
+
+`model.types` maps entity set names to definitions with optional `inherits`,
+`mixins`, `display: { renderer }`, `displayField` and `fields`. Field definitions
+can declare `type`, `ref`, `many` and `display`; custom scalar types can declare
+`display` in `model.customTypes`. `model.mixins` supplies reusable field definitions.
+The registry supplies trusted `fieldPresentation` renderers with declared field
+dependencies. No callback code is read from model metadata.
+
+Explicit host overrides take precedence. Direct field renderers receive the
+containing record; compact related renderers receive the permitted related record
+and its key, with the raw foreign key as `value`. Missing dependencies use the
+permitted text label or “Unavailable”; direct scalar displays fall back to their
+raw value as text. Null references show empty text. Collection
+and composite-key references are unsupported. See the
+[formatted values guide](../guide/formatted-values.md#bind-named-displays-from-model-metadata)
+for the complete precedence and dependency contract.

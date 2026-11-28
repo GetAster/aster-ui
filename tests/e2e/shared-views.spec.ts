@@ -1,4 +1,4 @@
-import { chooseAppearance } from "./appearance.ts";
+import { chooseAppearance, chooseOption } from "./appearance.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { settle } from "./fixtures.ts";
@@ -27,7 +27,7 @@ async function open(page: Page): Promise<void> {
   await expect(page.getByRole("grid", { name: "Device fleet", exact: true })).toHaveAttribute("aria-busy", "false");
 }
 async function switchView(page: Page, mode: "table" | "tiles"): Promise<void> {
-  await page.getByRole("combobox", { name: "View", exact: true }).selectOption(mode);
+  await chooseOption(page, "View", mode === "table" ? "Table" : "Tiles");
   await expect(mode === "table" ? table(page) : page.getByRole("grid", { name: "Device fleet", exact: true })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "View", exact: true })).toBeEnabled();
 }
@@ -129,13 +129,13 @@ test("host filters and query projections survive binding, paging and repeated de
 test("single, multiple, ranges, no-selection binding and empty state have distinct behavior", async ({ page }) => {
   await open(page);
   await switchView(page, "table");
-  await page.getByRole("combobox", { name: "Selection", exact: true }).selectOption("single");
+  await chooseOption(page, "Selection", "Single");
   await row(page, 1).locator('[aria-colindex="2"]').click();
   await table(page).press("ArrowDown");
   expect(await chosen(page)).toEqual(["[1]"]);
   await table(page).press(" ");
   expect(await chosen(page)).toEqual(["[2]"]);
-  await page.getByRole("combobox", { name: "Selection", exact: true }).selectOption("multiple");
+  await chooseOption(page, "Selection", "Multiple");
   await row(page, 1).locator('[aria-colindex="2"]').click();
   await row(page, 4).locator('[aria-colindex="2"]').click({ modifiers: ["Shift"] });
   expect(await chosen(page)).toEqual(["[1]", "[2]", "[3]", "[4]"]);
@@ -152,6 +152,36 @@ test("single, multiple, ranges, no-selection binding and empty state have distin
   });
   await expect(page.locator("#fleet-table .aster-grid-total")).toHaveText("0 rows");
   await expect(table(page)).not.toHaveAttribute("aria-activedescendant");
+  expect(await chosen(page)).toEqual([]);
+});
+
+test("a grid can clear a single pick while keeping keyboard focus on that row", async ({ page }) => {
+  await open(page);
+  await switchView(page, "table");
+  await chooseOption(page, "Selection", "Single");
+  const first = row(page, 1);
+  const cell = first.locator('[aria-colindex="2"]');
+  await cell.click();
+  await cell.click();
+  expect(await chosen(page)).toEqual(["[1]"]);
+
+  await page.evaluate(() => {
+    const { table } = (globalThis as any).tileDemo.fleet;
+    table.features = [{ kind: "select", deselectOnRepeat: true }];
+    table.selectionColumn = false;
+    table.selectionAppearance = "row";
+  });
+  await cell.click();
+  expect(await chosen(page)).toEqual([]);
+  await expect(first).toHaveAttribute("aria-selected", "false");
+  await expect(table(page)).toBeFocused();
+  await table(page).press("Space");
+  expect(await chosen(page)).toEqual(["[1]"]);
+  await table(page).press("Space");
+  expect(await chosen(page)).toEqual([]);
+
+  await cell.click();
+  await first.getByRole("button", { name: /^Deselect / }).click();
   expect(await chosen(page)).toEqual([]);
 });
 

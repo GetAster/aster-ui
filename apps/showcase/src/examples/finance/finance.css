@@ -23,7 +23,7 @@ aster-tabs { display: block; min-width: 0; }
 .invoice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 4px 8px 4px 12px; box-sizing: border-box; }
 .invoice-row > strong { font-variant-numeric: tabular-nums; }
 .invoice-row-who, .invoice-row-due { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--aster-text-2); font-size: .85rem; }
-.invoice-row > .aster-status { grid-column: 2; grid-row: 1 / 3; align-self: center; }
+.invoice-row-status { grid-column: 2; grid-row: 1 / 3; align-self: center; }
 .finance-detail { min-width: 0; display: grid; gap: 16px; }
 .invoice-document, .journal-entry { display: grid; gap: 16px; min-width: 0; max-width: 860px; }
 .finance-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
@@ -54,8 +54,7 @@ aster-tabs { display: block; min-width: 0; }
 /* Accounts */
 .finance-accounts { display: grid; gap: 16px; min-width: 0; }
 .finance-ledger { padding: 18px 22px; border: 1px solid var(--aster-rule); border-radius: var(--aster-r-card); background: var(--aster-surface); row-gap: 14px; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
-.finance-ledger .aster-figure { border-left: 0; padding: 0 12px 0 0; }
-.finance-ledger .aster-big { font-size: 1.6rem; text-align: start; }
+.finance-figure { white-space: nowrap; }
 .finance-grid { height: min(64dvh, 640px); min-height: 360px; }
 .account-group { font-weight: var(--aster-weight-strong); }
 
@@ -82,13 +81,12 @@ aster-tabs { display: block; min-width: 0; }
 
 @media print {
   @page { margin: 16mm; }
-  html, body { background: #fff; }
+  html, body { background: none; }
   body { padding: 0; min-height: 0; }
   main { max-width: none; }
-  .finance-no-print, .finance-list, .showcase-nav, aster-toaster, aster-tabs [role="tablist"] { display: none !important; }
+  .finance-no-print, .finance-list, .showcase-nav { display: none !important; }
   .finance-screen { padding: 0; }
   .finance-split { display: block; }
   .paper { max-width: none; padding: 0; border: 0; box-shadow: none; background: none; gap: 18px; }
-  .paper-lines .aster-list-edit-handle, .paper-lines .aster-list-edit-actions, .paper-lines .aster-list-edit-add { display: none; }
   .paper-totals, .paper-parties, .paper-terms, .paper-foot { break-inside: avoid; }
 }

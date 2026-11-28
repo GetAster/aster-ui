@@ -1,4 +1,4 @@
-// M4 acceptance 5: the playground runs plain JavaScript against aster-ui.js
+// The playground runs plain JavaScript against aster-ui.js
 // from the static site, with no build step.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -31,7 +31,8 @@ test("every example runs, and edited code runs as written", async ({ page }) => 
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto("/playground/");
   const pick = page.getByRole("combobox", { name: "Example" });
-  await pick.selectOption({ label: "Page rules" });
+  await pick.click();
+  await page.getByRole("option", { name: "Page rules", exact: true }).click();
   const out = result(page);
   await expect(out.getByRole("combobox", { name: "Status" })).toBeVisible();
   await expect(out.getByText("Days behind")).toBeVisible();
@@ -39,7 +40,8 @@ test("every example runs, and edited code runs as written", async ({ page }) => 
   await out.getByRole("option", { name: "On track" }).click();
   await expect(out.getByText("Days behind")).toHaveCount(0);
 
-  await pick.selectOption({ label: "Pickers: search, columns, chips" });
+  await pick.click();
+  await page.getByRole("option", { name: "Pickers: search, columns, chips", exact: true }).click();
   const reviewers = out.getByRole("combobox", { name: "Reviewers" });
   await reviewers.click();
   await out.getByRole("option", { name: /Grace Hopper/ }).click();

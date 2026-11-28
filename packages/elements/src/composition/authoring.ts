@@ -6,7 +6,7 @@ import { CompositeRegistry, snapshotContract, type CompositeResolver, type Compo
 import { type CompositeType, type CompositeTypes } from "./contracts.ts";
 import { CompositeError, defineComposite, located, type CompositeDefinition, type CompositeSources } from "./definition.ts";
 import type { TemplateResult } from "lit-html";
-import type { CompositePlacement } from "./composite.ts";
+import type { CompositePlacement, PlaceOptions } from "./composite.ts";
 
 type Value<S> = S extends CompositeType<infer T> ? T : unknown;
 type Prefix<P extends string, C> = { [K in keyof C as K extends string ? `${P}.${K}` : never]: Value<C[K]> };
@@ -69,9 +69,10 @@ export interface CompositeDiagnostic { readonly path: string; readonly message: 
 export interface CompositeCompletion { readonly label: string; readonly description: string }
 
 /** Renderer names, allowed properties and implementation share one declaration. */
-export function defineCompositeRenderer<const P extends readonly string[], F extends (...args: never[]) => unknown>(properties: P, render: F): CompositeRenderer & { readonly properties: P; readonly render: F } {
+export function defineCompositeRenderer<const P extends readonly string[], F extends (...args: never[]) => unknown>(properties: P, render: F, options: Pick<CompositeRenderer, "dependencies"> = {}): CompositeRenderer & { readonly properties: P; readonly render: F } {
   const names = Object.freeze([...properties]) as unknown as P;
-  return Object.freeze({ properties: names, render, accepts: (property: string) => names.includes(property) });
+  const dependencies = options.dependencies && Object.freeze(Object.fromEntries(Object.entries(options.dependencies).map(([type, fields]) => [type, Object.freeze([...fields])])));
+  return Object.freeze({ ...(dependencies ? { dependencies } : {}), properties: names, render, accepts: (property: string) => names.includes(property) });
 }
 
 /** Preserve registry types for static definitions and expose the same contracts to tools. */
@@ -99,7 +100,7 @@ export class CompositeAuthoring<S extends RegistryCatalog> {
     return this.validate(definition) as D;
   }
   /** Typed placement of existing children; activation still follows the definition. */
-  placement<D extends CompositeDefinition>(_definition: D, template: (place: (child?: keyof D["children"] & string) => HTMLElement) => TemplateResult): CompositePlacement {
+  placement<D extends CompositeDefinition>(_definition: D, template: (place: (child?: keyof D["children"] & string, options?: PlaceOptions) => HTMLElement) => TemplateResult): CompositePlacement {
     return template;
   }
   /** Check loaded YAML/JSON without constructing a model or starting data work. */

@@ -1,4 +1,4 @@
-// M4 acceptance 3: the APG date-picker dialog, by keyboard; typed dates
+// The APG date-picker dialog, by keyboard; typed dates
 // still work; the same in a form's list, a grid editor and a filter.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";

@@ -1,3 +1,4 @@
+import { resolvePath } from "../criteria/compile.ts";
 import type { DataContext } from "../context.ts";
 import type { Query } from "../criteria/ast.ts";
 import { relatedOf, resolveRelative } from "../criteria/relative.ts";
@@ -7,7 +8,7 @@ import type { StoredRecord } from "../store/store.ts";
 
 /** A plain metadata field and its CSV header, in output order. */
 export interface ExportColumn {
-  /** Direct metadata property to export. */
+  /** Scalar metadata property or to-one navigation path to export. */
   readonly field: string;
   /** Header text; defaults to the metadata title or field name. */
   readonly title?: string;
@@ -33,7 +34,7 @@ export async function exportCsv(ctx: DataContext, query: Query, columns: readonl
   const q = snapshot.filter ? { ...snapshot, filter: resolveRelative(snapshot.filter, ctx.schema.set(snapshot.set).type, ctx.now(), relatedOf(ctx.schema, ctx.schema.set(snapshot.set).type)) } : snapshot;
   const type = ctx.schema.set(q.set).type;
   const fields = columns.map((c) => {
-    const field = type.field(c.field);
+    const field = type.field(c.field) ?? (c.field.includes("/") ? resolvePath(c.field, type, ctx.schema) : undefined);
     if (!field) throw new Error(`${q.set} has no export field ${c.field}`);
     return { field: c.field, title: c.title ?? field.title ?? c.field, type: field.type };
   });
@@ -42,6 +43,7 @@ export async function exportCsv(ctx: DataContext, query: Query, columns: readonl
   const maxRows = options.maxRows ?? 100_000;
   if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw new Error("pageSize must be a positive safe integer");
   if (!Number.isSafeInteger(maxRows) || maxRows < 0 || maxRows >= Number.MAX_SAFE_INTEGER) throw new Error("maxRows must be a nonnegative safe integer below MAX_SAFE_INTEGER");
+  if (options.keys && fields.some(field => field.field.includes("/"))) throw new Error("Related columns require a query CSV export");
   const keys = options.keys ? [...new Set(options.keys)] : undefined;
   const check = () => options.signal?.throwIfAborted();
   check();

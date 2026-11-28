@@ -19,9 +19,9 @@ tabs.renderPanel = item => {
   if (item.value === "overview") return html`<h2>Your device workspace</h2><p>Choose a device tab to mount its panel for the first time. Returning to a tab preserves its fields and draft notes.</p><dl><dt>Open devices</dt><dd>${records.value.length}</dd><dt>Rendering</dt><dd>Panels mount on first visit</dd></dl>`;
   const record = records.value.find(r => r.id === item.value);
   return html`<h2>${record.name}</h2><p>${record.platform} · Managed device · Connected</p><div class="device-fields">
-    <label>Device name<span class="aster-field"><input .value=${record.name} @input=${e => update(record.id, { name: e.target.value, dirty: true })}></span></label>
-    <label>Workspace notes<textarea placeholder="Write a note, then switch tabs…" @input=${e => update(record.id, { notes: e.target.value, dirty: true })}>${record.notes}</textarea></label>
-    <div class="bar"><button type="button" class="aster-button" @click=${() => { update(record.id, { dirty: false }); status.textContent = "Changes saved for this visit."; }}>Save changes</button><span>${record.dirty ? "Unsaved changes" : "All changes saved"}</span></div></div>`;
+    <aster-field .label=${"Device name"} .labelled=${true} .value=${record.name} @input=${e => update(record.id, { name: e.target.value, dirty: true })}></aster-field>
+    <aster-field .label=${"Workspace notes"} .labelled=${true} .multiline=${true} .value=${record.notes} .placeholder=${"Write a note, then switch tabs…"} @input=${e => update(record.id, { notes: e.target.value, dirty: true })}></aster-field>
+    <div class="bar"><aster-button .label=${"Save changes"} @click=${() => { update(record.id, { dirty: false }); status.textContent = "Changes saved for this visit."; }}></aster-button><span>${record.dirty ? "Unsaved changes" : "All changes saved"}</span></div></div>`;
 };
 function remove(id) {
   const items = tabs.items.peek();
@@ -41,7 +41,7 @@ function requestClose(id) {
   if (!record.dirty) { remove(record.id); return; }
   pending = record.id;
   confirm.labelledBy = "discard-title";
-  confirm.content = html`<h2 id="discard-title">Close unsaved device?</h2><p>Your draft will be discarded.</p><div class="bar"><button class="aster-button" @click=${() => confirm.close()}>Keep editing</button><button class="aster-button" @click=${() => { const id = pending; confirm.close(); remove(id); }}>Discard and close</button></div>`;
+  confirm.content = html`<h2 id="discard-title">Close unsaved device?</h2><p>Your draft will be discarded.</p><div class="bar"><aster-button .label=${"Keep editing"} @click=${() => confirm.close()}></aster-button><aster-button .label=${"Discard and close"} @click=${() => { const id = pending; confirm.close(); remove(id); }}></aster-button></div>`;
   queueMicrotask(() => confirm.show(document.activeElement));
 }
 tabs.addEventListener("close", e => { if (e.target === tabs) requestClose(e.detail); });
@@ -51,10 +51,14 @@ confirm.addEventListener("close", () => {
   queuedClose = undefined;
   if (queued) queueMicrotask(() => requestClose(queued));
 });
-document.querySelector("#add").addEventListener("click", () => {
+const add = document.querySelector("#add");
+add.label = "Open another device";
+add.addEventListener("click", () => {
   const id = `device-${next}`;
   records.value = [...records.value, { id, name: `Studio workstation ${next++}`, platform: "Linux", notes: "", dirty: false }];
   selected.value = id;
   status.textContent = "Device added to the data-driven tab list.";
 });
-document.querySelector("#manual").addEventListener("change", e => { tabs.activation = e.target.checked ? "manual" : "automatic"; });
+const activation = document.querySelector("#manual");
+Object.assign(activation, { label: "Activate with Enter or Space", labelled: true, labelPosition: "end" });
+activation.addEventListener("change", e => { tabs.activation = e.target.checked ? "manual" : "automatic"; });

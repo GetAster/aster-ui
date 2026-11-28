@@ -5,7 +5,8 @@ import { live } from "lit-html/directives/live.js";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
 import "../field/field.ts";
-import { anchorStyle, openWhen, placeStyle } from "../overlay/anchor.ts";
+import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 import "../select/select.ts";
 import { PickerOptions } from "./options.ts";
 
@@ -170,8 +171,8 @@ export class Picker extends BoundField {
         ? html`<div class="aster-picker-empty">${waiting || list?.status.value === "loading" ? "Searching…" : typed ? `Nothing matches “${query}”.` : "No options."}</div>`
         : this.#entries(entries, chosen, active, optionId, choose);
     return html`<div class="aster-picker" ?data-multiple=${multiple}>
-      <label class="aster-field" data-ring-owner style=${anchorStyle(c.id)}>
-        ${multiple ? chosen.map((v) => this.#chip(v)) : nothing}
+      <label class="aster-field" data-ring-owner ${styles(anchorName(c.id))}>
+        ${multiple ? chosen.map((v) => this.#chip(v, c.state.readOnly, disabled)) : nothing}
         <input id=${c.id} role="combobox" .value=${live(query ?? label)}
           aria-label=${this.labelled ? nothing : c.label}
           placeholder=${multiple && chosen.length ? "" : this.#placeholder.value || (c.meta?.nullable || multiple ? "None" : "Choose…")}
@@ -181,7 +182,7 @@ export class Picker extends BoundField {
           aria-invalid=${c.invalid ? "true" : nothing}
           aria-describedby=${describedBy ?? nothing}
           ?readonly=${c.state.readOnly} ?disabled=${disabled}
-          autocomplete="off" spellcheck="false"
+          autocomplete="off" data-op-ignore spellcheck="false"
           @input=${(e: InputEvent) => {
             if (disabled) return;
             // Typing replaces the shown name, even where the engine didn't select it on click.
@@ -195,10 +196,9 @@ export class Picker extends BoundField {
             (e.target as HTMLInputElement).select();
           }}
           @focus=${(e: FocusEvent) => (e.target as HTMLInputElement).select()}
-          @blur=${(e: FocusEvent) => {
-            if (this.contains(e.relatedTarget as Node)) return;
-            this.#close();
-          }}
+          @blur=${() => queueMicrotask(() => {
+            if (!this.contains(this.ownerDocument.activeElement)) this.#close();
+          })}
           @keydown=${(e: KeyboardEvent) => {
             if (c.state.readOnly || disabled) return;
             const isOpen = this.#open.peek();
@@ -243,13 +243,13 @@ export class Picker extends BoundField {
       </label>
       ${columns
         ? html`<div class="aster-picker-list aster-popover" popover="manual" ${openWhen(open && !creating)} data-columns
-            style=${`${placeStyle(c.id)}; grid-template-columns: ${source!.tracks(multiple)}`} @scroll=${more}>
+            ${styles({ ...anchorPlace(c.id), "grid-template-columns": source!.tracks(multiple) })} @scroll=${more}>
             ${this.#header(source!)}
             <div class="aster-picker-options" id=${listId} role="listbox" aria-label=${c.label} aria-multiselectable=${multiple ? "true" : nothing}>
               ${options}
             </div>
           </div>`
-        : html`<div class="aster-picker-list aster-popover" popover="manual" ${openWhen(open && !creating)} style=${placeStyle(c.id)}
+        : html`<div class="aster-picker-list aster-popover" popover="manual" ${openWhen(open && !creating)} ${styles(anchorPlace(c.id))}
             id=${listId} role="listbox" aria-label=${c.label} aria-multiselectable=${multiple ? "true" : nothing} @scroll=${more}>
             ${options}
           </div>`}
@@ -317,16 +317,16 @@ export class Picker extends BoundField {
   }
 
 
-  #chip(v: Value): View {
+  #chip(v: Value, readOnly: boolean, disabled: boolean): View {
     const record = this.#record(v);
     const name = record ? this.#text(record) : String(v);
-    return html`<span class="aster-chip">${name}<button type="button" aria-label=${`Remove ${name}`}
+    return html`<span class="aster-chip">${name}${readOnly ? nothing : html`<button type="button" aria-label=${`Remove ${name}`} ?disabled=${disabled}
       @click=${(e: MouseEvent) => {
         e.preventDefault();
         this.#setValues(this.#values.peek().filter((x) => x !== v));
         this.focus();
       }}>
-      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 3l4 4M7 3 3 7"/></svg></button></span>`;
+      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 3l4 4M7 3 3 7"/></svg></button>`}</span>`;
   }
 
   #createForm(c: ControlContext, source: PickerOptions, edit: EditModel): View {
@@ -349,7 +349,7 @@ export class Picker extends BoundField {
       this.focus();
     };
     return html`<form class="aster-picker-create aster-popover" popover="manual" role="dialog" aria-label=${`New ${title.toLowerCase()}`}
-      style=${placeStyle(c.id)} ${openWhen(true)}
+      ${styles(anchorPlace(c.id))} ${openWhen(true)}
       @submit=${(e: SubmitEvent) => (e.preventDefault(), void save())}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key !== "Escape") return;

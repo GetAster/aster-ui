@@ -101,6 +101,8 @@ test("writes refresh charts and a scrolled grid without blank rows, layout jumps
     demo.selection.select("[31]");
     demo.mock.faults.latencyMs = 80;
   });
+  // The focused row is revealed in full, and the rows the viewport then reaches have loaded.
+  await expect(page.locator("#devices [data-placeholder]")).toHaveCount(0);
   const result = await page.evaluate(async () => {
     const grid = document.querySelector("#devices")!;
     const scroll = grid.querySelector<HTMLElement>(".aster-grid-scroll")!;
@@ -356,7 +358,7 @@ test("theme, low motion, forced colours and narrow resizing keep alternatives ac
   await expect(page.locator("#platforms svg")).toBeVisible();
   await page.getByRole("button", { name: "Hide charts", exact: true }).click();
   await expect(page.locator("#platforms")).toBeHidden();
-  await page.getByRole("button", { name: "Show charts", exact: true }).click();
+  await page.getByRole("button", { name: "Hide charts", exact: true }).click();
   await expect(page.locator("#platforms svg")).toBeVisible();
 });
 

@@ -1,4 +1,4 @@
-// M6: a record edited with the collections it owns, as one change set, one
+// A record edited with the collections it owns, as one change set, one
 // validation and one save; replayed as a diff; kept as a draft across a reload.
 import { beforeEach, expect, test } from "bun:test";
 import { DataContext, RecordEdit, type ChangeSet, type Entity, type ODataRequest } from "@getaster/data";

@@ -1,0 +1,63 @@
+@layer aster.elements {
+  /* Sticky at the top by default, so the bar stays in view and publishes its
+     edge; `position: static` makes it an in-flow bar that scrolls away. The
+     app sets the reserved insets for controls the host draws over the page. */
+  aster-title-bar {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 10;
+    contain: layout;
+    display: grid;
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+    align-items: center;
+    column-gap: var(--aster-gap);
+    min-block-size: var(--aster-window-header-height);
+    padding-block: calc(var(--aster-pad) / 2);
+    padding-inline-start: calc(var(--aster-title-bar-inset-start, 0px) + var(--aster-window-inset));
+    padding-inline-end: calc(var(--aster-title-bar-inset-end, 0px) + var(--aster-window-inset));
+    background: var(--aster-surface);
+    color: var(--aster-text);
+    border-block-end: 1px solid var(--aster-rule-2);
+    user-select: none;
+  }
+  /* With the overlay visible the bar fills the title bar area; the env()
+     values reset when the overlay hides, returning the bar to normal flow. */
+  aster-title-bar[data-overlay] {
+    position: fixed;
+    left: env(titlebar-area-x, 0px);
+    top: env(titlebar-area-y, 0px);
+    inline-size: env(titlebar-area-width, 100%);
+    block-size: env(titlebar-area-height, auto);
+    min-block-size: 0;
+  }
+  .aster-title-bar-fill { position: absolute; inset: 0; }
+  .aster-title-bar-content, .aster-title-bar-actions {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-inline-size: 0;
+    /* Gaps and plain text fall through to the drag region beneath. */
+    pointer-events: none;
+  }
+  .aster-title-bar-actions { justify-content: flex-end; }
+  .aster-title-bar-title {
+    position: relative;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: center;
+    font-size: var(--aster-window-title-size);
+    font-weight: var(--aster-weight-label);
+  }
+  .aster-title-bar-fill, .aster-title-bar-title { app-region: drag; -webkit-app-region: drag; }
+  aster-title-bar :is(button, a, input, select, textarea, summary, label, [tabindex], [contenteditable], [role="button"], [role="menuitem"], [role="tab"], [role="switch"], [role="checkbox"], [role="link"], [role="textbox"], [role="combobox"]) {
+    pointer-events: auto;
+    app-region: no-drag;
+    -webkit-app-region: no-drag;
+  }
+  aster-title-bar :is(button, a):focus-visible { outline: 2px solid var(--aster-focus); outline-offset: var(--aster-focus-offset); }
+  @media (forced-colors: active) {
+    aster-title-bar { background: Canvas; color: CanvasText; border-block-end-color: CanvasText; }
+  }
+}

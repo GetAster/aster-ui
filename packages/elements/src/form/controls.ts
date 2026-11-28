@@ -1,9 +1,11 @@
+import { formPresentationRecord } from "./presentation-record.ts";
 import { presentField, resolveFieldPresentation, type FieldPresentation } from "../field/presentation.ts";
+import type { FieldAction } from "../field/actions.ts";
 import type { Collection, EditModel, Value } from "@getaster/data";
 import type { PickerOptions } from "../picker/options.ts";
 import { TreeChoices } from "../picker/tree-choices.ts";
 import { html, type TemplateResult } from "lit-html";
-import { styleMap } from "lit-html/directives/style-map.js";
+import { styles } from "../base/styles.ts";
 import type { View } from "../base/element.ts";
 import type { ValueFormat } from "../format.ts";
 import type { ControlContext } from "../field/bound-field.ts";
@@ -48,8 +50,13 @@ export interface ControlOptions {
   readonly hint?: string | undefined;
   /** Placeholder text, for the controls that have one. */
   readonly placeholder?: string | undefined;
+  /** Buttons for a text field or tree picker. */
+  readonly actions?: readonly FieldAction[] | undefined;
   /** A typed editor override, or a custom renderer (JavaScript only). */
   readonly control?: FormControl | undefined;
+  readonly describeValue?: ((value: Value | undefined) => string) | undefined;
+  /** An action beside a text or multiline field, drawn after its frame. */
+  readonly trailing?: View | undefined;
   /** How a number reads while its input is not focused, for the number control. */
   readonly format?: ValueFormat | undefined;
   /** When to revalidate the field. Default `"submit"`. */
@@ -103,7 +110,7 @@ export function metadataControl(model: EditModel, name: string, options: Control
  * choice with a named editor, or with a renderer that draws its own.
  */
 export function controlFor(model: EditModel, name: string, opts: ControlOptions): TemplateResult {
-  const style = styleMap(opts.span ? { "--span": String(opts.span) } : {});
+  const style = styles({ "--span": opts.span || undefined });
   const shared = opts.sharedReasons ?? NONE;
   const labelled = opts.labelled;
   const label = opts.title ?? "";
@@ -112,45 +119,54 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
   const showErrors = opts.showErrors ?? true;
   const validateOn = opts.validateOn ?? "submit";
   const control = typeof opts.control === "function" ? opts.control : opts.control ?? metadataControl(model, name, opts.options);
+  const actions = opts.actions ?? [];
+  if (actions.length && control !== "text" && control !== "multiline" && control !== "tree-picker")
+    throw new TypeError(`Field '${name}' must use a text field or tree picker to show in-field actions`);
   const display = opts.presentation ?? resolveFieldPresentation(model.type.field(name), name);
   if ((opts.readOnly || model.state(name).value.readOnly) && Object.keys(display).length) {
-    const render = (context: FormControlContext): View => html`${presentField({ field: context.meta, name, value: context.value, entity: model.values.value, key: model.key.value ?? "", hidden: new Set([...model.hidden.value, ...model.type.fields.filter(field => !model.state(field.name).value.visible).map(field => field.name)]) }, display)}`;
-    return html`<aster-custom-field style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-      .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .renderControl=${render}></aster-custom-field>`;
+    const render = (context: FormControlContext): View => {
+      const record = formPresentationRecord(model);
+      const hidden = new Set([...record.hidden ?? [], ...model.type.fields.filter(field => !model.state(field.name).value.visible).map(field => field.name)]);
+      return html`${presentField({ ...record, field: context.meta, name, value: record.entity[name], key: model.key.value ?? "", hidden }, display)}`;
+    };
+    return html`<aster-custom-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .renderControl=${render}
+      .describeValue=${opts.describeValue}></aster-custom-field>`;
   }
   if (typeof control === "function") {
-    return html`<aster-custom-field style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-      .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .renderControl=${control}></aster-custom-field>`;
+    return html`<aster-custom-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .renderControl=${control}
+      .describeValue=${opts.describeValue}></aster-custom-field>`;
   }
   switch (control) {
     case "picker":
-      return html`<aster-picker style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-picker ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn}
         .placeholder=${placeholder} .options=${opts.options instanceof TreeChoices ? undefined : opts.options}></aster-picker>`;
     case "tree-picker":
-      return html`<aster-tree-picker style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-tree-picker ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn}
-        .placeholder=${placeholder} .options=${opts.options instanceof TreeChoices ? opts.options : treeOf(model, name)}></aster-tree-picker>`;
+        .placeholder=${placeholder} .options=${opts.options instanceof TreeChoices ? opts.options : treeOf(model, name)} .actions=${actions}></aster-tree-picker>`;
     case "check":
-      return html`<aster-check style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-check ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn}></aster-check>`;
     case "select":
-      return html`<aster-select style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-select ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder}></aster-select>`;
     case "date":
-      return html`<aster-date style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-date ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder}></aster-date>`;
     case "number":
-      return html`<aster-number-field style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-number-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .format=${opts.format}></aster-number-field>`;
     case "slider":
-      return html`<aster-slider style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+      return html`<aster-slider ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
         .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn}></aster-slider>`;
     case "multiline":
-      return html`<aster-field style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-        .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .multiline=${true}></aster-field>`;
+      return html`<aster-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+        .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .multiline=${true} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
     case "text":
-      return html`<aster-field style=${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-        .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder}></aster-field>`;
+      return html`<aster-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
+        .label=${label} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
   }
 }

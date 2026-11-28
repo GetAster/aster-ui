@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
-  "sha256": "b1a86f14e524b1aa167bef1089afad8f5eae0bae2568dae3edb7ba2aeb222013",
-  "bytes": 5311704,
+  "sha256": "19b81d1c3c802d04f71dfd9ee4c5df80da39211fa843e490e21d67505f8e707a",
+  "bytes": 5433955,
   "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
   "format": "wasm32-wasip1",
   "dependencies": [

@@ -86,5 +86,6 @@ export interface Query {
   readonly filter?: Criteria;
   /** The key properties are appended as tie-breakers, as the server does. */
   readonly orderBy?: readonly SortKey[];
+  /** Scalar properties or paths through to-one navigations; paths share the response through `$expand`. */
   readonly select?: readonly string[];
 }

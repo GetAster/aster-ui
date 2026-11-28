@@ -39,7 +39,6 @@
 
 @layer app {
   .showcase-browser { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-inline-size: 0; align-items: start; }
-  .showcase-browser .aster-sidebar-icon svg { fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; stroke-linejoin: round; }
   .showcase-browser > aside { padding: 24px 12px; border-inline-end: 1px solid var(--aster-rule); }
   .showcase-browser > section, .showcase-browser [data-child] { min-inline-size: 0; }
   .showcase-browser .showcase-cards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
@@ -47,12 +46,8 @@
   .showcase-preview-head a { color: var(--aster-accent); }
   .showcase-preview-note { padding: 0 26px; color: var(--aster-text-2); }
   .showcase-live-preview { display: block; inline-size: 100%; block-size: max(720px, 85dvh); border: 0; background: var(--aster-surface); }
-  @media (max-width: 900px) {
+  @media (max-width: 600px) {
     .showcase-browser { grid-template-columns: minmax(0, 1fr); }
     .showcase-browser > aside { padding: 12px; border-inline-end: 0; border-block-end: 1px solid var(--aster-rule); }
-    .showcase-browser .aster-sidebar > ul { display: flex; overflow-x: auto; scrollbar-width: none; }
-    .showcase-browser .aster-sidebar > ul::-webkit-scrollbar { display: none; }
-    .showcase-browser .aster-sidebar > ul > li { flex: none; }
-    .showcase-browser .aster-sidebar-label { white-space: nowrap; }
   }
 }

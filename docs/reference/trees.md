@@ -44,22 +44,26 @@ set with its `base`, the view's filters and the view's sort, and exposes it as
 - [[method:Grid.reveal]] opens the path to a record, loads levels until its row
   exists, selects it and scrolls it to the top: the way to support deep links.
 
-With `draggable` in the `GridTree` and [[attr:Grid.editable]] on, a row can be
-dragged onto another row to move under it, or onto the header to move to the
-top level. A mouse lifts the row after 6 px; a touch or pen holds the row still
-first. A label follows the pointer, and the row under it shows whether the
-drop is allowed. A drop on the row itself or anywhere in its own subtree is
-refused, and the reason is shown in the toolbar and announced. A good drop
-saves the new parent with [[method:Tree.move]], opens the new parent, and
-fires [[event:Grid.moved]]. Picking up a row, and a drag that ends without a
-move, are announced. Presses on buttons, inputs, an edited row, row controls
-and expanded content don't start a drag.
+With `draggable` and [[attr:Grid.editable]] on, the **Move** grip sits next to
+the tree chevron and follows the row's indent.
+Drag the grip or the row onto another row to move underneath it. With touch
+or pen, hold still to lift. Activate the grip for **Move to…** to browse
+destinations. For a nested row, choose **Move to top level** in the grip menu
+or use **Drop at top level** in the toolbar while dragging.
 
-Two drop rules narrow what `draggable` permits, and are host configuration,
-not view state: `reparent: false` refuses a drop that would change the row's
-parent (a drop on the current parent is still a no-op), and
-`dropOnLeaves: false` accepts folders and the top level only. Each refusal says
-why in the toolbar and to assistive technology.
+To move a nested row up one or more levels, drag its grip left along the
+same row. The vertical guide shows the new depth, and the label names the
+destination. Release to move the row, or press Escape to cancel.
+
+With [[attr:GridTree.reorder]], a drop near the edge of a sibling also
+changes the order. An insertion line shows the new position. The grip menu
+offers **Move up** and **Move down** when a neighbour is loaded. With
+`reparent: false`, moves are limited to siblings.
+
+While dragging, the label names the destination. A drop onto the current
+parent leaves the row where it is. A refused or failed drop shows a toast.
+A successful reparent saves through [[method:Tree.move]], opens the new
+parent, and fires [[event:Grid.moved]].
 
 The toolbar has Expand all and Collapse all in a tree grid, unless
 [[attr:GridToolbar.expandAll]] is false. Expand all opens every folder on the
@@ -178,20 +182,94 @@ together with everything under it, even matching descendants. See
 
 ## attr:GridTree.draggable
 
-`true` lets the person move a record by dragging its row, while
-[[attr:Grid.editable]] is also on. Default: off. Each drop is saved at once
-with [[method:Tree.move]], so offer Undo from [[event:Grid.moved]].
+`true` enables the grip, move menu and drag while [[attr:Grid.editable]] is
+on. Default: off. Moves save immediately.
 
 ## attr:GridTree.reparent
 
-`false` refuses a drop that would change a row's parent; a drop on its current
-parent is still a no-op. Default `true`. The refusal says why in the toolbar.
-Dragging still needs `draggable` and [[attr:Grid.editable]].
+`false` permits only sibling ordering through [[attr:GridTree.reorder]].
+Default `true`.
 
 ## attr:GridTree.dropOnLeaves
 
 `false` accepts drops on folders and the top level only. Default `true`. A
 drop on a known leaf is refused with a reason.
+
+## attr:GridTree.canMove
+
+`(move: GridTreeMove, tree: Tree) => string | undefined`. Return a reason to
+refuse a move, or `undefined` to allow it. The grid checks while pointing at a
+destination, while choosing in the menu, and again before saving. Keep the
+callback synchronous and use loaded records through `tree.entity(key)`.
+
+A reparent supplies `{ kind: "reparent", key, fromParent, toParent }`. A reorder
+supplies `{ kind: "reorder", key, parent, anchor, position }`. Parent keys are
+`undefined` at the top level. For example, a host can compare the top-level
+ancestors of the source and destination and return a reason when they differ.
+Enforce the same constraint on the server.
+
+## attr:GridTree.reorder
+
+`(move: GridTreeReorder) => Promise<void>`. This callback enables sibling
+ordering. The move uses the sibling's key (`anchor`) and `position` of
+`"before"` or `"after"`. Save the move to the data store and reject the
+promise to report a failure. The grid refreshes the affected level on success.
+
+Use a view sorted by the stored order and use `canMove` to refuse sibling
+moves when the active sort or filter makes the placement ambiguous. Save
+any changes to sibling positions together. YAML compositions can supply both
+callbacks through a registered factory or input.
+
+## type:GridTreeMove
+
+What [[attr:GridTree.canMove]] receives: a `GridTreeReparent` or a
+`GridTreeReorder`, told apart by `kind`.
+
+## object:GridTreeReparent
+
+A move to a new parent: `kind` is `"reparent"`, `key` is the row, and
+`fromParent` and `toParent` are parent keys, `undefined` at the top level.
+
+## attr:GridTreeReparent.kind
+
+Always `"reparent"`.
+
+## attr:GridTreeReparent.key
+
+The key of the row that moves.
+
+## attr:GridTreeReparent.fromParent
+
+The key of the row's current parent, or `undefined` at the top level.
+
+## attr:GridTreeReparent.toParent
+
+The key of the new parent, or `undefined` for the top level.
+
+## object:GridTreeReorder
+
+A move among siblings: `kind` is `"reorder"`. The row `key` goes `before` or
+`after` the sibling `anchor` under `parent`.
+
+## attr:GridTreeReorder.kind
+
+Always `"reorder"`.
+
+## attr:GridTreeReorder.key
+
+The key of the row that moves.
+
+## attr:GridTreeReorder.parent
+
+The key of the shared parent, or `undefined` at the top level.
+
+## attr:GridTreeReorder.anchor
+
+The key of the sibling the row is placed beside.
+
+## attr:GridTreeReorder.position
+
+`"before"` or `"after"` the `anchor`.
 
 ## attr:GridTree.autoOpen
 

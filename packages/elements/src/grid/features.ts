@@ -6,7 +6,7 @@
 export type GridFeature =
   | { readonly kind: "sort"; readonly multi?: boolean }
   | { readonly kind: "edit"; readonly mode?: "row" | "cell" }
-  | { readonly kind: "select"; readonly appearance?: "row" | "cell"; readonly column?: boolean }
+  | { readonly kind: "select"; readonly appearance?: "row" | "cell"; readonly column?: boolean; readonly deselectOnRepeat?: boolean }
   | { readonly kind: "page" };
 
 
@@ -76,9 +76,10 @@ export function validateFeatures(value: unknown): asserts value is readonly Grid
         break;
       }
       case "select": {
-        const { appearance, column } = entry as { appearance?: unknown; column?: unknown };
+        const { appearance, column, deselectOnRepeat } = entry as { appearance?: unknown; column?: unknown; deselectOnRepeat?: unknown };
         if (appearance !== undefined && appearance !== "row" && appearance !== "cell") throw new TypeError('select.appearance must be "row" or "cell"');
         if (column !== undefined && typeof column !== "boolean") throw new TypeError("select.column must be a boolean");
+        if (deselectOnRepeat !== undefined && typeof deselectOnRepeat !== "boolean") throw new TypeError("select.deselectOnRepeat must be a boolean");
         break;
       }
       case "page":

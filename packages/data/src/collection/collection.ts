@@ -108,7 +108,7 @@ export class Collection {
     this.#compare = comparatorFor(query, this.type);
     this.#reads = readsOf(query);
     this.#lambda = hasLambda(query.filter);
-    this.#related = relatedSets(query.filter, this.type, store.schema);
+    this.#related = queryRelatedSets(query, this.type, store.schema);
     this.items = computed(() =>
       this.#keys.value.map((k) => (k === undefined ? undefined : this.#record(k)?.entity)),
     );
@@ -182,7 +182,7 @@ export class Collection {
     this.#compare = comparatorFor(query, this.type);
     this.#reads = readsOf(query);
     this.#lambda = hasLambda(query.filter);
-    this.#related = relatedSets(query.filter, this.type, this.#store.schema);
+    this.#related = queryRelatedSets(query, this.type, this.#store.schema);
     this.#cancel();
     this.#inflight.clear();
     this.#slots = [];
@@ -354,6 +354,10 @@ export class Collection {
     }
     if (change.origin.kind === "fetch" && change.origin.collection === this) return;
     if (this.#count.peek() === undefined) return;
+    if (change.origin.kind !== "fetch" && this.query.select?.some(field => isPath(field))) {
+      this.#goStale();
+      return;
+    }
     // A record another query fetched, new to the store, already existed on
     // the server: this collection's count includes it if it belongs, so
     // unless it's a loaded row there is nothing to place.
@@ -501,7 +505,7 @@ export class Collection {
         if (Object.hasOwn(record.entity, c.alias) && record.entity[c.alias] !== null && ["Edm.Decimal", "Edm.Int64", "Edm.Duration", "Edm.DateTimeOffset"].includes(c.type) && !annotated) throw new Error(`Missing compute type annotation for ${c.alias}`);
       }
       const declared = this.#store.schema.set(this.query.set).type;
-      const canonicalName = (name: string) => !!declared.field(name) || !!declared.navigation(name);
+      const canonicalName = (name: string) => !!declared.field(name) || !!declared.navigation(name) || (name.includes("/") && this.query.select?.includes(name) === true);
       const canonical = result.records.map(({ types: _types, ...record }) => ({
         ...record,
         ...(record.hidden ? { hidden: new Set([...record.hidden].filter(canonicalName)) } : {}),
@@ -647,6 +651,20 @@ function hasLambda(c: Criteria | undefined): boolean {
     default:
       return false;
   }
+}
+
+function queryRelatedSets(query: Query, type: EntityType, schema: Schema): ReadonlySet<string> {
+  const sets = new Set(relatedSets(query.filter, type, schema));
+  for (const path of query.select ?? []) {
+    let at = type;
+    for (const name of path.split("/").slice(0, -1)) {
+      const navigation = at.navigation(name);
+      if (!navigation) break;
+      sets.add(navigation.target);
+      at = schema.set(navigation.target).type;
+    }
+  }
+  return sets;
 }
 
 /** The entity sets a filter reaches through `any`, `all` and `via`, at any depth. */

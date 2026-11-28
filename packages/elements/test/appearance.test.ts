@@ -183,6 +183,7 @@ describe("display text", () => {
     expect(cellText(field("name", "Edm.String"), "Ada", { kind: "number" })).toBe("Ada");
     expect(cellText(field("flag", "Edm.Boolean"), true)).toBe("Yes");
     expect(cellText(field("stamp", "Edm.DateTimeOffset"), "2026-10-07T09:00:00Z")).toContain("7 Oct 2026");
+    expect(cellText(field("stamp", "Edm.DateTimeOffset"), "invalid timestamp")).toBe("invalid timestamp");
   });
 });
 

@@ -92,18 +92,18 @@ export async function mountPagedTiles(metadata) {
     }
   }
   document.querySelector("#fleet-view").disabled = false;
-  document.querySelector("#fleet-view").addEventListener("change", (e) => void switchView(e.target.value));
+  document.querySelector("#fleet-view").addEventListener("change", (e) => void switchView(e.detail));
   document.querySelector("#fleet-online").disabled = false;
   document.querySelector("#fleet-online").addEventListener("change", (e) => {
     const { filter, ...query } = collection.query;
-    collection.setQuery({ ...query, ...(e.target.checked ? { filter: { op: "eq", field: "online", value: true } } : {}) });
+    collection.setQuery({ ...query, ...(e.currentTarget.checked ? { filter: { op: "eq", field: "online", value: true } } : {}) });
   });
   document.querySelector("#fleet-sort").disabled = false;
   document.querySelector("#fleet-sort").addEventListener("click", () => {
     collection.setQuery({ ...collection.query, orderBy: (collection.query.orderBy ?? [{ field: "id" }]).map((sort) => ({ ...sort, descending: !sort.descending })) });
   });
   document.querySelector("#fleet-count").addEventListener("change", (e) => {
-    countMode = e.target.value;
+    countMode = e.detail;
     collection.setQuery({ ...collection.query });
   });
   document.querySelector("#fail-fleet").disabled = false;

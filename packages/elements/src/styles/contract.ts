@@ -8,7 +8,7 @@
  */
 export const TOKENS = {
   type: [
-    "font-ui", "font-figure", "font-size", "line", "weight", "weight-strong", "weight-label",
+    "font-ui", "font-figure", "font-mono", "font-size", "line", "weight", "weight-strong", "weight-label",
     "figure-settings", "title-settings", "heading-settings", "prose-settings",
   ],
   surfaces: ["page", "surface", "sunk", "pane", "backdrop", "frame", "texture", "texture-blend", "texture-opacity"],
@@ -57,3 +57,32 @@ export const COMPONENT_VARS = {
 /** Every name in [[constant:COMPONENT_VARS]] as a full custom property name, such as `--aster-grid-header-height`. */
 export const COMPONENT_VAR_NAMES: readonly string[] = Object.entries(COMPONENT_VARS)
   .flatMap(([component, names]) => names.map((name) => `--aster-${component}-${name}`));
+
+/**
+ * Properties the application sets to tell an element about its host, outside
+ * a theme: the space a native shell reserves in the title bar, and the host's
+ * viewport insets. Each is documented where it is described, and the lint
+ * accepts them in application CSS.
+ */
+export const HOST_VAR_NAMES: readonly string[] = [
+  "--aster-title-bar-inset-start",
+  "--aster-title-bar-inset-end",
+  ...["top", "right", "bottom", "left"].map((edge) => `--aster-host-inset-${edge}`),
+];
+
+/**
+ * The viewport inset properties, documented under "Viewport insets" in the
+ * elements reference. The measured inputs are written by their features, the
+ * host insets by the app, and `base.css` composes the rest. An open sheet
+ * writes `--aster-sheet-visible` on its own dialog for the toasts above it.
+ */
+export const INSET_VAR_NAMES: readonly string[] = [
+  ...["top", "right", "bottom", "left"].flatMap((edge) => [`--aster-inset-${edge}`, `--aster-host-inset-${edge}`, `--aster-safe-${edge}`]),
+  "--aster-measured-keyboard",
+  "--aster-measured-title-bar",
+  "--aster-title-bar-inset-start",
+  "--aster-title-bar-inset-end",
+  "--aster-usable-width",
+  "--aster-usable-height",
+  "--aster-sheet-visible",
+];

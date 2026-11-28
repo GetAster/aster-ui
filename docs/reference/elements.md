@@ -114,6 +114,81 @@ element rule without `!important`:
 Writing a theme, and checking one for missing tokens and contrast, is in the
 themes guide.
 
+### Viewport insets
+
+`base.css` composes four custom properties on the root element that give the
+distance in CSS pixels from each viewport edge to the usable rectangle, the
+part of the viewport the page can draw in without a notch, home indicator,
+title bar or on-screen keyboard covering it:
+
+| Property | Value |
+|---|---|
+| `--aster-inset-top` | The larger of the top safe area and `--aster-measured-title-bar` |
+| `--aster-inset-right` | The right safe area |
+| `--aster-inset-bottom` | The larger of the bottom safe area and `--aster-measured-keyboard` |
+| `--aster-inset-left` | The left safe area |
+
+The safe areas come from `env(safe-area-inset-*)`, which are non-zero only
+when the page asks to draw under the notch with `viewport-fit=cover`. With
+nothing set, every edge is `0px`. The four edges are registered as `<length>`,
+so `getComputedStyle(document.documentElement)` returns them in pixels.
+
+Two kinds of input feed them:
+
+- `--aster-measured-keyboard` and `--aster-measured-title-bar` are
+  measurements. The keyboard value is the height the on-screen keyboard hides,
+  measured while a dialog or an anchored overlay is open and an editable
+  element inside it has focus, and removed when focus leaves or the overlay
+  closes. The title bar value is the bottom edge of a fixed or sticky
+  `aster-title-bar`. Write them only through `claimInset()`. Each claim
+  sets its own value; the property holds the largest value among live claims,
+  and is removed once no live claim has set one:
+
+  ```ts
+  import { claimInset } from "@getaster/elements";
+
+  const claim = claimInset("--aster-measured-title-bar");
+  claim.set(bar.getBoundingClientRect().bottom);
+  // when the bar leaves the page
+  claim.release();
+  ```
+- `--aster-host-inset-top`, `--aster-host-inset-right`,
+  `--aster-host-inset-bottom` and `--aster-host-inset-left` are yours. Set one
+  on the root element to replace the computed edge, for example with the
+  height of a toolbar your shell draws over the page. The library never writes
+  them, so a host value is not lost when a measurement clears.
+- `--aster-sheet-visible` is a measurement too: an open sheet writes how much
+  of the viewport it covers on its own `<dialog>`, and toasts shown while it is
+  open sit above that edge. It is not set on the root element.
+
+Dialogs, the toast group, menus, windows (including maximised ones),
+maximised portlets and the picker and grid panels size themselves against the
+usable rectangle. Read the same size in your own CSS with
+`calc(100dvh - var(--aster-inset-top) - var(--aster-inset-bottom))`, or
+`var(--aster-usable-height)` and `var(--aster-usable-width)`.
+
+```css
+:root { --aster-host-inset-top: 44px; }
+```
+
+### Application documents
+
+Add the `aster-app` class to the root element of a document that is an
+application rather than a page of text:
+
+```html
+<html class="aster-app">
+```
+
+It sets `-webkit-text-size-adjust: 100%`, so mobile browsers do not inflate
+text after rotation, and `-webkit-touch-callout: none`, which suppresses the
+long-press callout on links and images. Text inputs, textareas,
+`contenteditable` elements and elements marked `data-copyable` keep the
+callout. It also sets `overscroll-behavior: contain` on the grid scroller, split
+panes, window bodies and portlet bodies, so a scroll that reaches their end
+does not scroll or refresh the page behind them. It sets no overscroll
+behaviour on the document, and leaves the browser's context menu alone.
+
 ### Writing your own element
 
 Extend [[class:AsterElement]], keep state in `this.prop()` signals behind
@@ -325,6 +400,23 @@ What `render()` returns and what template-valued properties take: a lit-html
 Properties such as [[attr:Dialog.content]], [[attr:Window.content]],
 [[attr:Field.trailing]] and [[attr:Button.icon]] are `View`s.
 
+## constant:styles
+
+A lit directive for an element part that sets inline style properties through
+the CSSOM, from the first render. A `style` attribute is parsed text, which a
+strict `style-src-attr` Content Security Policy blocks; CSSOM writes are not.
+Use it where lit's `styleMap` would emit attribute text.
+
+- `entries`: a `StyleEntries` object from a CSS or custom property name to a
+  value. `null`, `undefined`, `false` and `""` leave a property unset.
+
+It owns only the properties it was given on that element. A property it stops
+being given is removed, unless the host has since set it to something else.
+
+```ts
+html`<div ${styles({ "anchor-name": "--menu", "--depth": 2 })}></div>`;
+```
+
 ## staticMethod:morph
 
 Use it for a change of layout that should read as one shape becoming
@@ -369,6 +461,42 @@ function toggleScheme(): void {
   setScheme(next);
   localStorage.setItem("scheme", next);
 }
+```
+
+## staticMethod:claimInset
+
+Claims one of the measured viewport inputs, `"--aster-measured-keyboard"` or
+`"--aster-measured-title-bar"`. Returns an `InsetClaim` with `set(px)`, which
+sets the claim's value in CSS pixels, and `release()`, which gives the claim
+up. See [viewport insets](#viewport-insets).
+
+## staticMethod:platformSupport
+
+Reports the features Aster's elements need that the current browser lacks.
+Call it in the browser at start-up. It checks the required CSS syntax and
+browser APIs on the first call and reuses that result. It reports whether each
+feature is available; test overlay placement in the WebViews your application
+uses. Elements do not call it. [Supported platforms](../guide/supported-platforms.md) lists the
+minimum versions.
+
+Returns `{ supported, missing }`: `supported` is `true` when nothing is
+missing, and `missing` lists these names, in this order:
+
+- `anchor-name`, `position-anchor`, `position-area`, `position-try-fallbacks`:
+  CSS anchor positioning, used to place popovers against a control and flip
+  them at the viewport edge.
+- `popover`: the Popover API (`showPopover`).
+- `relative-color`: `oklch(from …)`, used by the themes.
+- `subgrid`: `grid-template-columns: subgrid`.
+- `container-queries`: `container-type`.
+- `has`: the `:has()` selector.
+- `cascade-layers`: `@layer`.
+
+```ts
+import { platformSupport } from "@getaster/elements";
+
+const { supported, missing } = platformSupport();
+if (!supported) console.warn(`Aster UI needs a newer engine; missing: ${missing.join(", ")}`);
 ```
 
 ## staticMethod:absoluteTime
@@ -648,3 +776,31 @@ and may change with a component's own layout.
 
 Every name in [[constant:COMPONENT_VARS]] as a full custom property name, such
 as `--aster-grid-header-height`.
+
+## constant:HOST_VAR_NAMES
+
+The custom properties an application sets to tell an element about its host,
+outside a theme: `--aster-title-bar-inset-start` and `-end`, the room a native
+shell reserves in the title bar, and `--aster-host-inset-top`, `-right`,
+`-bottom` and `-left`, the host's viewport insets. `aster-lint` accepts them in
+application CSS.
+
+## constant:actionIcons
+
+Import `actionIcons` from `@getaster/elements` for familiar toolbar and row
+actions, including `copy`, `refresh`, `columns`, `edit`, `remove`, `sort`,
+`filter`, `advancedFilter`, `grip`, `save`, `revert` and `cancel`. Each SVG relies on
+the containing control to supply its accessible name.
+
+Prefer these icons for compact toolbars and repeated row actions. Keep visible
+text for decisions, outcomes and dialog confirmations. Choose Save presentation
+for its context rather than treating every Save action alike.
+
+```ts
+import { actionIcons } from "@getaster/elements";
+html`<aster-button .icon=${actionIcons.refresh} .label=${"Refresh"}
+  .labelled=${false} @click=${refresh}></aster-button>`;
+```
+
+Button's `label` remains its accessible name and hover text when `labelled` is
+false. Grid `rowControls` use `{ label, icon, run }`; pass these same icon views.

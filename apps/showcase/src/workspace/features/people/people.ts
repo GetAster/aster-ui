@@ -21,6 +21,7 @@ import {
   scopeOf,
   type FormSection,
   type View,
+  styles,
 } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import type { AppSetup } from "../../setup.ts";
@@ -95,9 +96,9 @@ export class PeoplePage extends AsterElement {
     return html`<aster-listbox class="people-list" .label=${"People"} .selection=${detail.selection} .publish=${"people"}
       .renderRow=${(p: Entity, key: KeyText) => {
         const draft = this.#drafts.get(key);
-        return html`<i class="aster-avatar" style=${`--hue:${p.hue}`}></i>
+        return html`<div class="person-item"><span class="person-avatar"><i class="aster-avatar" ${styles({ "--hue": String(p.hue) })}></i></span>
           <span class="person-name">${p.name}${draft?.dirty.value ? html`<span class="unsaved" title="Unsaved changes" aria-hidden="true"></span><span class="aster-sr-only">, unsaved changes</span>` : nothing}</span>
-          <span class="person-email">${p.email ?? ""}</span>`;
+          <span class="person-email">${p.email ?? ""}</span></div>`;
       }}
       @click=${() => this.#showDetail(detail)}
       @row-open=${() => this.#showDetail(detail)}></aster-listbox>`;
@@ -117,7 +118,7 @@ export class PeoplePage extends AsterElement {
     return html`<div class="person-detail">
       <div class="person-head">
         <a class="back people-back" href="#people">People</a>
-        <i class="aster-avatar big" style=${`--hue:${edit.values.value.hue ?? person.hue}`}></i>
+        <i class="person-mark" ${styles({ "--hue": String(edit.values.value.hue ?? person.hue) })}></i>
         <h2>${person.name}</h2>
         <aster-button .label=${"Revert"} .reason=${edit.dirty.value ? undefined : "No changes to revert."}
           @click=${() => edit.revert()}></aster-button>

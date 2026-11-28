@@ -10,8 +10,21 @@ export type CheckLabelPosition = LabelPosition;
  * keeps it focusable, so its reason can be reached: it's `aria-readonly`
  * and a click doesn't change it. With `labelled`, `labelPosition` puts the
  * label above the box or beside it, inside the checkbox's own label.
+ *
+ * Without a model it's a standalone checkbox for page state: `checked`
+ * holds its state, and a click changes it and fires the native `change`.
  */
 export class Check extends BoundField {
+  readonly #checked = this.prop(false);
+
+  /** The state when there's no model. Default `false`. A click updates it. */
+  get checked(): boolean {
+    return this.#checked.value;
+  }
+  set checked(v: boolean) {
+    this.#checked.value = v;
+  }
+
   /** Beside the box, the label is part of the checkbox's own label. */
   protected override labelPositions(): readonly LabelPosition[] { return ["above", "start", "end"]; }
 
@@ -23,9 +36,11 @@ export class Check extends BoundField {
 
   protected control(c: ControlContext): View {
     const side = this.labelled ? this.labelPosition : "above";
+    const bound = this.model !== undefined;
+    const value = bound ? c.value : this.#checked.value;
     const text: TemplateResult | typeof nothing = side === "above" ? nothing : html`<span class="aster-check-label">${c.label}</span>`;
     return html`<label class="aster-check">${side === "start" ? text : nothing}
-      <input id=${c.id} type="checkbox" .checked=${c.value === true} .indeterminate=${c.value === null || c.value === undefined}
+      <input id=${c.id} type="checkbox" .checked=${value === true} .indeterminate=${value === null || value === undefined}
         aria-label=${this.labelled ? nothing : c.label}
         aria-readonly=${c.state.readOnly ? "true" : nothing}
         aria-required=${c.state.required ? "true" : nothing}
@@ -33,7 +48,10 @@ export class Check extends BoundField {
         @click=${(e: MouseEvent) => c.state.readOnly && e.preventDefault()}
         aria-invalid=${c.invalid ? "true" : nothing}
         aria-describedby=${c.describedBy ?? nothing}
-        @change=${(e: Event) => this.write((e.target as HTMLInputElement).checked)}>${side === "end" ? text : nothing}
+        @change=${(e: Event) => {
+          const checked = (e.target as HTMLInputElement).checked;
+          if (bound) this.write(checked); else this.#checked.value = checked;
+        }}>${side === "end" ? text : nothing}
     </label>`;
   }
 }

@@ -102,6 +102,8 @@ direction but cannot translate a vendor's geometry or language.
 
 The `aster-component` custom element. It is a visual host, with an independently
 reactive accessible HTML alternative and a stable, mount-owned vendor node.
+It draws its own card frame; inside a dashboard widget, which is already a
+card, it drops the frame and its padding so the chart is not nested in a second card.
 
 ```ts
 import { ComponentHost, echartsAdapter } from "@getaster/elements";

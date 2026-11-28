@@ -42,6 +42,11 @@ export class RowHeights {
     return true;
   }
 
+  /** The key of row `index`; `undefined` where it isn't loaded. */
+  keyAt(index: number): KeyText | undefined {
+    return this.#keys[index];
+  }
+
   height(index: number): number {
     const key = this.#keys[index];
     return (key !== undefined ? this.#measured.get(key) : undefined) ?? this.estimate;

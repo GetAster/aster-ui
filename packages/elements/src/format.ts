@@ -23,6 +23,8 @@ export function relativeTime(iso: string, now: number, timeZone?: string): strin
 
 /** "Wed 7 Oct 2026, 14:57". */
 export function absoluteTime(iso: string, timeZone?: string): string {
+  const time = Date.parse(iso);
+  if (!Number.isFinite(time)) return iso;
   const parts = new Intl.DateTimeFormat("en-GB", {
     weekday: "short",
     day: "numeric",
@@ -32,7 +34,7 @@ export function absoluteTime(iso: string, timeZone?: string): string {
     minute: "2-digit",
     hourCycle: "h23",
     ...(timeZone ? { timeZone } : {}),
-  }).formatToParts(Date.parse(iso));
+  }).formatToParts(time);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
   return `${get("weekday")} ${get("day")} ${get("month")} ${get("year")}, ${get("hour")}:${get("minute")}`;
 }

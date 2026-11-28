@@ -3,6 +3,12 @@
    reduced motion. Components never set a cursor or a focus ring themselves. */
 @layer aster.identity, aster.base, aster.elements, app;
 
+/* Registered so scripts read the composed edges as computed pixels. */
+@property --aster-inset-top { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --aster-inset-right { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --aster-inset-bottom { syntax: "<length>"; inherits: true; initial-value: 0px; }
+@property --aster-inset-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
+
 @layer aster.base {
   /* Density: standard, unless chosen or the pointer is coarse. */
   :root, :root[data-density="standard"] { --aster-ctl: 30px; --aster-ctl-tight: 26px; --aster-pad-y: 9px; --aster-row-y: 6px; --aster-pad: 12px; --aster-gap: 14px; }
@@ -33,6 +39,24 @@
     --aster-scrollbar-clearance: 16px;
   }
 
+  /* Viewport insets: the distance from each viewport edge to the usable
+     rectangle. Inputs: --aster-measured-keyboard and --aster-measured-title-bar
+     (written by their features), --aster-host-inset-{top,right,bottom,left}
+     (written by the app). A host value wins over the computed edge. The
+     --aster-safe-* names are the safe-area inputs, replaceable in tests. */
+  :root {
+    --aster-safe-top: env(safe-area-inset-top, 0px);
+    --aster-safe-right: env(safe-area-inset-right, 0px);
+    --aster-safe-bottom: env(safe-area-inset-bottom, 0px);
+    --aster-safe-left: env(safe-area-inset-left, 0px);
+    --aster-inset-top: var(--aster-host-inset-top, max(var(--aster-safe-top), var(--aster-measured-title-bar, 0px)));
+    --aster-inset-right: var(--aster-host-inset-right, var(--aster-safe-right));
+    --aster-inset-bottom: var(--aster-host-inset-bottom, max(var(--aster-safe-bottom), var(--aster-measured-keyboard, 0px)));
+    --aster-inset-left: var(--aster-host-inset-left, var(--aster-safe-left));
+    --aster-usable-width: calc(100vw - var(--aster-inset-left) - var(--aster-inset-right));
+    --aster-usable-height: calc(100dvh - var(--aster-inset-top) - var(--aster-inset-bottom));
+  }
+
   *, *::before, *::after { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; }
   html {
@@ -43,7 +67,10 @@
     font: var(--aster-weight) var(--aster-font-size) / var(--aster-line) var(--aster-font-ui);
     font-optical-sizing: auto;
     color: var(--aster-text);
+    /* Painted once: a theme's glow sits at the top and its final colour layer
+       fills the rest, so a page taller than the window shows no repeated seam. */
     background: var(--aster-backdrop);
+    background-repeat: no-repeat;
     -webkit-font-smoothing: antialiased;
     transition: --aster-glow 600ms var(--aster-ease), background-color 400ms ease, color 300ms ease;
   }
@@ -122,6 +149,14 @@
     font-variant-numeric: tabular-nums lining-nums;
     font-variation-settings: var(--aster-figure-settings);
   }
+}
+
+/* An application document: no text inflation, no long-press callout outside
+   text, and contained overscroll in the library's own scrollers. */
+@layer aster.base {
+  .aster-app { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; }
+  .aster-app input, .aster-app textarea, .aster-app [contenteditable], .aster-app [data-copyable] { -webkit-touch-callout: default; }
+  .aster-app .aster-grid-scroll, .aster-app .aster-split-pane, .aster-app .aster-window-body, .aster-app .aster-portlet-body { overscroll-behavior: contain; }
 }
 
 /* No transition at all: even a 1 ms one shows its end state a frame late. */

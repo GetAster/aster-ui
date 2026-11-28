@@ -1,4 +1,4 @@
-import "@getaster/elements";
+import { styles } from "@getaster/elements";
 import { DataContext } from "@getaster/data";
 import { html, render } from "lit-html";
 import { createMockService } from "@getaster/mock";
@@ -33,7 +33,7 @@ try {
         filters: {},
         frozen: 0,
       }}
-      style="height: 300px"
+      ${styles({ height: "300px" })}
     ></aster-grid>
   `, out);
 } catch (error) {

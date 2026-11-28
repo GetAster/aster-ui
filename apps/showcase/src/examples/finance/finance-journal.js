@@ -124,7 +124,7 @@ export function mountJournal(root, finance, { toast }) {
 
   const row = entry => html`<span class="invoice-row">
     <strong>${entry.reference}</strong><span class="invoice-row-who">${entry.memo}</span>
-    <span class="invoice-row-due">${formatDate(String(entry.date))}</span>${entryStatus(entry.status)}</span>`;
+    <span class="invoice-row-due">${formatDate(String(entry.date))}</span><span class="invoice-row-status">${entryStatus(entry.status)}</span></span>`;
 
   function detail(record) {
     const values = record.edit.values.value;

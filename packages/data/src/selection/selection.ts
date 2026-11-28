@@ -40,6 +40,7 @@ export class Selection {
   readonly multiple: boolean;
   readonly ordered: boolean;
   readonly maxOrdered: number | undefined;
+  readonly fallback: boolean;
 
   readonly keys: ReadonlySignal<readonly KeyText[]>;
   /** The first selected key. */
@@ -61,7 +62,7 @@ export class Selection {
     this.maxOrdered = options.maxOrdered;
     const policyError = selectionOptionsError(options);
     if (policyError) throw new Error(policyError);
-    const fallback = options.fallback ?? !this.multiple;
+    this.fallback = options.fallback ?? !this.multiple;
     // Seen keys survive eviction and ordering/projection changes. A changed
     // membership query must show a key again before it can survive eviction.
     let seenFor: Query | undefined;
@@ -84,7 +85,7 @@ export class Selection {
         }
         return !complete && seen.has(k) && store.record(c.query.set, k).value !== undefined && c.has(k) !== false;
       });
-      if (kept.length > 0 || !fallback) return kept.length === chosen.length ? chosen : kept;
+      if (kept.length > 0 || !this.fallback) return kept.length === chosen.length ? chosen : kept;
       const first = c.keys.value.find((k) => k !== undefined);
       return first === undefined ? [] : [first];
     });

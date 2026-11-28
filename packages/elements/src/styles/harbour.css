@@ -6,6 +6,7 @@
   :root[data-identity="harbour"] {
     --aster-font-ui: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
     --aster-font-figure: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --aster-font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     --aster-font-size: 14px;
     --aster-line: 1.5;
     --aster-weight: 420;

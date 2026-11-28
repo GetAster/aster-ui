@@ -11,6 +11,7 @@ children:
     type: Sidebar
     props:
       label: Showcase categories
+      orientation: auto
       items: { ref: model.navigation }
       renderIcon: { renderer: categoryIcon }
       value: { bind: model.active }

@@ -2,6 +2,11 @@ import { resolve } from "node:path";
 
 /** Public filenames are stable, independent of the feature folder layout. */
 export const exampleAssets: Readonly<Record<string, string>> = {
+  "formatting.html": "src/examples/formatting/formatting.html",
+  "rich-text.html": "src/examples/formatting/rich-text.html",
+  "rich-text.js": "src/examples/formatting/rich-text.js",
+  "formatting.js": "src/examples/formatting/formatting.js",
+  "named-renderers.js": "src/examples/formatting/named-renderers.js",
   "composition-registry.js": "src/examples/composition/composition-registry.js",
   "composition-mock.js": "src/examples/composition/composition-mock.js",
   "mail-mock.js": "src/examples/mail/mail-mock.js",
@@ -34,6 +39,8 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "tabs.html": "src/examples/tabs/tabs.html",
   "windows.js": "src/examples/windows/windows.js",
   "windows.html": "src/examples/windows/windows.html",
+  "title-bar.js": "src/examples/windows/title-bar.js",
+  "title-bar.html": "src/examples/windows/title-bar.html",
   "dashboard.js": "src/examples/dashboard/dashboard.js",
   "dashboard.html": "src/examples/dashboard/dashboard.html",
   "components.js": "src/examples/charts/components.js",
@@ -51,6 +58,8 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "query-calculations.html": "src/examples/data-navigator/query-calculations.html",
   "conversations.js": "src/examples/conversations/conversations.js",
   "conversations.html": "src/examples/conversations/conversations.html",
+  "conversation-composer.html": "src/examples/conversations/conversation-composer.html",
+  "conversation-composer.js": "src/examples/conversations/conversation-composer.js",
   "conversations.css": "src/examples/conversations/conversations.css",
   "list-editor.js": "src/examples/list-editor/list-editor.js",
   "list-editor.html": "src/examples/list-editor/list-editor.html",
@@ -65,6 +74,8 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "finance-service.js": "src/examples/finance/finance-service.js",
   "first-grid.js": "src/examples/first-grid/first-grid.js",
   "first-grid.html": "src/examples/first-grid/first-grid.html",
+  "app-shell.js": "src/examples/app-shell/app-shell.js",
+  "app-shell.html": "src/examples/app-shell/app-shell.html",
   "examples.js": "src/examples/sandbox/examples.js",
   "index.html": "src/examples/sandbox/index.html",
   "showcase-nav.js": "src/shared/navigation/showcase-nav.js",

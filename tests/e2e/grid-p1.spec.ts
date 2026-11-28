@@ -142,10 +142,11 @@ test("hideable policy refuses hiding with a reason; a saved hidden column is sho
   await expect(menuItem(page, "Hide Hours")).toHaveAttribute("title", "Hiding Hours isn’t allowed on this page.");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Columns" }).click();
+  // A refused hide disables the tick; the row still names the reason.
   const hours = page.getByRole("treeitem", { name: "Hours", exact: true });
-  await expect(hours).toHaveAttribute("aria-disabled", "true");
-  await expect(hours.locator('input[type="checkbox"]')).toBeDisabled();
+  await expect(hours.locator(":scope > .aster-field-selection-row input")).toBeDisabled();
   await expect(hours).toHaveAccessibleDescription("Hiding Hours isn’t allowed on this page.");
+  await expect(hours).toHaveAttribute("aria-checked", "true");
   await page.keyboard.press("Escape");
 
   // A view that hid Note before the refusal keeps it stored; Note is shown now.
@@ -852,19 +853,25 @@ test("tree autoOpen, icons, opener visibility, expand/collapse and data options"
   await expect(grid.getByRole("button", { name: "Expand all", exact: true })).toHaveCount(0);
 });
 
-test("tree reparent false refuses a move to another parent, with a reason", async ({ page }) => {
+test("tree reparent false offers no grip without reorder and never moves a row to another parent", async ({ page }) => {
   const grid = await treeGrid(page, { draggable: true, reparent: false }, { editable: true });
+  // Without a reorder callback there is nothing to move, so the grid shows no move controls at all.
+  await expect(grid.locator(".aster-grid-tree-handle")).toHaveCount(0);
+  await grid.evaluate((element) => {
+    const g = element as HTMLElement & { tree: object };
+    g.tree = { ...g.tree, async reorder() {} };
+  });
   await expect(treeRow(page, 1)).toBeVisible();
   await dragTreeRow(page, 1, 4);
-  await expect(grid.locator(".aster-grid-refused")).toHaveText("Rows can’t be moved to another parent on this page.");
+  await expect(page.locator("[data-lifted], .aster-grid-drag, [data-drop]")).toHaveCount(0);
   expect((await treeData(page)).find((task) => task.id === 1)?.parentId).toBeNull();
 });
 
 test("tree dropOnLeaves false refuses a drop on a leaf, and accepts a folder", async ({ page }) => {
-  const grid = await treeGrid(page, { draggable: true, dropOnLeaves: false }, { editable: true });
+  await treeGrid(page, { draggable: true, dropOnLeaves: false }, { editable: true });
   await expect(treeRow(page, 4)).toBeVisible();
   await dragTreeRow(page, 4, 6);
-  await expect(grid.locator(".aster-grid-refused")).toHaveText("A row can’t be dropped on a leaf; drop it on a folder or the top level.");
+  await expect(page.locator('.aster-toast[data-variant="warning"]')).toContainText("A row can’t be dropped on a leaf; drop it on a folder or the top level.");
   expect((await treeData(page)).find((task) => task.id === 4)?.parentId).toBeNull();
 
   await dragTreeRow(page, 4, 1);
@@ -990,4 +997,28 @@ test("the advanced dialog offers only a field's allowed operators", async ({ pag
   await dialog.getByRole("combobox", { name: "Advanced filter, condition 1: test", exact: true }).click();
   await expect(page.getByRole("option")).toHaveCount(1);
   await expect(page.getByRole("option").first()).toHaveText("greater than");
+});
+
+test("Sort and Advanced filter icons retain names, tooltips and keyboard opening", async ({ page }) => {
+  await time(page);
+  const sort = grid(page).getByRole("button", { name: "Sort", exact: true });
+  const advanced = grid(page).getByRole("button", { name: "Advanced filter", exact: true });
+  for (const [button, label] of [[sort, "Sort"], [advanced, "Advanced filter"]] as const) {
+    await expect(button).toHaveText("");
+    await expect(button).toHaveAttribute("title", label);
+    await expect(button.locator("svg[aria-hidden='true']")).toHaveCount(1);
+  }
+  expect(await sort.locator("path").getAttribute("d")).not.toBe(await advanced.locator("path").getAttribute("d"));
+  await sort.focus();
+  await sort.press("Enter");
+  await expect(sort).toHaveAttribute("aria-expanded", "true");
+  await expect(grid(page).locator(".aster-grid-sort-panel")).toBeVisible();
+  await sort.press("Escape");
+  await expect(sort).toHaveAttribute("aria-expanded", "false");
+  await expect(sort).toBeFocused();
+  await advanced.focus();
+  await advanced.press("Enter");
+  await expect(grid(page).getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(advanced).toBeFocused();
 });

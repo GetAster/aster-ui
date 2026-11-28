@@ -49,6 +49,20 @@ const scope = new PageScope();
 provideScope(document.querySelector("main"), scope);
 const folderIcon = html`<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M5 15V10h14l5 5h19v25H5z"/></svg>`;
 const deviceIcon = html`<svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="6" width="38" height="28" rx="3"/><path d="M16 42h16M24 34v8"/></svg>`;
+const $ = (selector) => document.querySelector(selector);
+function setupButton(id, label) {
+  const button = $(id);
+  button.label = label;
+  return button;
+}
+function setupChoice(id, label, options, value, onChange) {
+  const choice = $(id);
+  choice.label = label;
+  choice.options = options;
+  choice.value = value;
+  if (onChange) choice.addEventListener("change", (e) => onChange(e.detail));
+  return choice;
+}
 let folder = null;
 const parents = new Map();
 const fileGrid = document.createElement("aster-tile-grid");
@@ -57,6 +71,7 @@ fileGrid.collection = files;
 fileGrid.selection = fileSelection;
 fileGrid.label = "Files in Home";
 fileGrid.publish = "files";
+fileGrid.shape = "square";
 fileGrid.empty = html`<p>This folder is empty.</p>`;
 fileGrid.presentTile = (f) => ({ title: String(f.name), description: String(f.kind), ...(f.thumbnail ? { image: String(f.thumbnail) } : {}), ...(f.kind === "Folder" ? { icon: folderIcon } : {}) });
 fileGrid.actions = (f) => [{ label: "Open", run: () => openFile(keyText([f.id])) }];
@@ -69,7 +84,7 @@ async function navigate(id, restore) {
   files.setQuery({ set: "Files", filter: { op: "eq", field: "parent", value: id }, orderBy: [{ field: "id" }] });
   fileSelection.clear();
   fileGrid.label = `Files in ${id === null ? "Home" : data.Files.find((f) => f.id === id).name}`;
-  render(html`<button type="button" class="aster-button" @click=${() => navigate(null, true)}>Home</button>
+  render(html`<aster-button .label=${"Home"} @click=${() => navigate(null, true)}></aster-button>
     ${id === null ? "" : html`<span aria-current="page">${data.Files.find((f) => f.id === id).name}</span>`}`, document.querySelector("#path"));
   await files.loadAll();
   await new Promise(requestAnimationFrame);
@@ -106,12 +121,20 @@ effect(() => {
   const d = deviceSelection.selected.value;
   document.querySelector("#device-detail").textContent = d ? `Selected: ${d.name} · ${d.online ? "Online" : "Offline"}` : "Select a device to see its details.";
 });
-document.querySelector("#clear-device").addEventListener("click", () => deviceSelection.clear());
-document.querySelector("#online-only").addEventListener("change", async (e) => {
-  devices.setQuery({ set: "Devices", ...(e.target.checked ? { filter: { op: "eq", field: "online", value: true } } : {}), orderBy: [{ field: "id" }] });
+setupButton("#clear-device", "Clear device selection").addEventListener("click", () => deviceSelection.clear());
+function setupCheck(id, label, onChange) {
+  const check = $(id);
+  check.label = label;
+  check.labelled = true;
+  check.labelPosition = "end";
+  if (onChange) check.addEventListener("change", (e) => onChange(e.currentTarget.checked));
+  return check;
+}
+setupCheck("#online-only", "Online only", async (online) => {
+  devices.setQuery({ set: "Devices", ...(online ? { filter: { op: "eq", field: "online", value: true } } : {}), orderBy: [{ field: "id" }] });
   await devices.loadAll();
 });
-document.querySelector("#status-change").addEventListener("click", async () => {
+setupButton("#status-change", "Simulate status change").addEventListener("click", async () => {
   const before = ctx.store.get("Devices", keyText([1])).entity;
   await ctx.update("Devices", keyText([1]), { online: !before.online });
 });
@@ -130,20 +153,28 @@ if (new URL(location.href).searchParams.has("debug")) globalThis.tileDemo = { ct
 
 
 let fleet;
-document.querySelector("#load-fleet").addEventListener("click", async (e) => {
+setupChoice("#fleet-view", "View", [{ value: "tiles", label: "Tiles" }, { value: "table", label: "Table" }], "tiles").disabled = true;
+setupCheck("#fleet-online", "Fleet online only").disabled = true;
+setupChoice("#fleet-mode", "Selection", [{ value: "ordered", label: "Ordered, maximum 3" }, { value: "unlimited", label: "Ordered, unlimited" },
+  { value: "multiple", label: "Multiple" }, { value: "single", label: "Single" }], "ordered");
+setupChoice("#fleet-count", "Count", [{ value: "exact", label: "Exact" }, { value: "estimated", label: "Estimated" }, { value: "unknown", label: "Unknown" }], "exact");
+setupButton("#fleet-sort", "Reverse fleet order").disabled = true;
+setupButton("#fail-fleet", "Fail next page").disabled = true;
+const loadFleet = setupButton("#load-fleet", "Load large collection");
+loadFleet.addEventListener("click", async (e) => {
   const button = e.currentTarget;
   button.disabled = true;
-  button.textContent = "Loading collection…";
+  button.label = "Loading collection…";
   try {
     const { mountPagedTiles } = await import("./tiles-paged.js");
     fleet = await mountPagedTiles(metadata);
     applyTileSizes();
     if (globalThis.tileDemo) globalThis.tileDemo.fleet = fleet;
-    button.textContent = "Large collection loaded";
+    button.label = "Large collection loaded";
   } catch {
     button.disabled = false;
-    button.textContent = "Retry large collection";
+    button.label = "Retry large collection";
   }
 });
 
-document.querySelector("#load-fleet").disabled = false;
+loadFleet.disabled = false;

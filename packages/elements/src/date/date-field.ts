@@ -3,7 +3,8 @@ import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
-import { anchorStyle } from "../overlay/anchor.ts";
+import { anchorName } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 import { CalendarState, calendarView, closeOutside } from "./calendar.ts";
 import { formatDate, isIsoDate, parseDate, today, type DateFormat } from "./dates.ts";
 
@@ -95,7 +96,7 @@ export class DateField extends BoundField {
       this.#calendar.open.value = false;
       if (refocus) this.querySelector<HTMLElement>(`#${CSS.escape(button)}`)?.focus();
     };
-    return html`<div class="aster-field aster-date" data-ring-owner style=${anchorStyle(c.id)}>
+    return html`<div class="aster-field aster-date" data-ring-owner ${styles(anchorName(c.id))}>
         <input id=${c.id} .value=${live(text)}
           aria-label=${this.labelled ? nothing : c.label}
           placeholder=${placeholder}
@@ -103,7 +104,7 @@ export class DateField extends BoundField {
           aria-required=${c.state.required ? "true" : nothing}
           aria-invalid=${c.invalid ? "true" : nothing}
           aria-describedby=${c.describedBy ?? nothing}
-          autocomplete="off" spellcheck="false"
+          autocomplete="off" data-op-ignore spellcheck="false"
           @input=${(e: InputEvent) => {
             const t = (e.target as HTMLInputElement).value;
             this.#draft.value = t;

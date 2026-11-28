@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parseCsdl } from "@getaster/data";
-import { FieldSelectionModel } from "../src/field-selection/model.ts";
+import { FieldSelectionModel, fieldPathReachable, foreignKeyRelationship } from "../src/field-selection/model.ts";
 import { validateFieldSelectionChrome, validateFieldSelectionFields, validateFieldSelectionPolicy, validateFieldSelectionSource, validateFieldSelectionValue } from "../src/field-selection/config.ts";
 
 const schema = parseCsdl({ $Version: "4.01", $EntityContainer: "F.Container", F: {
@@ -16,11 +16,11 @@ const schema = parseCsdl({ $Version: "4.01", $EntityContainer: "F.Container", F:
 const create = () => new FieldSelectionModel({ schema, entitySet: "People" });
 
 describe("field selection", () => {
-  test("single hierarchy chrome validates independently of selection state", () => {
+  test("chrome turns off search and the filter choice, and nothing else", () => {
     expect(validateFieldSelectionChrome({})).toEqual({});
-    expect(validateFieldSelectionChrome({ selected: false })).toEqual({ selected: false });
-    expect(Object.isFrozen(validateFieldSelectionChrome({ selected: true }))).toBe(true);
-    for (const value of [null, [], { selected: "false" }, { available: false }]) {
+    expect(validateFieldSelectionChrome({ search: false, filter: false })).toEqual({ search: false, filter: false });
+    expect(Object.isFrozen(validateFieldSelectionChrome({ search: true }))).toBe(true);
+    for (const value of [null, [], { search: "false" }, { selected: false }, { available: false }]) {
       expect(() => validateFieldSelectionChrome(value)).toThrow();
     }
   });
@@ -184,5 +184,179 @@ describe("field selection", () => {
     const model = create();
     expect(() => { model.maxDepth = 0; }).toThrow();
     expect(() => { model.filter = "unknown" as never; }).toThrow();
+  });
+
+  test("ticking or clearing never moves a row, and the selection follows the rows' order", () => {
+    const model = create();
+    model.toggle("manager");
+    const order = () => model.rows.filter((row) => row.path.startsWith("manager/") && !row.branch).map((row) => row.path);
+    const natural = order();
+    model.select("manager/email", true);
+    model.select("manager/id", true);
+    expect(order()).toEqual(natural);
+    expect(model.value).toEqual(["manager/id", "manager/email"]);
+    expect(model.rows.find((row) => row.path === "manager/email")?.depth).toBe(1);
+    // After a move, the moved fields swap places and a new tick still lands in its own place.
+    expect(model.move("manager/email", -1)).toBe(true);
+    expect(order()).toEqual(["manager/email", "manager/name", "manager/id"]);
+    model.select("manager/name", true);
+    expect(order()).toEqual(["manager/email", "manager/name", "manager/id"]);
+    expect(model.value).toEqual(["manager/email", "manager/name", "manager/id"]);
+    model.select("manager/name", false);
+    expect(order()).toEqual(["manager/email", "manager/name", "manager/id"]);
+  });
+
+  test("moves swap neighbours within one relationship and leave other levels alone", () => {
+    const model = create();
+    model.value = ["name", "manager/email", "email", "manager/name"];
+    expect(model.group("manager/name")).toEqual(["manager/email", "manager/name"]);
+    expect(model.move("manager/name", -1)).toBe(true);
+    expect(model.value).toEqual(["name", "manager/name", "email", "manager/email"]);
+    expect(model.moveReason("manager/name", -1)).toBe("Already at the end of the selection.");
+    expect(model.move("email", -1)).toBe(true);
+    expect(model.value).toEqual(["email", "manager/name", "name", "manager/email"]);
+    expect(model.moveTo("name", 0)).toBe(true);
+    expect(model.group("name")).toEqual(["name", "email"]);
+  });
+});
+
+describe("relationships attached to foreign keys", () => {
+  const fk = parseCsdl({ $Version: "4.01", $EntityContainer: "K.Container", K: {
+    Book: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, title: {}, authorId: { $Type: "Edm.Int32", "@Core.Description": "Author" },
+      status: {}, author: { $Kind: "NavigationProperty", $Type: "K.Person", $ReferentialConstraint: { authorId: "id" } },
+      reviews: { $Kind: "NavigationProperty", $Collection: true, $Type: "K.Person" } },
+    Person: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, email: {}, phone: {}, address: {} },
+    Container: { $Kind: "EntityContainer", Books: { $Collection: true, $Type: "K.Book", $NavigationPropertyBinding: { author: "People", reviews: "People" } },
+      People: { $Collection: true, $Type: "K.Person" } },
+  } });
+  const books = (root = [{ path: "title" }, { path: "authorId", label: "Author" }, { path: "status" }]) => {
+    const model = new FieldSelectionModel();
+    model.relationships = "foreign-keys";
+    model.offered = (path, kind) => !kind.collection;
+    model.source = { schema: fk, entitySet: "Books", root };
+    return model;
+  };
+
+  test("the foreign-key row carries its relationship, and unanchored or to-many relationships are not rows", () => {
+    const model = books();
+    expect(model.rows.map((row) => row.path)).toEqual(["title", "authorId", "status"]);
+    expect(model.rows.find((row) => row.path === "authorId")?.attached).toEqual({ path: "author", expanded: false, selectedCount: 0 });
+    model.toggle("author");
+    expect(model.rows.map((row) => row.path)).toEqual(["title", "authorId", "author/id", "author/email", "author/phone", "author/address", "status"]);
+    expect(model.selected).toEqual([]);
+  });
+
+  test("ticking a related field keeps it in place under the foreign-key row and orders the column after the ones before it", () => {
+    const model = books();
+    model.value = ["title", "authorId", "status"];
+    model.toggle("author");
+    model.select("author/phone", true);
+    model.select("author/email", true);
+    expect(model.value).toEqual(["title", "authorId", "author/email", "author/phone", "status"]);
+    const rows = model.rows.map((row) => row.path);
+    expect(rows.slice(rows.indexOf("authorId") + 1, rows.indexOf("status"))).toEqual(["author/id", "author/email", "author/phone", "author/address"]);
+    expect(model.selected.find((field) => field.path === "author/email")?.label).toBe("Author › email");
+  });
+
+  test("moving a top-level field carries the related fields it holds", () => {
+    const model = books();
+    model.value = ["title", "authorId", "author/email", "status"];
+    expect(model.group("authorId")).toEqual(["title", "authorId", "status"]);
+    expect(model.move("authorId", -1)).toBe(true);
+    expect(model.value).toEqual(["authorId", "author/email", "title", "status"]);
+    expect(model.move("status", -1)).toBe(true);
+    expect(model.value).toEqual(["authorId", "author/email", "status", "title"]);
+  });
+
+  test("a root option may name a path the schema does not describe", () => {
+    const model = books([{ path: "title" }, { path: "computed", label: "Computed" }]);
+    model.value = ["computed"];
+    expect(model.selected).toEqual([{ path: "computed", label: "Computed" }]);
+  });
+
+  test("a top-level move leaves an unselected key column's related fields where they are", () => {
+    const model = books();
+    model.value = ["title", "author/email", "status"];
+    expect(model.group("status")).toEqual(["title", "status"]);
+    expect(model.move("status", -1)).toBe(true);
+    expect(model.value).toEqual(["status", "author/email", "title"]);
+  });
+
+  test("a field has one row: a related path listed at the top level is not repeated under its relationship", () => {
+    const model = books([{ path: "title" }, { path: "authorId", label: "Author" }, { path: "author/email", label: "Author › email" }]);
+    model.toggle("author");
+    expect(model.rows.filter((row) => row.path === "author/email").map((row) => row.depth)).toEqual([0]);
+  });
+
+  test("reordering waits while a search or filter hides fields", () => {
+    const model = books();
+    model.value = ["title", "authorId", "status"];
+    model.search = "tit";
+    expect(model.moveReason("title", 1)).toBe("Clear the search and show all fields to reorder.");
+    expect(model.move("title", 1)).toBe(false);
+    model.search = "";
+    model.filter = "direct";
+    expect(model.move("title", 1)).toBe(false);
+    model.filter = "all";
+    expect(model.move("title", 1)).toBe(true);
+  });
+
+  test("two relationships on one key: the first opens from the key, and a host lists the other's fields at the top level", () => {
+    const shared = parseCsdl({ $Version: "4.01", $EntityContainer: "S.Container", S: {
+      Book: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, title: {}, authorId: { $Type: "Edm.Int32" },
+        author: { $Kind: "NavigationProperty", $Type: "S.Person", $ReferentialConstraint: { authorId: "id" } },
+        editor: { $Kind: "NavigationProperty", $Type: "S.Person", $ReferentialConstraint: { authorId: "id" } } },
+      Person: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, email: {} },
+      Container: { $Kind: "EntityContainer", Books: { $Collection: true, $Type: "S.Book", $NavigationPropertyBinding: { author: "People", editor: "People" } },
+        People: { $Collection: true, $Type: "S.Person" } },
+    } });
+    const type = shared.set("Books").type;
+    expect(foreignKeyRelationship(type, "authorId")?.name).toBe("author");
+    expect(foreignKeyRelationship(type, "authorId", (name) => name !== "author")?.name).toBe("editor");
+    const model = new FieldSelectionModel();
+    model.relationships = "foreign-keys";
+    model.source = { schema: shared, entitySet: "Books", root: [{ path: "title" }, { path: "authorId" }, { path: "editor/email", label: "Editor › email" }] };
+    model.value = ["authorId", "editor/email"];
+    model.toggle("author");
+    const rows = model.rows;
+    expect(rows.find((row) => row.path === "authorId")?.attached?.path).toBe("author");
+    expect(rows.filter((row) => row.path === "editor/email").map((row) => row.depth)).toEqual([0]);
+    expect(model.select("editor/email", false)).toBe(true);
+  });
+
+  test("only the two blocks taking part in a move trade places", () => {
+    const model = books();
+    // Title shown, Author's key hidden but two of its fields shown in separate places.
+    model.value = ["title", "author/email", "status", "author/phone"];
+    expect(model.move("status", -1)).toBe(true);
+    expect(model.value).toEqual(["status", "author/email", "title", "author/phone"]);
+    model.value = ["title", "authorId", "author/email", "status"];
+    expect(model.move("authorId", -1)).toBe(true);
+    expect(model.value).toEqual(["authorId", "author/email", "title", "status"]);
+  });
+
+  test("reachability follows the tree, including the depth limit", () => {
+    const deep = parseCsdl({ $Version: "4.01", $EntityContainer: "D.Container", D: {
+      Book: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, authorId: { $Type: "Edm.Int32" },
+        author: { $Kind: "NavigationProperty", $Type: "D.Person", $ReferentialConstraint: { authorId: "id" } } },
+      Person: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, email: {}, boss: { $Kind: "NavigationProperty", $Type: "D.Person" } },
+      Container: { $Kind: "EntityContainer", Books: { $Collection: true, $Type: "D.Book", $NavigationPropertyBinding: { author: "People" } },
+        People: { $Collection: true, $Type: "D.Person", $NavigationPropertyBinding: { boss: "People" } } },
+    } });
+    const options = { maxDepth: 3, relationships: "foreign-keys" as const };
+    expect(fieldPathReachable(deep, "Books", "author/boss/email", options)).toBe(true);
+    expect(fieldPathReachable(deep, "Books", "author/boss/boss/email", options)).toBe(false);
+    expect(fieldPathReachable(deep, "Books", "author/boss/email", { ...options, offered: (path) => path !== "author/boss" })).toBe(false);
+    const model = new FieldSelectionModel();
+    model.relationships = "foreign-keys";
+    model.maxDepth = 3;
+    model.source = { schema: deep, entitySet: "Books", root: [{ path: "authorId" }, { path: "author/boss/boss/email", label: "Deep" }] };
+    model.value = ["author/boss/email", "author/boss/boss/email"];
+    model.toggle("author");
+    model.toggle("author/boss");
+    const rows = model.rows;
+    expect(rows.filter((row) => row.path === "author/boss/email").map((row) => row.depth)).toEqual([2]);
+    expect(rows.filter((row) => row.path === "author/boss/boss/email").map((row) => row.depth)).toEqual([0]);
+    expect(rows.find((row) => row.path === "author/boss/boss")?.reason).toBe("Maximum relationship depth (3) reached.");
   });
 });

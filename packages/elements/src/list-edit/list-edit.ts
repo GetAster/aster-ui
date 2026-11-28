@@ -2,7 +2,7 @@ import { presentField, resolveFieldPresentation, validateFieldPresentations, typ
 import type { Collection, EditDraft, Entity, Field, ListEdit, ListRow, Selection, Value } from "@getaster/data";
 import { computed, effect } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
-import { styleMap } from "lit-html/directives/style-map.js";
+import { styles } from "../base/styles.ts";
 import type { PickerOptions } from "../picker/options.ts";
 import { TreeChoices } from "../picker/tree-choices.ts";
 import type { FormControl } from "../form/controls.ts";
@@ -267,7 +267,7 @@ export class ListEditor extends AsterElement {
     const ordered = list.ordered && !readOnly;
     const actions = this.#chrome.value.actions !== false;
     // Two icon slots: the most a row shows at once (Revert and Remove).
-    const tracks = styleMap({
+    const tracks = styles({
       "--list-columns": `${ordered ? "24px " : ""}${columns.map((c) => c.width ?? "minmax(0, 1fr)").join(" ")}${actions ? " var(--list-actions)" : ""}`,
       ...(layout ? { "--list-columns-narrow": `${ordered ? "24px " : ""}minmax(0, 1fr)${actions ? " var(--list-actions)" : ""}`, "--list-content": `${ordered ? 2 : 1} / ${actions ? -2 : -1}` } : {}),
     });
@@ -284,7 +284,7 @@ export class ListEditor extends AsterElement {
     // Rows that take focus, are selected and activate are a grid, which a table can't be.
     const [grid, cell] = view.rows ? ["grid", "gridcell"] : ["table", "cell"];
     return html`${reason ? html`<p class="aster-hint">${reason}</p>` : nothing}
-      <div class="aster-list-edit" role=${grid} aria-label=${this.#label.value} aria-describedby=${failures.length ? this.#errorsId : nothing} style=${tracks} ?data-rows=${view.rows} ?data-lines=${layout !== undefined} ?data-stacked=${layout !== undefined && this.#stacked.value}
+      <div class="aster-list-edit" role=${grid} aria-label=${this.#label.value} aria-describedby=${failures.length ? this.#errorsId : nothing} ${tracks} ?data-rows=${view.rows} ?data-lines=${layout !== undefined} ?data-stacked=${layout !== undefined && this.#stacked.value}
         @click=${(e: MouseEvent) => this.#click(e)} @dblclick=${(e: MouseEvent) => this.#dblclick(e)}
         @focusin=${(e: FocusEvent) => this.#focusin(e)} @keydown=${(e: KeyboardEvent) => this.#key(e)}>
         ${(view.rows && view.template) || lines.length > 1 ? nothing : html`<div class="aster-list-edit-row aster-list-edit-head" role="row">
@@ -293,7 +293,7 @@ export class ListEditor extends AsterElement {
           ${actions ? html`<span role="columnheader"><span class="aster-sr-only">Actions</span></span>` : nothing}
         </div>`}
         ${each(rows, (r) => r.id, (r) => this.#row(r, lines, layout !== undefined, readOnly, ordered, view, cell, actions))}
-        ${drag && !drag.outside ? html`<div class="aster-list-edit-drop" aria-hidden="true" style=${`--at:${drag.to}`}></div>` : nothing}
+        ${drag && !drag.outside ? html`<div class="aster-list-edit-drop" aria-hidden="true" ${styles({ "--at": drag.to })}></div>` : nothing}
       </div>
       <div class="aster-list-edit-errors" id=${this.#errorsId}>${failures.map((message) => html`<p class="aster-error">${message}</p>`)}</div>
       <span class="aster-sr-only" aria-live="polite">${this.#said.value}</span>
@@ -341,11 +341,11 @@ export class ListEditor extends AsterElement {
     const base = ordered ? 2 : 1;
     const placeOf = (line: number, at: number, c: ListColumn) => {
       const span = c.span === "all" ? columns.length - at : Math.max(1, Math.min(c.span ?? 1, columns.length - at));
-      return { at: at + span, style: `--line:${line + 1};--col:${base + at};--span:${span}` };
+      return { at: at + span, style: styles({ "--line": line + 1, "--col": base + at, "--span": span }) };
     };
     let index = 0;
     const cells = templated
-      ? html`<span role=${cell} class="aster-list-edit-read" style=${`grid-column: span ${columns.length}`}>${lead(0)}${view.template!(row)}</span>`
+      ? html`<span role=${cell} class="aster-list-edit-read" ${styles({ "grid-column": `span ${columns.length}` })}>${lead(0)}${view.template!(row)}</span>`
       : lines.flatMap((line, li) => {
           let at = 0;
           return line.flatMap((c) => {
@@ -356,14 +356,14 @@ export class ListEditor extends AsterElement {
             // A field hidden on this row, or not shown in its current state, leaves its place empty.
             if (placed && (!shown || !state.visible)) return [];
             const i = index++;
-            const style = placed ? place.style : nothing;
+            const style = placed ? place.style : styles({});
             if (reading) {
-              return [html`<span role=${cell} class="aster-list-edit-static" data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} style=${style} ?data-pending=${!row.removing && edit.pending(c.field).value}>${lead(i)}${shownText(c)}</span>`];
+              return [html`<span role=${cell} class="aster-list-edit-static" data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} ${style} ?data-pending=${!row.removing && edit.pending(c.field).value}>${lead(i)}${shownText(c)}</span>`];
             }
             // A field this row can't change reads as text, its reason on hover, not repeated on every row. A new row's key is still editable: the model makes it read-only only once saved.
             return state.readOnly
-              ? [html`<span role=${cell} class="aster-list-edit-static" data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} style=${style} title=${state.reasons.readOnly ?? ""}>${lead(i)}${shownText(c)}</span>`]
-              : [html`<span role=${cell} data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} style=${style}>${lead(i)}${caption(c, true)}${controlFor(edit, c.field, { options: c.options, control: c.control, format: c.format, labelled: false })}</span>`];
+              ? [html`<span role=${cell} class="aster-list-edit-static" data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} ${style} title=${state.reasons.readOnly ?? ""}>${lead(i)}${shownText(c)}</span>`]
+              : [html`<span role=${cell} data-cell=${placed ? "" : nothing} data-align=${this.#align(c) ?? nothing} ${style}>${lead(i)}${caption(c, true)}${controlFor(edit, c.field, { options: c.options, control: c.control, format: c.format, labelled: false })}</span>`];
           });
         });
     const revert = (after: () => void) => html`<button type="button" class="aster-list-edit-action" data-icon @click=${() => {

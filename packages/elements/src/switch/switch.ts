@@ -19,6 +19,9 @@ export interface SwitchBinding {
  * `readOnly` keeps the switch focusable and announced but stops changes;
  * `disabled` takes it out of the tab order as well. `onLabel` and `offLabel`
  * reword the visible state ("Visible" / "Hidden").
+ *
+ * Without a binding it's a standalone switch for page state: `checked` holds
+ * its state, and a toggle changes it and fires `change`.
  */
 export class Switch extends AsterElement {
   readonly #binding = this.prop<SwitchBinding | undefined>(undefined);
@@ -29,6 +32,7 @@ export class Switch extends AsterElement {
   readonly #readOnly = this.prop(false);
   readonly #onLabel = this.prop<string | undefined>(undefined);
   readonly #offLabel = this.prop<string | undefined>(undefined);
+  readonly #checked = this.prop(false);
   readonly #id = uid("aster-switch");
 
   get binding(): SwitchBinding | undefined {
@@ -42,6 +46,13 @@ export class Switch extends AsterElement {
   }
   set label(v: string) {
     this.#label.value = v;
+  }
+  /** The state when there's no binding. Default `false`. A toggle updates it. */
+  get checked(): boolean {
+    return this.#checked.value;
+  }
+  set checked(v: boolean) {
+    this.#checked.value = v;
   }
   /** Removes the switch from the tab order and stops it toggling. Default `false`. */
   get disabled(): boolean {
@@ -74,11 +85,10 @@ export class Switch extends AsterElement {
 
   protected render(): View {
     const b = this.#binding.value;
-    if (!b) return nothing;
-    const stored = b.ctx.store.record(b.set, b.key).value?.entity[b.field];
+    const stored = b ? b.ctx.store.record(b.set, b.key).value?.entity[b.field] === true : this.#checked.value;
     const pending = this.#pending.value;
-    const on = pending ?? stored === true;
-    const label = this.#label.value || b.ctx.schema.set(b.set).type.field(b.field)?.title || b.field;
+    const on = pending ?? stored;
+    const label = this.#label.value || (b ? b.ctx.schema.set(b.set).type.field(b.field)?.title || b.field : "");
     const error = this.#error.value;
     const labelled = this.#onLabel.value !== undefined || this.#offLabel.value !== undefined;
     const stateText = labelled ? (on ? this.#onLabel.value ?? "On" : this.#offLabel.value ?? "Off") : undefined;
@@ -110,7 +120,12 @@ export class Switch extends AsterElement {
 
   async #toggle(to: boolean): Promise<void> {
     const b = this.#binding.peek();
-    if (!b || this.#disabled.peek() || this.#readOnly.peek() || this.#pending.peek() !== undefined) return;
+    if (this.#disabled.peek() || this.#readOnly.peek() || this.#pending.peek() !== undefined) return;
+    if (!b) {
+      this.#checked.value = to;
+      this.dispatchEvent(new Event("change", { bubbles: true }));
+      return;
+    }
     this.#pending.value = to;
     this.#error.value = undefined;
     try {

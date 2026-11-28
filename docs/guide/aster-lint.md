@@ -10,7 +10,7 @@ or an accessibility rule the element already handles.
 shortcuts. Each finding names the Aster element to use instead and its entry in
 the [reference](../reference/). Where no element fits, a comment silences the
 finding and records why, so the exceptions stay visible and can be reported as
-gaps.
+gaps. An application class name or custom styling does not exempt a control.
 
 ## Run it
 
@@ -23,19 +23,31 @@ bunx aster-lint --theme src/brand-theme.css src   # a theme file may set tokens
 bunx aster-lint --allowances src                  # also list every silence
 ```
 
-It reads `.ts`, `.tsx`, `.js`, `.mjs`, `.html` and `.css` files, skipping
+It reads `.ts`, `.tsx`, `.js`, `.mjs`, `.html`, `.css` and `.ui.yaml` /
+`.ui.yml` / `.ui.json` composition files, skipping
 `node_modules`, `dist`, `build`, hidden directories, type declarations and
 `*.test.*` or `*.spec.*` files. It exits with 1 when it finds a problem, so it
 can run in a pre-commit hook or CI:
 
 ```json
-{ "scripts": { "lint": "aster-lint src index.html" } }
+{ "scripts": { "lint": "aster-lint src index.html", "build": "bun run lint && bun scripts/build.ts" } }
 ```
+
+Run the installed package binary from a package script; this uses the version
+pinned by the application. Include every authored source and HTML directory,
+and make the build or CI depend on the lint command. A separate CSS check does
+not check controls in templates.
+
+This is an application consumer check. Point it at application sources, not
+Aster UI implementation sources: native controls inside an Aster element are
+part of its implementation. Semantic links, headings and layout markup remain
+ordinary HTML.
 
 ## What it checks
 
-In lit `html` templates, strings assigned to `innerHTML`, `createElement`
-calls and HTML files:
+In lit templates tagged `html` (including nested templates), literal strings
+assigned to `innerHTML` or `outerHTML`, literal `insertAdjacentHTML` calls,
+`createElement` calls with literal tag names, and HTML files:
 
 | Rule | Finds | Use instead |
 |---|---|---|
@@ -51,6 +63,12 @@ calls and HTML files:
 | `native-form` | `<form>` | `aster-form` |
 | `role-…` | Hand-made ARIA widgets: tabs, menus, listboxes, comboboxes, trees, grids, dialogs, switches and toolbars | The matching element |
 
+This is a focused source scanner, not a TypeScript or JSX compiler. It checks
+the static markup in the listed forms; it does not resolve aliased template
+tags, dynamically assembled HTML or tag names, JSX, or framework template
+syntaxes. A `.tsx` filename does not make JSX markup checked. Keep linted Lit
+templates tagged `html` and review other rendering paths separately.
+
 Radio inputs, ranges, file inputs, links, headings and layout elements have no
 Aster replacement and aren't flagged. A panel a host gives `role="tabpanel"`
 for `aster-tabs` is expected and isn't flagged either.
@@ -61,8 +79,8 @@ In CSS files, `<style>` blocks, `style` attributes and lit `css` templates:
 |---|---|
 | `css-restyle` | Selectors that reach into Aster's own markup: an `.aster-*` class, a descendant of an Aster element that isn't the application's own content, or a pseudo-element on one. Also any property on an Aster element other than placing it: size, position, margin, and grid or flex placement. Its custom properties, such as `--split-handle`, may be set. |
 | `css-colour` | Fixed colours: hex values, colour functions and colour names. A colour worked out from a token, such as `oklch(from var(--aster-accent) l c h / .2)` or `color-mix()` with tokens, is fine. |
-| `css-font` | Font families and weights given directly instead of `--aster-font-ui`, `--aster-font-figure` and the `--aster-weight` tokens. `@font-face` rules are exempt. |
-| `css-token` | Setting an `--aster-*` token outside a theme file passed with `--theme`. Component variables ([[constant:COMPONENT_VARS]]), such as `--aster-window-header-height`, may be set on one placement. |
+| `css-font` | Font families and weights given directly instead of `--aster-font-ui`, `--aster-font-figure`, `--aster-font-mono` and the `--aster-weight` tokens. `@font-face` rules are exempt. |
+| `css-token` | Setting an `--aster-*` token outside a theme file passed with `--theme`. Component variables ([[constant:COMPONENT_VARS]]), such as `--aster-window-header-height`, may be set on one placement, and so may the host properties [[constant:HOST_VAR_NAMES]], such as `--aster-title-bar-inset-start`. |
 
 Layout CSS that arranges the application's own regions is not checked. Styling
 the application's own markup inside an Aster element, such as a renderer's
@@ -74,12 +92,12 @@ When no Aster element fits, add a comment on the finding's line or the line
 above it, naming the rule and the reason:
 
 ```html
-<!-- aster-allow native-select: a native list of 400 time zones -->
-<select name="zone">…</select>
+<!-- aster-allow native-input: browser credential autofill requires this native password input -->
+<input type="password" name="password" autocomplete="current-password">
 ```
 
 ```ts
-// aster-allow native-button, native-input: the sign-in form posts natively
+// aster-allow native-form, native-button, native-input: browser-managed sign-in posts directly to the identity provider
 html`<form method="post"><input name="user"><button>Sign in</button></form>`;
 ```
 
@@ -88,8 +106,55 @@ html`<form method="post"><input name="user"><button>Sign in</button></form>`;
 .logo { color: #0a5; }
 ```
 
+Name the specific browser requirement or missing public capability. Styling
+preferences, list size, and an application-owned class are not evidence that
+Aster has no fit. Keep allowances on the individual control rather than
+blanketing a file, and revisit them when the missing capability becomes
+available.
+
 A silence without a reason, with a rule name that doesn't exist, or with
 nothing on its line or the next to silence is itself a problem. That keeps
 silences meaningful as the code changes. `--allowances` lists them all with
 their reasons. A silence that marks a missing element or property is worth
 reporting, so Aster can fill the gap.
+
+## Compact action checks
+
+`prefer-action-icon` is advisory. In an explicit `role="toolbar"` or
+`role="gridcell"` context, a text-only `aster-button` labelled exactly Copy,
+Refresh, Columns, Edit or Remove receives a recommendation to use `actionIcons`
+with `labelled=false`. Save is deliberately excluded. Recommendations appear
+separately in the CLI and never change its exit status. The programmatic report
+keeps blocking errors in `findings` and advice in `recommendations`, so existing
+consumers checking `findings.length` retain their behavior.
+
+`icon-button-name` is a blocking error for a Button with an icon
+when its label is absent or statically empty. Set the `label`
+property, not a host `aria-label` or `title`: Button passes its label to the
+native button and uses it for hover text. Native buttons containing only an
+explicitly hidden SVG also need a name; allowing `native-button` does not
+silence this separate error.
+
+The checks inspect HTML and lit-html templates, including literal property
+bindings such as `.label=${"Copy"}` and `.labelled=${false}`. Arbitrary binding
+expressions are unknown; a dynamic label is not proof of either a valid or a
+missing accessible name. `.ui.yaml`, `.ui.yml` and `.ui.json` composition files
+are also checked for `children` of type `Button` with literal `props`. A label
+reference or binding remains unknown. Composition validation still owns syntax,
+registered renderers and property types.
+
+These checks do not follow JavaScript assignments, `Object.assign`, callbacks,
+command references or renderer output. They do not infer toolbar context from
+CSS classes or YAML layouts. They are local authoring checks, not a replacement
+for checking accessible names in the rendered screen.
+
+## Grid selection
+
+`prefer-selection-column` is a recommendation for a Grid that explicitly
+enables selection or binds a `Selection`. Use `selectionColumn: true` for an
+aligned leading checkbox column. Use `selectionColumn: false` when you choose
+inline selection controls.
+
+The rule reads Lit properties and Grid props in composition YAML or JSON. It
+leaves grids with an explicit selection-column choice, feature or policy
+configuration, or a row expansion editor to the screen author.

@@ -1,4 +1,4 @@
-import { DataContext, PageScope, Selection, keyText } from "@getaster/data";
+import { DataContext, EditModel, NetworkError, PageScope, Selection, keyText } from "@getaster/data";
 import { provideScope } from "@getaster/elements";
 import { signal, effect } from "@preact/signals-core";
 import { html } from "lit-html";
@@ -16,12 +16,19 @@ const first=["Amira","Ben","Cleo","Dev","Elena","Finn","Gia","Hugo"];
 const last=["Ahmed","Bennett","Chen","Diaz","Evans","Fischer","Gupta","Hassan","Ito","Jones","Khan","Lopez"];
 const people=Array.from({length:96},(_,i)=>({id:i+1,name:`${first[i%first.length]} ${last[Math.floor(i/first.length)]}`,team:teams[i%4],role:roles[i%4],location:locations[Math.floor(i/4)%4],available:i%3!==0,portrait:portrait(i)}));
 const metadata={$Version:"4.01",$EntityContainer:"Directory.Container",Directory:{
-  Person:{$Kind:"EntityType",$Key:["id"],"@AsterData.TitleField":"name",id:{$Type:"Edm.Int32"},name:{$MaxLength:80},team:{"@Validation.AllowedValues":teams.map(Value=>({Value}))},role:{},location:{},available:{$Type:"Edm.Boolean"},portrait:{}},
+  Person:{$Kind:"EntityType",$Key:["id"],"@AsterData.TitleField":"name",id:{$Type:"Edm.Int32"},name:{$MaxLength:80,$Nullable:false},team:{"@Validation.AllowedValues":teams.map(Value=>({Value}))},role:{},location:{},available:{$Type:"Edm.Boolean"},portrait:{}},
   Container:{$Kind:"EntityContainer",People:{$Collection:true,$Type:"Directory.Person"}},
 }};
 const mock=await createMockService({metadata,data:{People:people},wasm:new URL("../lib/odata_mock.wasm",document.baseURI)});
 const requests=[];
-const ctx=await DataContext.connect(request=>{requests.push(request);return mock.transport(request);});
+let lossSimulated=false;
+const network={subscribe(listener){const online=()=>listener("online"),offline=()=>listener("offline");addEventListener("online",online);addEventListener("offline",offline);return()=>{removeEventListener("online",online);removeEventListener("offline",offline);};}};
+const ctx=await DataContext.connect(request=>{
+  requests.push(request);
+  // The mock answers in-process, so a lost network is simulated by the transport.
+  if(lossSimulated)throw new NetworkError("unreachable");
+  return mock.transport(request);
+},{reachabilitySource:network});
 const collection=ctx.collection({set:"People",orderBy:[{field:"name"},{field:"id"}]},{pageSize:24,keepPages:3});
 const selection=new Selection(ctx.store,collection,{multiple:true,fallback:false});
 const scope=new PageScope(undefined,{ctx});
@@ -43,6 +50,9 @@ const choices=[
   ["presentation","Presentation",[{value:"cards",label:"Profile cards"},{value:"compact",label:"Compact cards"}],"cards"],
 ];
 for(const [id,label,options,value] of choices){const choice=document.querySelector(`#${id}`);choice.label=label;choice.options=options;choice.value=value;}
+Object.assign(document.querySelector("#search"),{label:"Search people",labelled:true,placeholder:"Name, role or team",keyboard:"search"});
+Object.assign(document.querySelector("#simulate-loss"),{label:"Simulate network loss"});
+for(const [id,label] of [["add-person","Add colleague"],["toggle-availability","Toggle selected availability"],["clear-selection","Clear selection"],["watch-refresh","Check for changes"]])document.querySelector(`#${id}`).label=label;
 let searchTimer;
 function applyQuery(){
   clearTimeout(searchTimer);
@@ -66,23 +76,35 @@ document.querySelector("#presentation").addEventListener("change",()=>grid.datas
 document.querySelector("#clear-selection").addEventListener("click",()=>selection.clear());
 const changing=signal(false);
 const action=document.querySelector("#directory-action");
-async function change(run){
+const toaster=document.querySelector("#toaster");
+/** Says why a change did not reach the service, in words a person can act on. */
+function why(problem){
+  if(problem instanceof NetworkError)return problem.reason==="timeout"?"The service took too long to answer.":"The service can't be reached. Check your connection.";
+  return String(problem?.message??problem);
+}
+async function change(what,run){
   if(changing.peek())return;
   changing.value=true;
-  try{await run();}catch(error){action.textContent=`Could not update the directory: ${error.message}`;}finally{changing.value=false;}
+  try{await run();}
+  catch(problem){toaster.show(`${what} failed. ${why(problem)}`,{id:what,variant:"error",action:{label:"Retry",run:()=>change(what,run)}});}
+  finally{changing.value=false;}
 }
 let nextId=97;
-document.querySelector("#add-person").addEventListener("click",()=>change(async()=>{
+document.querySelector("#add-person").addEventListener("click",()=>{
   const id=nextId++;
+  change("Adding a colleague",async()=>{
   const name=`New colleague ${String(id).padStart(3,"0")}`;
   await ctx.create("People",{id,name,team:"Operations",role:"Operations specialist",location:"London",available:true,portrait:portrait(id)});
   action.textContent=`Added ${name}. Only colleagues matching your current search and team appear.`;
-}));
-document.querySelector("#toggle-availability").addEventListener("click",()=>change(async()=>{
+  });
+});
+document.querySelector("#toggle-availability").addEventListener("click",()=>{
   const selected=[...selection.records.peek()];
+  change("Updating availability",async()=>{
   await Promise.all(selected.map(person=>ctx.update("People",keyText([person.id]),{available:!person.available})));
   action.textContent=`Updated availability for ${selected.length} ${selected.length===1?"colleague":"colleagues"}.`;
-}));
+  });
+});
 effect(()=>{
   const count=collection.count.value;
   const selected=selection.count.value;
@@ -98,31 +120,63 @@ const profile=document.querySelector("#profile");
 const opened=signal(undefined);
 const saving=signal(false);
 const error=signal("");
+const profileSections=[{title:"Profile",columns:1,items:[{field:"name",title:"Profile name"}]}];
 let profileVersion=0;
+let model;
+async function saveProfile(){
+  const key=opened.peek();
+  if(!model||saving.peek()||model.hidden.peek().has("name"))return;
+  const version=profileVersion;
+  saving.value=true;error.value="";
+  try{
+    if(await model.save()){action.textContent=`Updated profile: ${model.values.peek().name}.`;if(version===profileVersion)profile.close();}
+    else if(key&&!model.dirty.peek()&&version===profileVersion)profile.close();
+  }
+  catch(problem){if(version===profileVersion)error.value=problem instanceof NetworkError?`Not saved. ${why(problem)} Your change is kept; save again when you're back online.`:`Not saved. ${why(problem)}`;}
+  finally{if(version===profileVersion)saving.value=false;}
+}
 effect(()=>{
   const key=opened.value;
-  if(!key)return;
+  if(!key||!model)return;
   const record=ctx.store.record("People",key).value;
   if(!record)return;
   const person=record.entity;
   const hidden=record.hidden?.has("name");
   const name=hidden?"Hidden":String(person.name);
   profile.labelledBy="profile-title";
-  profile.content=html`<form class="profile-form" @submit=${async event=>{
-    event.preventDefault();if(saving.peek()||hidden)return;
-    const value=new FormData(event.currentTarget).get("name").trim();
-    if(!value){error.value="Enter a name.";return;}
-    const version=profileVersion;
-    saving.value=true;error.value="";
-    try{await ctx.update("People",key,{name:value});action.textContent=`Updated profile: ${value}.`;if(version===profileVersion)profile.close();}
-    catch(problem){if(version===profileVersion)error.value=String(problem.message??problem);}finally{if(version===profileVersion)saving.value=false;}
-  }}><h2 id="profile-title">${name}</h2><p>${record.hidden?.has("role")?"Role hidden":person.role} · ${record.hidden?.has("team")?"Team hidden":person.team}</p>
-  <label>Profile name<span class="aster-field"><input name="name" .value=${name} required maxlength="80" ?readOnly=${hidden} ?disabled=${saving.value}></span></label>
-  ${error.value?html`<p role="alert">${error.value}</p>`:html``}
-  <footer><button type="submit" class="aster-button" ?disabled=${saving.value||hidden}>${saving.value?"Saving…":"Save changes"}</button>
-  <button type="button" class="aster-button" @click=${()=>profile.close()}>Cancel</button></footer></form>`;
+  profile.content=html`<div class="profile-form"><h2 id="profile-title">${name}</h2><p>${record.hidden?.has("role")?"Role hidden":person.role} · ${record.hidden?.has("team")?"Team hidden":person.team}</p>
+  <aster-form .model=${model} .sections=${profileSections} .saveOnEnter=${true} @form-submit=${event=>{event.preventDefault();void saveProfile();}}></aster-form>
+  ${error.value?html`<p class="aster-error" role="alert">${error.value}</p>`:html``}
+  <footer><aster-button .label=${"Save changes"} .busyLabel=${"Saving…"} .busy=${saving} .disabled=${hidden} @click=${()=>void saveProfile()}></aster-button>
+  <aster-button .label=${"Cancel"} @click=${()=>profile.close()}></aster-button></footer></div>`;
 });
-grid.addEventListener("tile-open",event=>{opened.value=event.detail.key;error.value="";queueMicrotask(()=>profile.show(grid.tileFor(event.detail.key)));});
-profile.addEventListener("close",()=>{profileVersion++;opened.value=undefined;saving.value=false;});
-window.addEventListener("pagehide",()=>{clearTimeout(searchTimer);ctx.release(collection);},{once:true});
-if(new URLSearchParams(location.search).has("debug"))globalThis.dataViewDemo={ctx,collection,selection,grid,scope,mock,requests};
+grid.addEventListener("tile-open",event=>{model?.dispose();model=new EditModel(ctx,"People",event.detail.key);opened.value=event.detail.key;error.value="";queueMicrotask(()=>profile.show(grid.tileFor(event.detail.key)));});
+profile.addEventListener("close",()=>{profileVersion++;opened.value=undefined;saving.value=false;model?.dispose();model=undefined;});
+const reachable=document.querySelector("#reachability");
+const reachability={reachable:["positive","Service reachable"],unreachable:["negative","Service unreachable"],unknown:[undefined,"Connection not checked yet"]};
+effect(()=>{
+  const [tone,text]=reachability[ctx.reachability.value];
+  if(tone)reachable.dataset.tone=tone;else delete reachable.dataset.tone;
+  if(reachable.textContent!==text)reachable.textContent=text;
+});
+const watched=await ctx.track({set:"People",filter:{op:"eq",field:"available",value:true},select:["id","name"],sort:[{field:"name"}]});
+const watchMode=document.querySelector("#watch-mode");
+const watchRows=document.querySelector("#watch-rows");
+effect(()=>{
+  const rows=watched.records.value;
+  const status=watched.status.value;
+  // The refusal message is the service's own wording, so show it as its own sentence.
+  const reason=(watched.refusal?.message??"").trim();
+  const sentence=reason?` ${reason[0].toUpperCase()}${reason.slice(1)}${/[.!?]$/.test(reason)?"":"."}`:"";
+  const mode=watched.mode==="tracked"
+    ?"Tracked: later checks fetch only what changed."
+    :`Snapshot: the service declined change tracking, so every check reads the whole result again.${sentence}`;
+  const text=status==="error"?`${mode} The last check failed; the rows shown are from the previous read.`:mode;
+  if(watchMode.textContent!==text)watchMode.textContent=text;
+  const count=`${rows.length} available ${rows.length===1?"colleague":"colleagues"}`;
+  if(watchRows.textContent!==count)watchRows.textContent=count;
+});
+document.querySelector("#watch-refresh").addEventListener("click",()=>{watched.refresh().catch(()=>{});});
+document.querySelector("#simulate-loss").addEventListener("change",event=>{lossSimulated=event.currentTarget.checked;});
+window.addEventListener("pagehide",()=>{clearTimeout(searchTimer);ctx.release(collection);watched.dispose();ctx.dispose();},{once:true});
+if(new URLSearchParams(location.search).has("debug"))globalThis.dataViewDemo={watched,ctx,collection,selection,grid,scope,mock,requests};

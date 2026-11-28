@@ -1,4 +1,4 @@
-// M4 acceptance 1: overlays sit in the top layer, attached to their anchor,
+// Overlays sit in the top layer, attached to their anchor,
 // whole inside the viewport, flipping at its edges.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";

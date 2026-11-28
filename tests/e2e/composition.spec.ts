@@ -65,7 +65,7 @@ test("PageRules guard direct calls and failed writes preserve a correctable draf
 
 test("contextual query and guarded recreation do not silently discard drafts", async ({ page }) => {
   await open(page);
-  await page.getByRole("searchbox", { name: "Find a device" }).fill("012");
+  await page.getByRole("textbox", { name: "Find a device" }).fill("012");
   await expect(page.locator("#workspace .aster-grid-total")).toHaveText("1 row");
   await page.locator("#workspace aster-grid").getByText("Device 012", { exact: true }).click();
   await page.getByRole("button", { name: "Edit selected", exact: true }).click();

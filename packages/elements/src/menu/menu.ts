@@ -1,7 +1,8 @@
 import type { ReadonlySignal } from "@preact/signals-core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
-import { openWhen, placeStyle } from "../overlay/anchor.ts";
+import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 import { ariaKeyshortcuts, hasMenuIcons } from "./config.ts";
 
 /** An entry of a menu. Without a `kind` it's an action. */
@@ -114,13 +115,13 @@ export class Menu extends AsterElement {
     const shortcuts = this.#showShortcuts.value;
     return html`${levels.map((level, depth) => {
       const place =
-        depth > 0 ? placeStyle(this.#itemId(depth - 1, path[depth - 1]!)) : anchored ? placeStyle(anchored) : nothing;
+        depth > 0 ? anchorPlace(this.#itemId(depth - 1, path[depth - 1]!)) : anchored ? anchorPlace(anchored) : {};
       const items = focusables(level.items);
       const empty = items.length === 0;
       return html`<div class="aster-menu" popover="manual" role=${empty ? nothing : "menu"} aria-label=${empty ? nothing : level.label || nothing}
         data-depth=${depth} ?data-anchored=${depth > 0 || anchored !== undefined}
         data-submenu=${depth > 0 && direction !== "auto" ? direction : nothing}
-        style=${place} tabindex="-1" ${openWhen(true)}
+        ${styles(place)} tabindex="-1" ${openWhen(true)}
         @keydown=${(e: KeyboardEvent) => this.#key(e, depth)}>
         ${empty ? this.#empty() : nothing}
         ${this.#entries(level.items, depth, { next: 0 }, icons && hasMenuIcons(items), shortcuts)}
@@ -166,7 +167,7 @@ export class Menu extends AsterElement {
           }
         case "submenu":
           return html`<button type="button" role="menuitem" tabindex="-1" id=${id} aria-haspopup="menu"
-            aria-expanded=${expanded ? "true" : "false"} aria-keyshortcuts=${keys ?? nothing} style=${`anchor-name: --${id}`}
+            aria-expanded=${expanded ? "true" : "false"} aria-keyshortcuts=${keys ?? nothing} ${styles(anchorName(id))}
             @pointerenter=${enter} @click=${() => this.#openSub(depth, index, true)}>
             <span class="aster-menu-mark" aria-hidden="true"></span>${icon}${item.label}${shortcut}<span class="aster-menu-more" aria-hidden="true">›</span></button>`;
         default:
@@ -305,17 +306,18 @@ export class Menu extends AsterElement {
 
   #watchOutside(): void {
     this.#stop?.();
-    const down = (e: PointerEvent) => {
-      if (!this.contains(e.target as Node)) this.close();
+    const dismiss = (e: Event) => {
+      const target = e.target as Node;
+      if (this.contains(target)) return;
+      // A popup's trigger handles its own activation, including toggling closed.
+      if (this.#anchor.peek() && this.#opener?.contains(target)) return;
+      this.close();
     };
-    const focus = (e: FocusEvent) => {
-      if (!this.contains(e.target as Node)) this.close();
-    };
-    document.addEventListener("pointerdown", down, true);
-    document.addEventListener("focusin", focus, true);
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss, true);
     this.#stop = () => {
-      document.removeEventListener("pointerdown", down, true);
-      document.removeEventListener("focusin", focus, true);
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss, true);
       this.#stop = undefined;
     };
   }

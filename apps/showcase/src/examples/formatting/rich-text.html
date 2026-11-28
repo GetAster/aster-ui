@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rich text in an Aster Form</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <link rel="stylesheet" href="../lib/aster-ui-rich-text.css">
+  <style>
+    body { margin: 0; background: var(--aster-page); color: var(--aster-text); font: 14px/1.5 var(--aster-font-ui); }
+    main { max-width: 700px; margin: 32px auto; padding: 0 24px; }
+    h1 { font-size: 24px; margin: 0 0 16px; }
+    .record-actions { display: flex; gap: 8px; margin-block-start: 14px; align-items: center; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Edit a knowledge base article</h1>
+    <div id="article">Loading article…</div>
+  </main>
+  <script type="module" src="./rich-text.js"></script>
+</body>
+</html>

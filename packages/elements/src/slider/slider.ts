@@ -1,4 +1,5 @@
 import type { Field as FieldMeta, Shared, SharedFilters, Value } from "@getaster/data";
+import { styles } from "../base/styles.ts";
 import { computed, effect } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
 import { define, type View } from "../base/element.ts";
@@ -393,7 +394,7 @@ export class Slider extends BoundField {
         aria-label=${name ?? base ?? nothing} aria-labelledby=${name === undefined && this.labelled ? labelId : nothing}
         aria-disabled=${disabled ? "true" : nothing} aria-readonly=${readOnly ? "true" : nothing} aria-invalid=${c.invalid ? "true" : nothing}
         aria-describedby=${c.describedBy ?? nothing} aria-required=${c.state.required && !range ? "true" : nothing}
-        style=${`--at:${fractionOf(v, scale)}`}
+        ${styles({ "--at": fractionOf(v, scale) })}
         @pointerdown=${(e: PointerEvent) => this.#begin(e, i)}
         @keydown=${(e: KeyboardEvent) => this.#key(e, i)}></div>`;
     };
@@ -401,13 +402,13 @@ export class Slider extends BoundField {
       ?data-active=${this.#active.value !== undefined}>
       ${typedBox && range ? input(0) : nothing}
       <div class="aster-slider-body">
-        <div class="aster-slider-rail" style=${`--lo:${range ? fractionOf(lo, scale) : 0};--hi:${empty ? 0 : fractionOf(hi, scale)}`}
+        <div class="aster-slider-rail" ${styles({ "--lo": range ? fractionOf(lo, scale) : 0, "--hi": empty ? 0 : fractionOf(hi, scale) })}
           @pointerdown=${(e: PointerEvent) => { if (!(e.target as Element).closest("[role=slider]")) this.#begin(e, "track"); }}>
           <div class="aster-slider-fill"></div>
-          ${ticks.map((t) => html`<i class="aster-slider-tick" ?data-in=${t >= lo && t <= hi} style=${`--at:${fractionOf(t, scale)}`}></i>`)}
+          ${ticks.map((t) => html`<i class="aster-slider-tick" ?data-in=${t >= lo && t <= hi} ${styles({ "--at": fractionOf(t, scale) })}></i>`)}
           ${thumbs.map(thumb)}
         </div>
-        ${chrome.tickLabels && ticks.length ? html`<div class="aster-slider-ticks" aria-hidden="true">${ticks.map((t, i) => html`<span ?data-thin=${!labelKeep[i]} style=${`--at:${fractionOf(t, scale)}`}>${tickText[i]}</span>`)}</div>` : nothing}
+        ${chrome.tickLabels && ticks.length ? html`<div class="aster-slider-ticks" aria-hidden="true">${ticks.map((t, i) => html`<span ?data-thin=${!labelKeep[i]} ${styles({ "--at": fractionOf(t, scale) })}>${tickText[i]}</span>`)}</div>` : nothing}
       </div>
       ${typedBox ? input(range ? 1 : 0) : chrome.value === false ? nothing : html`<span class="aster-slider-value" aria-hidden="true"><span class="aster-slider-sizer">${reserve}</span><span class="aster-slider-text">${shownValue}</span></span>`}
     </div>`;

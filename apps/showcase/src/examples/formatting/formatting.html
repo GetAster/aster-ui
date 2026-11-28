@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Aster UI — named displays</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css">
+  <style>
+    body { margin: 0; padding: 24px; background: var(--aster-page); color: var(--aster-text); font: 14px/1.5 var(--aster-font-ui); }
+    h1 { margin: 0 0 8px; font-size: 22px; } h2 { margin-top: 24px; font-size: 17px; }
+    p { max-width: 70ch; color: var(--aster-text-2); }
+    aster-grid { height: 260px; } aster-form { max-width: 600px; }
+    .commit-display { display: inline-flex; align-items: center; gap: var(--aster-gap); }
+    .compact-person { display: inline-flex; flex-direction: column; gap: calc(var(--aster-gap) / 5); }
+    .compact-person a { color: var(--aster-accent); }
+  </style>
+</head>
+<body>
+  <h1>Named field and related-record displays</h1>
+  <p>The same registered renderers serve the grid and read-only form. Copy keeps the complete commit value; the related author supplies the person's name and email.</p>
+  <div id="out" aria-live="polite">Loading the local OData service…</div>
+  <script type="module" src="./formatting.js"></script>
+</body>
+</html>

@@ -20,6 +20,8 @@ export interface TreeOptions {
   readonly filter?: ReadonlySignal<Criteria | undefined>;
   /** Siblings' order within each parent. */
   readonly orderBy?: ReadonlySignal<readonly SortKey[]>;
+  /** Fields each level reads, including related paths such as `project/name`; omitted reads every field. */
+  readonly select?: ReadonlySignal<readonly string[] | undefined>;
   /**
    * `keepAncestors` (the default) shows each match with the path to it;
    * `strict` hides a parent that doesn't match, and everything under it.
@@ -83,6 +85,7 @@ export class Tree {
   /** Keep-ancestors: the ancestors to show under each parent, by the parent's level key. */
   readonly #ancestors = signal<ReadonlyMap<string, readonly Value[]> | undefined>(undefined);
   readonly #searching = signal(false);
+  readonly #matchCount = signal<number | undefined>(undefined);
   readonly #tooBroad = signal(false);
   readonly #error = signal<unknown>(undefined);
   #walk = 0;
@@ -92,6 +95,8 @@ export class Tree {
   readonly open: ReadonlySignal<ReadonlySet<KeyText>> = this.#open;
   /** Keep-ancestors is finding the matches' paths. */
   readonly searching: ReadonlySignal<boolean> = this.#searching;
+  /** Matches in the last completed keep-ancestors search, excluding ancestors shown for context. */
+  readonly matchCount: ReadonlySignal<number | undefined> = this.#matchCount;
   /** More matches than `matchLimit`: narrow the filter. */
   readonly tooBroad: ReadonlySignal<boolean> = this.#tooBroad;
   /** Finding the matches' paths failed; the rows shown stay as they were. The next filter clears it. */
@@ -312,12 +317,15 @@ export class Tree {
     await this.#ctx.update(this.options.set, key, { [this.options.parentField]: value });
   }
 
-  /** Reloads every level's viewed pages, keeping open state. */
+  /** Reloads the search and viewed levels, keeping open state. */
   async refresh(): Promise<void> {
-    await Promise.all([...this.#levels.values()].map((l) => l.refresh()));
+    const filter = this.options.filter?.peek();
+    if (filter && this.#mode() === "keepAncestors") await this.#findAncestors(filter);
+    await Promise.all([...this.#levels.values(), ...this.#counts.values()].map((part) => part.refresh()));
   }
 
   dispose(): void {
+    this.#walk++;
     for (const stop of this.#stop.splice(0)) stop();
     for (const level of this.#levels.values()) this.#ctx.release(level);
     for (const groups of this.#counts.values()) groups.dispose();
@@ -342,6 +350,7 @@ export class Tree {
       set: this.options.set,
       filter: parts.length === 1 ? parts[0]! : { op: "and", args: parts },
       ...(this.options.orderBy?.value.length ? { orderBy: this.options.orderBy.value } : {}),
+      ...(this.options.select?.value ? { select: this.options.select.value } : {}),
     };
   }
 
@@ -400,6 +409,7 @@ export class Tree {
     if (!filter) {
       batch(() => {
         this.#ancestors.value = undefined;
+        this.#matchCount.value = undefined;
         this.#tooBroad.value = false;
         this.#searching.value = false;
         this.#error.value = undefined;
@@ -408,6 +418,8 @@ export class Tree {
     }
     batch(() => {
       this.#searching.value = true;
+      this.#matchCount.value = undefined;
+      this.#tooBroad.value = false;
       this.#error.value = undefined;
     });
     try {
@@ -468,6 +480,7 @@ export class Tree {
       batch(() => {
         this.#tooBroad.value = false;
         this.#ancestors.value = byLevel;
+        this.#matchCount.value = matched.size;
         this.#open.value = new Set([...this.#open.peek(), ...toOpen]);
       });
     } catch (e) {

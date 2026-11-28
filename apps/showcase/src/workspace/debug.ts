@@ -106,12 +106,12 @@ export function debugPanel(setup: AppSetup, toaster: () => Toaster | null) {
   const w = why.value;
   const body = html`<div class="debug-body">
     <p>As another user, on the selected project:</p>
-    ${actions.map(([label, run]) => html`<button type="button" @click=${() => void run()}>${label}</button>`)}
+    ${actions.map(([label, run]) => html`<aster-button .tone=${"quiet"} .size=${"sm"} .label=${label} @click=${() => void run()}></aster-button>`)}
     <p>Why: ${w ? w.label : "focus a field to see its rules."}</p>
     ${w ? (w.rules.length ? html`<ul class="why">${w.rules.map(explain)}</ul>` : html`<p class="why-none">No page rules; its state comes from metadata.</p>`) : nothing}
   </div>`;
-  return html`<button type="button" class="debug" aria-haspopup="dialog"
-      @click=${(e: MouseEvent) => document.querySelector<Window>("aster-window.debug-window")?.toggle(e.currentTarget as HTMLElement)}>
-      <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg>Simulate</button>
+  return html`<aster-button class="debug" .size=${"sm"} .popup=${"dialog"} .label=${"Simulate"}
+      .icon=${html`<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg>`}
+      @click=${(e: MouseEvent) => document.querySelector<Window>("aster-window.debug-window")?.toggle(e.currentTarget as HTMLElement)}></aster-button>
     <aster-window class="debug-window" .heading=${"Simulate"} .content=${body}></aster-window>`;
 }

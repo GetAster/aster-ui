@@ -17,7 +17,14 @@ function receivedText(value) {
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(date);
 }
 const icon = path => html`<svg viewBox="0 0 24 24" aria-hidden="true"><path d=${path}/></svg>`;
+const lab = $("#lab");
+lab.heading = "Demo controls"; lab.open = false;
+lab.body = html`<div class="mail-demo-controls"><span>Local simulation · No real mail or sign-in requests</span><aster-button id="expire" .label=${"Expire session & refresh"}></aster-button><aster-button id="expire-only" .label=${"Expire session"}></aster-button><aster-button id="arrival" .label=${"Receive sample mail"}></aster-button>
+  <aster-switch id="background" .label=${"Refresh every 30 seconds"}></aster-switch></div>`;
+for (const [id, label] of [["retry", "Try again"], ["dismiss", "Dismiss"]]) $(`#${id}`).label = label;
+Object.assign($("#search"), { label: "Search subjects", placeholder: "Search this folder…", keyboard: "search" });
 const loginDialog = $("#login");
+loginDialog.bodyLayout = "edge-to-edge";
 let expired = false, loginCount = 0;
 const feedback = signal();
 
@@ -41,12 +48,12 @@ function recover({ signal }) {
         <section class="mail-auth-form"><p class="mail-eyebrow">YOUR ASTER ACCOUNT</p><h2 id="login-title">${method ? `Continue with ${method}` : "Sign in to continue"}</h2>
         <p>Your session expired. Continue as <strong>alex@example.test</strong> to finish the waiting operation.</p>
         ${method ? html`<p class="mail-auth-preview">Demo only. ${method === "email" ? "No email has been sent." : method === "a passkey" ? "No browser passkey prompt has been opened." : "No identity provider has been contacted."} Use the button below to simulate a successful sign-in.</p>
-          <button class="aster-button" data-complete-login @click=${signedIn}>Simulate successful sign-in</button><div class="mail-auth-links"><button class="aster-button" @click=${() => show()}>Other sign-in options</button></div>`
-        : html`<div class="mail-auth-options"><button class="aster-button" @click=${() => show("a passkey")}>${icon("M14 9a5 5 0 1 0-4 5l8 8 3-3-2-2 2-2-3-3")}<span>Sign in with a passkey</span></button>
-          <button class="aster-button" @click=${() => show("email")}>${icon("M3 5h18v14H3zM3 6l9 7 9-7")}<span>Continue with email</span></button>
-          <button class="aster-button" @click=${() => show("your organisation")}>${icon("M5 21V3h14v18M9 7h2m2 0h2M9 11h2m2 0h2M10 21v-6h4v6")}<span>Sign in with SSO</span></button></div><p class="mail-auth-preview">Local simulation. These choices demonstrate where your own login flow connects.</p>`}
-        <div class="mail-auth-links"><button class="aster-button" @click=${cancel}>Cancel sign-in</button><button class="aster-button" @click=${() => finish(new AuthenticationError("failed"))}>Simulate failure</button></div></section></div>`;
-      if (loginDialog.open) queueMicrotask(() => loginDialog.querySelector("[data-complete-login],.mail-auth-options button")?.focus());
+          <aster-button data-complete-login .label=${"Simulate successful sign-in"} @click=${signedIn}></aster-button><div class="mail-auth-links"><aster-button .label=${"Other sign-in options"} @click=${() => show()}></aster-button></div>`
+        : html`<div class="mail-auth-options"><aster-button .label=${"Sign in with a passkey"} .icon=${icon("M14 9a5 5 0 1 0-4 5l8 8 3-3-2-2 2-2-3-3")} @click=${() => show("a passkey")}></aster-button>
+          <aster-button .label=${"Continue with email"} .icon=${icon("M3 5h18v14H3zM3 6l9 7 9-7")} @click=${() => show("email")}></aster-button>
+          <aster-button .label=${"Sign in with SSO"} .icon=${icon("M5 21V3h14v18M9 7h2m2 0h2M9 11h2m2 0h2M10 21v-6h4v6")} @click=${() => show("your organisation")}></aster-button></div><p class="mail-auth-preview">Local simulation. These choices demonstrate where your own login flow connects.</p>`}
+        <div class="mail-auth-links"><aster-button .label=${"Cancel sign-in"} @click=${cancel}></aster-button><aster-button .label=${"Simulate failure"} @click=${() => finish(new AuthenticationError("failed"))}></aster-button></div></section></div>`;
+      if (loginDialog.open) queueMicrotask(() => loginDialog.querySelector("[data-complete-login],.mail-auth-options aster-button")?.focus());
     };
     loginDialog.labelledBy = "login-title"; show();
     loginDialog.addEventListener("close", cancel);
@@ -68,15 +75,15 @@ const MailPanel = defineElement({ tag: "aster-mail-panel", properties: { session
       case "message": {
         const record = session.kind === "preview" ? session.record.value : session.record;
         if (!record) return html`<section class="mail-welcome"><p class="mail-eyebrow">YOUR MAIL</p><h2>Select a message to read.</h2><p>Double-click a message or press Enter to open it in its own tab. Your drafts stay open while you browse.</p></section>`;
-        return html`<article class="mail-message"><header><div class="mail-avatar" aria-hidden="true">${record.sender.split(" ").map(part => part[0]).slice(0, 2).join("").toUpperCase()}</div><div><h2>${record.subject}</h2><p class="mail-meta"><strong>${record.sender}</strong><br>To: ${record.recipient} · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(record.date))}</p></div></header><p class="mail-body">${record.body}</p><button class="aster-button" @click=${() => instance.model.reply(record)}>Reply</button></article>`;
+        return html`<article class="mail-message"><header><div class="mail-avatar" aria-hidden="true">${record.sender.split(" ").map(part => part[0]).slice(0, 2).join("").toUpperCase()}</div><div><h2>${record.subject}</h2><p class="mail-meta"><strong>${record.sender}</strong><br>To: ${record.recipient} · ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(record.date))}</p></div></header><p class="mail-body">${record.body}</p><aster-button .label=${"Reply"} @click=${() => instance.model.reply(record)}></aster-button></article>`;
       }
       case "draft": {
         const update = (field, value) => { session[field].value = value; session.dirty.value = true; };
         return html`<section class="mail-draft" aria-label="Compose message" aria-busy=${String(session.busy.value)}><h2>New message</h2>
-          ${session.error.value ? html`<section class="mail-draft-error"><div role="status" aria-atomic="true"><h3 tabindex="-1">Message wasn’t sent</h3><p>${session.error.value}</p></div><div class="mail-feedback-actions"><button class="aster-button" ?disabled=${!instance.commands.send.enabled.value} @click=${() => { void instance.commands.send.execute().catch(() => {}); }}>Try sending again</button><button class="aster-button" @click=${event => { const panel = event.currentTarget.closest(".mail-draft"); session.error.value = ""; queueMicrotask(() => panel.querySelector("textarea")?.focus()); }}>Dismiss</button></div></section>` : ""}
-          <label>To<input type="email" autocomplete="email" .value=${session.to.value} aria-invalid=${String(!!session.to.value && !validRecipient(session.to.value))} aria-describedby=${`${session.id}-recipient-help`} ?disabled=${session.busy.value} @input=${e => update("to", e.target.value)}></label><small id=${`${session.id}-recipient-help`} class="mail-validation" ?hidden=${!session.to.value || validRecipient(session.to.value)}>Enter an email address such as name@example.com.</small>
-          <label>Subject<input .value=${session.subject.value} ?disabled=${session.busy.value} @input=${e => update("subject", e.target.value)}></label>
-          <label>Message<textarea .value=${session.body.value} ?disabled=${session.busy.value} @input=${e => update("body", e.target.value)}></textarea></label>
+          ${session.error.value ? html`<section class="mail-draft-error"><div role="status" aria-atomic="true"><h3 tabindex="-1">Message wasn’t sent</h3><p>${session.error.value}</p></div><div class="mail-feedback-actions"><aster-button .label=${"Try sending again"} .disabled=${!instance.commands.send.enabled.value} @click=${() => { void instance.commands.send.execute().catch(() => {}); }}></aster-button><aster-button .label=${"Dismiss"} @click=${event => { const panel = event.currentTarget.closest(".mail-draft"); session.error.value = ""; queueMicrotask(() => panel.querySelector("textarea")?.focus()); }}></aster-button></div></section>` : ""}
+          <aster-field .label=${"To"} .labelled=${true} .keyboard=${"email"} .value=${session.to.value} .hostDisabled=${session.busy.value} .hint=${session.to.value && !validRecipient(session.to.value) ? "Enter an email address such as name@example.com." : ""} @input=${e => update("to", e.currentTarget.value)}></aster-field>
+          <aster-field .label=${"Subject"} .labelled=${true} .value=${session.subject.value} .hostDisabled=${session.busy.value} @input=${e => update("subject", e.currentTarget.value)}></aster-field>
+          <aster-field .label=${"Message"} .labelled=${true} .rows=${11} .value=${session.body.value} .hostDisabled=${session.busy.value} @input=${e => update("body", e.currentTarget.value)}></aster-field>
           <aster-progress-status .busy=${session.busy.value} .error=${undefined} .pendingText=${"Sending message…"} .completeText=${""}></aster-progress-status>
 
           <p class="mail-meta">${session.dirty.value ? "Unsaved draft · retained while you switch tabs" : "Enter a recipient, subject and message, then use Send message above."}</p></section>`;
@@ -103,11 +110,12 @@ try {
   }
   async function confirmDiscard(signal) {
     const dialog = $("#discard");
+    dialog.bodyLayout = "edge-to-edge";
     if (dialog.open || signal.aborted) return false;
     return new Promise(resolve => {
       let discard = false;
       dialog.labelledBy = "discard-title";
-      dialog.content = html`<h2 id="discard-title">Discard this draft?</h2><p>Your unsent message will be removed.</p><div class="mail-confirm-actions"><button class="aster-button" @click=${() => dialog.close()}>Keep editing</button><button class="aster-button" @click=${() => { discard = true; dialog.close(); }}>Discard draft</button></div>`;
+      dialog.content = html`<div class="mail-confirm"><h2 id="discard-title">Discard this draft?</h2><p>Your unsent message will be removed.</p><div class="mail-confirm-actions"><aster-button .label=${"Keep editing"} @click=${() => dialog.close()}></aster-button><aster-button .label=${"Discard draft"} @click=${() => { discard = true; dialog.close(); }}></aster-button></div></div>`;
       const finish = () => {
         signal.removeEventListener("abort", abort); dialog.removeEventListener("close", finish);
         resolve(!signal.aborted && discard);
@@ -142,7 +150,7 @@ try {
   if (!response.ok) throw new Error("Mail workspace definition unavailable.");
   const { definition: raw, sources } = await response.json();
   const definition = authoring.validate(raw, sources);
-  const placement = authoring.placement(definition, place => html`<div class="mail-layout"><aside class="mail-folders"><h2>Favourites</h2>${place("folders")}</aside><div class="mail-actions">${place("actions")}</div><section class="mail-list" aria-label="Message list">${place("messages")}</section><section class="mail-reader" aria-label="Reading pane">${place("reading")}</section></div>`);
+  const placement = authoring.placement(definition, place => html`<div class="mail-layout"><aside class="mail-folders"><h2>Favourites</h2>${place("folders")}</aside><div class="mail-actions">${place("actions")}</div><section class="mail-list" aria-label="Message list">${place("messages", { fill: true })}</section><section class="mail-reader" aria-label="Reading pane">${place("reading")}</section></div>`);
   // The Tabs renderer runs during mounting; resolve the owner after model creation.
   const host = $("#mail");
   instance = new Composite(definition, authoring.registry, { ctx, inputs: { ctx, folders, refreshCounts, sessionRegistry: authoring.registry }, sources, placement });
@@ -165,7 +173,7 @@ try {
   const tabs = host.querySelector("aster-tabs");
   tabs.addEventListener("change", event => { if (event.target === tabs) model.active.value = event.detail; });
   tabs.addEventListener("close", event => { if (event.target === tabs) void model.close(event.detail); });
-  $("#search").addEventListener("input", event => { model.search.value = event.target.value; });
+  $("#search").addEventListener("input", event => { model.search.value = event.currentTarget.value; });
   function report(error, title, retry) {
     if (error instanceof AuthenticationError) $("#background").checked = false;
     model.notice.value = "";

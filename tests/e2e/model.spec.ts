@@ -1,6 +1,4 @@
-// M6: the information model screen, after the CAVR scenarios in
-// requirements/grid-row-controls-and-expansion.md §7 and
-// requirements/change-tracking.md §7.
+// The information model screen: row controls, expansion editors and change tracking.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NOW } from "./fixtures.ts";

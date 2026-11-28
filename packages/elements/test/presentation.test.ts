@@ -42,6 +42,13 @@ describe("shared field display", () => {
   test("retained fields absent the known projection never reach callbacks", () => {
     expect(presentField({ ...context, known: new Set(["email"]) }, { display: c => { expect(c.entity).toEqual({ email: context.value }); return "safe"; } })).toBe("safe");
   });
+  test("unexpected nested records are excluded from scalar callback projections", () => {
+    const entity = { ...context.entity, related: { name: "Visible", secret: "Private" } } as unknown as typeof context.entity;
+    expect(presentField({ ...context, entity }, { display: c => {
+      expect(c.entity).toEqual(context.entity);
+      return "safe";
+    } })).toBe("safe");
+  });
   test("exact numeric formatting is shared unchanged", () => {
     const int = { ...field(), type: "Edm.Int64" as const };
     expect(fieldText(int, "9007199254740993", { kind: "number" })).toBe("9,007,199,254,740,993");

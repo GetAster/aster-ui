@@ -82,6 +82,7 @@ for (const name of packages) {
       manifest.files.push("styles");
       manifest.exports["./styles/*"] = "./styles/*";
       manifest.exports["./conversation"] = { types: "./dist/conversation/session.d.ts", import: "./dist/conversation/session.js" };
+      manifest.exports["./rich-text"] = { types: "./dist/rich-text/field.d.ts", import: "./dist/rich-text/field.js" };
       manifest.sideEffects = ["./dist/**/*.js", "./styles/*.css"];
       break;
     case "data-navigator":

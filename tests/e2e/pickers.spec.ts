@@ -1,4 +1,4 @@
-// M4 acceptance 4: pickers search on the server, show columns and groups,
+// Pickers search on the server, show columns and groups,
 // follow the page scope, hold several values as chips, and create records.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";

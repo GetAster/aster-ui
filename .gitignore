@@ -20,3 +20,4 @@ dist-site/
 .cloudflare/
 dist-docs/
 dist-private/
+/agent.ax.toml

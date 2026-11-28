@@ -1,4 +1,4 @@
-import type { FieldSelectionFilter, FieldSelectionOption, FieldSelectionPolicy, FieldSelectionSource } from "./types.ts";
+import type { FieldSelectionFilter, FieldSelectionOption, FieldSelectionPolicy, FieldSelectionRelationships, FieldSelectionSource } from "./types.ts";
 import type { Schema } from "@getaster/data";
 
 const plain = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object"
@@ -10,12 +10,13 @@ export function validateFieldSelectionSource(value: unknown): FieldSelectionSour
     if (Object.keys(value).some((key) => key !== "fields")) throw new TypeError("A fields source accepts only fields");
     return Object.freeze({ fields: validateFieldSelectionFields(value.fields) });
   }
-  if (Object.keys(value).some((key) => key !== "schema" && key !== "entitySet")) throw new TypeError("Unknown schema source key");
+  if (Object.keys(value).some((key) => key !== "schema" && key !== "entitySet" && key !== "root")) throw new TypeError("Unknown schema source key");
   const schema = value.schema as Schema | undefined;
   if (!schema || typeof schema.set !== "function" || !(schema.sets instanceof Map)) throw new TypeError("source.schema must be an Aster Schema reference");
   if (typeof value.entitySet !== "string" || !value.entitySet) throw new TypeError("source.entitySet must name an entity set");
   schema.set(value.entitySet);
-  return Object.freeze({ schema, entitySet: value.entitySet });
+  if (value.root === undefined) return Object.freeze({ schema, entitySet: value.entitySet });
+  return Object.freeze({ schema, entitySet: value.entitySet, root: validateFieldSelectionFields(value.root) });
 }
 
 export function validateFieldSelectionValue(value: unknown): readonly string[] {
@@ -64,7 +65,19 @@ export function validateFieldSelectionPolicy(value: unknown): Readonly<Record<st
   })));
 }
 
-export function validateFieldSelectionChrome(value: unknown): Readonly<{ selected?: boolean }> {
-  if (!plain(value) || Object.entries(value).some(([key, flag]) => key !== "selected" || typeof flag !== "boolean")) throw new TypeError("chrome accepts only a selected boolean");
+export function validateFieldSelectionRelationships(value: unknown): FieldSelectionRelationships {
+  if (value !== "rows" && value !== "foreign-keys") throw new TypeError('relationships must be "rows" or "foreign-keys"');
+  return value;
+}
+
+export interface FieldSelectionChrome {
+  /** The search box and its hint. Default `true`. */
+  readonly search?: boolean;
+  /** The All / Direct / Related choice. Default `true`. */
+  readonly filter?: boolean;
+}
+
+export function validateFieldSelectionChrome(value: unknown): Readonly<FieldSelectionChrome> {
+  if (!plain(value) || Object.entries(value).some(([key, flag]) => (key !== "search" && key !== "filter") || typeof flag !== "boolean")) throw new TypeError("chrome accepts only search and filter booleans");
   return Object.freeze({ ...value });
 }

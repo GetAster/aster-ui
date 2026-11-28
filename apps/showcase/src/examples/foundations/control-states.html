@@ -12,6 +12,8 @@ main { max-width: 1000px; margin: auto; }
 section { display: grid; gap: 12px; }
 h2 { margin: 0; font-size: 1.2rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+#field-action-states { padding: 16px; }
+#field-actions { max-inline-size: 26rem; }
 @media (max-width: 480px) { body { padding: 12px; } #controls, #measures { padding: 8px; } }
 </style></head><body><main>
 <h1>Control states</h1>
@@ -19,17 +21,24 @@ h2 { margin: 0; font-size: 1.2rem; }
 <div class="appearance"><aster-choice id="theme"></aster-choice><aster-choice id="scheme"></aster-choice><a href="./foundations.html">Fields and layouts</a></div>
 <div id="controls">
 <section aria-labelledby="native-heading"><h2 id="native-heading">Native checkboxes</h2><div class="samples">
+<!-- aster-allow native-checkbox: this section shows the browser's own checkbox on purpose, as the reference the Aster checkboxes below are compared with -->
 <label><input id="focus-check" type="checkbox"> Unchecked</label>
+<!-- aster-allow native-checkbox: this section shows the browser's own checkbox on purpose, as the reference the Aster checkboxes below are compared with -->
 <label><input type="checkbox" checked> Checked</label>
+<!-- aster-allow native-checkbox: this section shows the browser's own checkbox on purpose, as the reference the Aster checkboxes below are compared with -->
 <label><input id="mixed" type="checkbox"> Mixed</label>
+<!-- aster-allow native-checkbox: this section shows the browser's own checkbox on purpose, as the reference the Aster checkboxes below are compared with -->
 <label><input type="checkbox" disabled> Disabled</label>
+<!-- aster-allow native-checkbox: this section shows the browser's own checkbox on purpose, as the reference the Aster checkboxes below are compared with -->
 <label><input type="checkbox" checked disabled> Disabled checked</label>
 </div></section>
 <section aria-labelledby="radio-heading"><h2 id="radio-heading">Native radios and select</h2><div class="samples">
 <label><input type="radio" name="delivery" checked> Standard</label>
 <label><input type="radio" name="delivery"> Express</label>
 <label><input type="radio" name="unavailable" checked disabled> Disabled selected</label>
+<!-- aster-allow native-select: this section shows the browser's own select on purpose, as the reference the Aster controls are compared with -->
 <label>Region <select><option>Europe</option><option>Americas</option></select></label>
+<!-- aster-allow native-select: this section shows the browser's own select on purpose, as the reference the Aster controls are compared with -->
 <label>Unavailable region <select disabled><option>Europe</option></select></label>
 </div></section>
 <section aria-labelledby="check-heading"><h2 id="check-heading">Aster checkboxes</h2><div class="samples" id="checks"></div></section>
@@ -37,6 +46,11 @@ h2 { margin: 0; font-size: 1.2rem; }
 <section aria-labelledby="button-heading"><h2 id="button-heading">Buttons</h2><div class="samples" id="buttons"></div></section>
 <section aria-labelledby="disclosure-heading"><h2 id="disclosure-heading">Disclosures</h2><div id="disclosures"></div></section>
 </div>
+<section id="field-action-states" aria-labelledby="field-action-heading">
+<h2 id="field-action-heading">Actions inside fields</h2>
+<div class="fields" id="field-actions"></div>
+<output id="field-action-status" aria-live="polite"></output>
+</section>
 <div id="measures" aria-label="Meters and sliders">
 <section aria-labelledby="meter-heading"><h2 id="meter-heading">Meters</h2><div class="fields" id="meters"></div></section>
 <section aria-labelledby="slider-heading"><h2 id="slider-heading">Sliders</h2><div class="fields" id="sliders"></div></section>

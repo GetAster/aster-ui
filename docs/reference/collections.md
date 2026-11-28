@@ -575,6 +575,11 @@ Default `false`. Requires `multiple: true`.
 Optional positive safe integer limit for ordered selection. Default `undefined`
 means unlimited. Removing or reordering remains available at the limit.
 
+## attr:Selection.fallback
+
+Read-only. Whether the first loaded row is selected when there is no current
+pick. Defaults to `true` for single selection and `false` for multiple selection.
+
 ## attr:Selection.keys
 
 Computed signal of the selected keys, in selection order (for `selectAll`, in the
@@ -770,13 +775,18 @@ never shown.
 Signal, `true` while keep-ancestors filtering is finding where the matches are.
 Always `false` in `strict` mode and with no filter.
 
+## attr:Tree.matchCount
+
+The number of records matching the completed keep-ancestors search.
+Ancestors included for context do not count. The signal is `undefined`
+until a search completes, in strict mode, and when the filter is cleared.
+
 ## attr:Tree.tooBroad
 
 Signal, `true` when the filter has more matches than
 [[attr:TreeOptions.matchLimit]], so keep-ancestors gave up: no ancestors are
 added, and the levels show only matching nodes, as `strict` does. Show "narrow the
-filter". Cleared when the next filter's matches are within the limit, or when
-the filter is cleared.
+filter". Cleared when another search starts or the filter is cleared.
 
 ## attr:Tree.error
 
@@ -800,7 +810,7 @@ child counts.
 
 Returns the [[class:Collection]] of that node's children, creating it on first
 use. The collection is subscribed to the store through the context and released
-by [[method:Tree.dispose]]. Its query follows `base`, `filter` and `orderBy`.
+by [[method:Tree.dispose]]. Its query follows `base`, `filter`, `orderBy` and `select`.
 Use it to load by page: `tree.level(parent).view(0, 50)`. It sends nothing until
 asked.
 
@@ -905,8 +915,9 @@ the save.
 
 ## method:Tree.refresh
 
-Refreshes every level's viewed pages ([[method:Collection.refresh]]), keeping the
-open state. Resolves when all have answered; rejects with the first failure.
+Refreshes the active keep-ancestors search and each level's viewed pages
+([[method:Collection.refresh]]), keeping the open state. A path search failure
+appears on [[attr:Tree.error]]. A level refresh failure rejects the call.
 
 ## method:Tree.dispose
 
@@ -948,6 +959,12 @@ Signal of the view's filter, applied as [[attr:TreeOptions.filterMode]] says.
 
 Signal of the [[object:SortKey]]s that order siblings within each parent. The key
 is added as a tie-breaker.
+
+## attr:TreeOptions.select
+
+Signal of the fields each level reads, or `undefined` to read every field. It
+may include related paths such as `project/name`, which load through `$expand`
+and `$select` like a collection's. A tree grid sets it from its shown columns.
 
 ## attr:TreeOptions.filterMode
 

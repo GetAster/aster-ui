@@ -1,7 +1,8 @@
 import { signal } from "@preact/signals-core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
-import { openWhen, placeStyle } from "../overlay/anchor.ts";
+import { openWhen, anchorPlace } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 import { monthWeeks, shift, weekBounds } from "./dates.ts";
 
 const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -104,7 +105,7 @@ export function calendarView(state: CalendarState, p: CalendarProps): TemplateRe
   };
   const month = focused.slice(0, 7);
   return html`<div class="aster-calendar aster-popover" popover="manual" role="dialog" aria-modal="true" aria-label=${p.label}
-    id=${p.id} style=${placeStyle(p.anchor)} ${openWhen(true)} @keydown=${dialog}
+    id=${p.id} ${styles(anchorPlace(p.anchor))} ${openWhen(true)} @keydown=${dialog}
     ${ref(() => {
       if (!state.focusPending) return;
       state.focusPending = false;

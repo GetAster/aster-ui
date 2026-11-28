@@ -5,6 +5,8 @@ const PORT = Number(process.env.E2E_PORT ?? 4174);
 
 export default defineConfig({
   testDir: "tests/e2e",
+  // The csp-* specs run under playwright.csp.config.ts, which sends the policy.
+  testIgnore: /csp-.*\.spec\.ts/,
   fullyParallel: true,
   reporter: [["list"]],
   use: {

@@ -9,6 +9,7 @@ export interface ConversationEntry {
   readonly author: string;
   readonly time: string;
   readonly text: string;
+  readonly format?: "markdown";
   readonly kind?: "message" | "note" | "event";
   readonly discussion?: string;
   readonly contexts?: readonly { readonly id: string; readonly label: string }[];
@@ -27,13 +28,15 @@ export interface ConversationAdapter {
   older(request: { scope: string; before: string; signal: AbortSignal }): Promise<ConversationWindow>;
   newer(request: { scope: string; after: string; signal: AbortSignal }): Promise<ConversationWindow>;
   /** Must return the confirmed server entry; replay/idempotency belongs to the adapter. */
-  send?(request: { scope: string; text: string; signal: AbortSignal }): Promise<ConversationEntry>;
+  send?(request: { scope: string; text: string; format?: "markdown"; signal: AbortSignal }): Promise<ConversationEntry>;
 }
 export interface ConversationSessionOptions {
   readonly scope: string;
   readonly title: string;
   readonly adapter: ConversationAdapter;
   readonly maxEntries?: number;
+  /** Use Markdown for outgoing drafts when the adapter can store and return their format. */
+  readonly draftFormat?: "markdown";
 }
 export type ConversationOperation = "open" | "older" | "newer";
 
@@ -44,6 +47,7 @@ export class ConversationSession {
   readonly title: string;
   readonly adapter: ConversationAdapter;
   readonly maxEntries: number;
+  readonly draftFormat: "markdown" | undefined;
   readonly #entries = signal<readonly ConversationEntry[]>([]);
   readonly entries = this.#entries as import("@preact/signals-core").ReadonlySignal<readonly ConversationEntry[]>;
   readonly #busy = signal<ConversationOperation | undefined>(undefined);
@@ -71,6 +75,7 @@ export class ConversationSession {
     const maximum = options.maxEntries ?? 120;
     if (!Number.isInteger(maximum) || maximum < 10) throw new Error("maxEntries must be an integer of at least 10.");
     this.scope = options.scope; this.title = options.title; this.adapter = options.adapter; this.maxEntries = maximum;
+    this.draftFormat = options.draftFormat;
     this.lifetime.defer(() => { this.#generation++; this.#request?.abort(); this.#busy.value = undefined; });
   }
 
@@ -122,7 +127,9 @@ export class ConversationSession {
     this.#sending.value = true; this.#sendError.value = undefined;
     const pending = (async () => {
       try {
-        const entry = await Promise.resolve().then(() => send.call(this.adapter, { scope: this.scope, text, signal: this.lifetime.signal }));
+        const entry = await Promise.resolve().then(() => send.call(this.adapter, {
+          scope: this.scope, text, ...(this.draftFormat ? { format: this.draftFormat } : {}), signal: this.lifetime.signal,
+        }));
         if (this.lifetime.disposed) return false;
         this.receive(entry, protectedIds());
         if (this.draft.peek() === text) this.draft.value = "";

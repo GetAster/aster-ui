@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { lintSource } from "../tools/lint.ts";
 import { ELEMENT_RULES, ROLE_RULES } from "../tools/lint-rules.ts";
@@ -85,6 +86,12 @@ describe("aster-lint CSS", () => {
     expect(rules("app.css", "aster-window.minimap { --aster-pad: 6px; }")).toEqual(["1:css-token"]);
   });
 
+  test("a page may set the documented host properties, such as the title bar's reserved space", () => {
+    expect(rules("app.css", "aster-title-bar { --aster-title-bar-inset-start: 72px; --aster-title-bar-inset-end: 0px; }")).toEqual([]);
+    expect(rules("app.css", ":root { --aster-host-inset-top: 44px; }")).toEqual([]);
+    expect(rules("app.css", "aster-title-bar { --aster-title-bar-height: 40px; }")).toEqual(["1:css-token"]);
+  });
+
   test("nested rules combine with their parent's selector", () => {
     expect(rules("app.css", "aster-grid { & tr { padding: 0; } height: 100%; }")).toEqual(["1:css-restyle"]);
   });
@@ -123,5 +130,129 @@ describe("aster-lint catalogue", () => {
       for (const entry of rule.entries) expect([rule.id, reference.includes(`\n## ${entry}\n`)]).toEqual([rule.id, true]);
       for (const tag of rule.use) expect([rule.id, reference.includes(`\`${tag}\``)]).toEqual([rule.id, true]);
     }
+  });
+});
+
+
+describe("aster-lint consumer command", () => {
+  test("rejects native Lit controls by default and accepts replacements or justified local gaps", () => {
+    const directory = mkdtempSync(join(tmpdir(), "aster-lint-consumer-"));
+    const file = join(directory, "registry.ts");
+    const cli = join(import.meta.dir, "../tools/aster-lint.ts");
+    const run = () => Bun.spawnSync([process.execPath, cli, "--allowances", file], { cwd: directory });
+    try {
+      writeFileSync(file, [
+        'const Controls = html`<label>Find tickets<input type="search" .value=${model.search}></label>',
+        '  <label>Queue<select .value=${model.queue}><option value="all">All tickets</option></select></label>`;',
+        'const header = html`${agent ? html`<select ?disabled=${sending}><option>Public reply</option></select>` : nothing}`;',
+      ].join("\n"));
+      const native = run();
+      expect(native.exitCode).toBe(1);
+      const output = native.stdout.toString();
+      expect(output).toContain("registry.ts:1:42  native-input");
+      expect(output).toContain("registry.ts:2:15  native-select");
+      expect(output).toContain("registry.ts:3:36  native-select");
+      expect(output).toContain("aster-field");
+      expect(output).toContain("aster-select");
+      expect(output).toContain("3 problems");
+
+      writeFileSync(file, [
+        'const Controls = html`<aster-field .model=${search}></aster-field>',
+        '  <aster-select .model=${queue}></aster-select>`;',
+        'const header = html`${agent ? html`<aster-select .model=${mode}></aster-select>` : nothing}`;',
+      ].join("\n"));
+      expect(run().exitCode).toBe(0);
+
+      writeFileSync(file, '// aster-allow native-input: browser credential autofill requires the native password input\nhtml`<input type="password" autocomplete="current-password">`;');
+      const gap = run();
+      expect(gap.exitCode).toBe(0);
+      expect(gap.stdout.toString()).toContain("registry.ts:1  native-input: browser credential autofill");
+      writeFileSync(file, '// aster-allow native-input\nhtml`<input type="password">`;');
+      const unjustified = run();
+      expect(unjustified.exitCode).toBe(1);
+      expect(unjustified.stdout.toString()).toContain("allow-reason");
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("compact actions", () => {
+  test("CLI advice exits zero while a missing icon name exits one", () => {
+    const directory = mkdtempSync(join(tmpdir(), "aster-lint-actions-"));
+    const file = join(directory, "actions.ts");
+    const cli = join(import.meta.dir, "../tools/aster-lint.ts");
+    const run = () => Bun.spawnSync([process.execPath, cli, file], { cwd: directory });
+    try {
+      writeFileSync(file, '// aster-allow role-toolbar: custom toolbar integration\nhtml`<div role="toolbar"><aster-button .label=${"Refresh"}></aster-button></div>`');
+      const advice = run();
+      expect(advice.exitCode).toBe(0);
+      expect(advice.stdout.toString()).toContain("1 recommendation");
+      expect(advice.stdout.toString()).toContain("0 problems");
+      writeFileSync(file, 'html`<aster-button .icon=${actionIcons.copy} .labelled=${false}></aster-button>`');
+      const unnamed = run();
+      expect(unnamed.exitCode).toBe(1);
+      expect(unnamed.stdout.toString()).toContain("icon-button-name");
+    } finally { rmSync(directory, { recursive: true, force: true }); }
+  });
+  test("recommendations do not enter blocking findings", () => {
+    const report = lintSource("view.ts", 'html`<div role="toolbar"><aster-button .label=${"Refresh"}></aster-button></div>`')!;
+    expect(report.findings.map(item => item.rule)).toEqual(["role-toolbar"]);
+    expect(report.recommendations.map(item => item.rule)).toEqual(["prefer-action-icon"]);
+    expect(lintSource("view.ts", 'html`<div role="toolbar"><aster-button .label=${"Save"}></aster-button></div>`')!.recommendations).toEqual([]);
+    expect(lintSource("view.ts", 'html`<aster-button .label=${"Remove"}></aster-button>`')!.recommendations).toEqual([]);
+  });
+  test("literal Lit bindings distinguish empty labels from dynamic labels", () => {
+    const source = (label: string) => 'html`<aster-button .icon=${actionIcons.copy} .labelled=${false} ' + label + '></aster-button>`';
+    expect(lintSource("view.ts", source('.label=${""}'))!.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+    expect(lintSource("view.ts", source('.label=${"Copy"}'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source('.label=${label.value}'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source('label="Copy"'))!.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+    expect(lintSource("view.ts", source('.label="${label}"'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source('.label="Copy ${label}"'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source('${spreadButtonProperties}'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source('.label=${condition ? "Copy" : other}'))!.findings).toEqual([]);
+    expect(lintSource("view.ts", source(''))!.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+    expect(lintSource("view.ts", 'html`<aster-button .icon=${actionIcons.copy}></aster-button>`')!.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+  });
+  test("recommends the built-in selection column for explicit grid selection", () => {
+    const lint = (props: string) => lintSource("view.ts", 'html`<aster-grid ' + props + '></aster-grid>`')!;
+    for (const props of ['.selectable=${true}', '.selection=${selection}']) {
+      const report = lint(props);
+      expect(report.findings).toEqual([]);
+      expect(report.recommendations.map(item => item.rule)).toEqual(["prefer-selection-column"]);
+    }
+    for (const props of [
+      '.collection=${rows}',
+      '.selection=${undefined}',
+      '.selection=${selection} .selectable=${false}',
+      '.selection=${selection} .selectable=${canSelect}',
+      '.selection=${selection} .selectionColumn=${false}',
+      '.selection=${selection} .selectionColumn=${true}',
+      '.selection=${selection} .features=${features}',
+      '.selection=${selection} .expansion=${openEditor}',
+      '${spreadGridProperties} .selectable=${true}',
+    ]) expect(lint(props).recommendations, props).toEqual([]);
+  });
+  test("recommends grid selection in a composition without treating it as an error", () => {
+    const props = { selection: { ref: "model.selection" } };
+    const definition = (extra = {}) => JSON.stringify({ children: { table: { type: "Grid", props: { ...props, ...extra } } } });
+    const report = lintSource("view.ui.json", definition())!;
+    expect(report.findings).toEqual([]);
+    expect(report.recommendations.map(item => item.rule)).toEqual(["prefer-selection-column"]);
+    expect(lintSource("view.ui.json", definition({ selectionColumn: false }))!.recommendations).toEqual([]);
+  });
+  test("composition Button props accept literal names and leave references unknown", () => {
+    const source = (label: string) => 'version: 1\nchildren:\n  copy:\n    type: Button\n    props:\n      icon: { renderer: copy-icon }\n      labelled: false\n' + label;
+    expect(lintSource("view.ui.yaml", source(''))!.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+    expect(lintSource("view.ui.yaml", source('      label: Copy\n'))!.findings).toEqual([]);
+    expect(lintSource("view.ui.yaml", source('      label: { ref: inputs.copyLabel }\n'))!.findings).toEqual([]);
+    expect(lintSource("view.ui.yaml", source('      label: { bind: model.copyLabel }\n'))!.findings).toEqual([]);
+  });
+  test("allowing native markup does not suppress an unnamed hidden SVG button", () => {
+    const report = lintSource("page.html", '<!-- aster-allow native-button: platform integration -->\n<button><svg aria-hidden="true"><path d="M1 1"/></svg></button>')!;
+    expect(report.findings.map(item => item.rule)).toEqual(["icon-button-name"]);
+    expect(lintSource("page.html", '<button><svg aria-hidden="true"><title>Copy</title></svg></button>')!.findings.map(item => item.rule)).toEqual(["icon-button-name", "native-button"]);
+    expect(lintSource("page.html", '<button><svg aria-hidden="true"></svg><span>Copy</span><svg aria-hidden="true"></svg></button>')!.findings.map(item => item.rule)).toEqual(["native-button"]);
   });
 });

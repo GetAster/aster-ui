@@ -22,8 +22,9 @@ computed, immutable and non-nullable rules still apply. See
 The pieces are:
 
 - [[class:Form]], the element, with a `model` and `sections`.
-- [[object:FormSection]], one titled, collapsible group of fields. A section is
-  drawn by an [[class:Section]] (see [[group:layout]]).
+- [[object:FormSection]], one group of fields, titled and collapsible unless it
+  has no title. A titled section is drawn by an [[class:Section]] (see
+  [[group:layout]]).
 - [[type:FormItem]], one entry of a section: a field name, a
   [[object:FormField]] to give it a width or a list of options, or a
   [[object:FormValue]] to show a computed figure beside the fields.
@@ -268,9 +269,10 @@ The form re-renders as the model's state, pending flags, errors and each
 [[object:FormValue]]'s signal change. Its [[attr:Form.policy]] only restricts its own bound controls and guarded
 writes. It never assigns or clears the borrowed model's policy.
 
-Each [[object:FormSection]] becomes an `aster-section`: a heading (at
+Each [[object:FormSection]] with a title becomes an `aster-section`: a heading (at
 `headingLevel`) with a button that collapses it, whose body is a grid of its
-items. See [[class:Section]] for the heading, the collapsing and the ARIA.
+items. A section without a title shows the grid directly, for example inside an
+expanded row. See [[class:Section]] for the heading, the collapsing and the ARIA.
 Every control is drawn with its label above it, or beside it with
 [[attr:Form.titleOrientation]] `"start"`. A string item or
 [[object:FormField]] gets a bound control; a [[object:FormValue]] gets a
@@ -589,6 +591,14 @@ and picker. Checkboxes ignore it. Default: the control's own placeholder.
 const item: FormField = { field: "name", placeholder: "Brand refresh" };
 ```
 
+## attr:FormField.actions
+
+Inside a text field, textarea or tree picker, show a list of
+[[object:FieldAction]] buttons. Use the same objects as
+[[attr:Field.actions]]. The form reports a configuration error if the item
+selects a different kind of control. A read-only display renderer still
+replaces the entire control when configured.
+
 ## attr:FormField.readOnly
 
 Restricts this field to read-only in this host. False cannot relax shared
@@ -648,6 +658,30 @@ A typed editor override: a [[type:FormControlName]] or a
 [[type:FormControlRender]]. Plain data in a composition catalog means the name
 form only.
 
+## attr:FormField.labelled
+
+`false` keeps the field's label as the control's accessible name without
+drawing it, for a field whose surroundings already say what it is. Default
+`true`.
+
+## attr:FormField.trailing
+
+A [[type:View]] drawn beside a text or multiline field, after its frame: a
+button for the field's own action, such as Invite beside a name. JavaScript
+only; a composition catalog rejects it. Other controls ignore it. Default
+`nothing`.
+
+```ts
+{ field: "name", trailing: html`<aster-button .label=${"Invite"} @click=${invite}></aster-button>` }
+```
+
+## attr:FormField.describeValue
+
+An optional JavaScript function for custom controls. It turns the saved value
+into a short plain-text description used for pending changes and Revert. Set it
+when the control stores markup or another value whose raw text is hard to read.
+The description changes only what the Form says about the saved value.
+
 ## type:FormControlName
 
 One of `"text"`, `"number"`, `"date"`, `"check"`, `"select"` or `"picker"`.
@@ -681,7 +715,7 @@ const items: FormItem[] = ["name", { field: "leadId", options: people }, { title
 
 ## object:FormSection
 
-One collapsible group of fields. Its title is its heading.
+One group of fields. Its optional title adds a collapsible heading.
 
 ```ts
 const budget: FormSection = { title: "Budget", columns: 3, open: false, items: ["budget", "spent", { title: "Left", value: left }] };
@@ -689,7 +723,15 @@ const budget: FormSection = { title: "Budget", columns: 3, open: false, items: [
 
 ## attr:FormSection.title
 
-The section's heading. Required. Shown as the [[attr:Section.heading]].
+The section's heading, shown as the [[attr:Section.heading]]. Optional: a
+section without one is drawn as a plain grid of its fields, with no heading and
+no collapsing, for a dialog, a short form whose own heading already names it, or
+an expanded grid row. Binding, validation and [[attr:Form.saveOnEnter]] work the
+same.
+
+```ts
+form.sections = [{ columns: 1, items: ["title", "assigneeId", "due"] }];
+```
 
 ## attr:FormSection.columns
 
@@ -699,11 +741,11 @@ is 1.
 
 ## attr:FormSection.open
 
-`false` starts the section collapsed. Default `true`. It is applied when the
+`false` starts a titled section collapsed. Default `true`. It is applied when the
 form first draws the section, and again only if the value given changes; the
 person's own opening and closing is otherwise kept. An invalid field opens the
 section whatever this says. A collapsed section's heading shows how many of its
-fields have changed.
+fields have changed. Untitled sections are always visible.
 
 ## attr:FormSection.items
 

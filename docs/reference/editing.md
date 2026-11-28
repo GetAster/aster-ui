@@ -645,6 +645,12 @@ It reads without tracking (`peek`), so it isn't reactive.
 
 ## method:EditModel.save
 
+Pass collection changes to `save(deltas)` to include them in the same update
+as the edited fields of an existing record. A reference change can also be
+saved on its own. The caller keeps the collection draft and can clear it
+after the save succeeds. Use `{ link: key }` to attach an existing record or
+`{ unlink: key }` to detach it.
+
 Resolves to a [[object:Saved]] (`key`, `record`, `change`) or `undefined`.
 In order:
 

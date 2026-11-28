@@ -1,7 +1,10 @@
-import { AsterElement, Menu, compositeTypes as t, define, each, uid, type View } from "@getaster/elements";
-import type { Command } from "@getaster/data";
+import { AsterElement, Menu, compositeTypes as t, define, each, preferencesOf, uid, type View } from "@getaster/elements";
+import { Preferences, type Command } from "@getaster/data";
+import { effect, untracked, type Signal } from "@preact/signals-core";
 import { html, svg, nothing } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
 import { ConversationSession, type ConversationEntry, type ConversationSessionOptions } from "./session.ts";
+import { composerOptions, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
 
 export interface ConversationPassage {
   readonly scope: string;
@@ -34,11 +37,14 @@ export class ConversationPane extends AsterElement {
   readonly #auto = this.prop(true);
   readonly #focusEnabled = this.prop(false);
   readonly #readingOnly = this.prop(false);
+  readonly #composer = this.prop<false | ConversationComposerOptions | undefined>(undefined);
+  readonly #draftMode = this.prop<Signal<DraftMode> | undefined>(undefined);
   #restoreGeneration = 0;
   #selectionRange: Range | undefined;
   #anchor: Anchor | undefined;
   #ids: readonly string[] = [];
   #programmatic: number | undefined;
+  #scrollTop = 0;
   #resize: ResizeObserver | undefined;
   #selectedTarget: string | undefined;
   #scroller: HTMLElement | undefined;
@@ -59,6 +65,10 @@ export class ConversationPane extends AsterElement {
   set focusEnabled(value: boolean) { this.#focusEnabled.value = value; }
   get readingOnly(): boolean { return this.#readingOnly.value; }
   set readingOnly(value: boolean) { this.#readingOnly.value = value; }
+  get composer() { return this.#composer.value; }
+  set composer(value: false | ConversationComposerOptions | undefined) { this.#composer.value = value; }
+  get draftMode() { return this.#draftMode.value; }
+  set draftMode(value: Signal<DraftMode> | undefined) { this.#draftMode.value = value; }
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -85,6 +95,7 @@ export class ConversationPane extends AsterElement {
   /** Restore after a hidden region or responsive layout becomes visible. */
   restore(): void { requestAnimationFrame(() => { if (this.isConnected) this.#restore(); }); }
   focusReading(): void { this.#scroller?.focus({ preventScroll: true }); this.restore(); }
+  focusComposer(): void { this.querySelector<HTMLElement>("aster-markdown-composer, .ac-composer textarea")?.focus({ preventScroll: true }); }
   location(): ConversationReadingLocation {
     this.#capture();
     return { ...(this.#anchor ? { entryId: this.#anchor.id } : {}), offset: this.#anchor?.offset ?? 0, following: this.#following.peek() };
@@ -129,17 +140,58 @@ export class ConversationPane extends AsterElement {
         <ol class="ac-entries">${each(entries, entry => entry.id, entry => html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} tabindex="-1" aria-label=${`${entry.author}, ${entry.time}`}><header><strong>${entry.author}</strong><time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">Internal note</span>` : nothing}</header>
           <div class="ac-message-controls" role="group" aria-label=${`Actions for ${entry.author}’s message`}>
             <button type="button" aria-label="Copy message" title="Copy message" @click=${() => void this.#copyText(entry.text, "Message copied.")}>${messageIcons.copy}</button>
-            ${!this.#readingOnly.value && session.adapter.send && entry.kind !== "event" ? html`<button type="button" aria-label="Reply to conversation" title="Reply to conversation" @click=${() => this.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus({ preventScroll: true })}>${messageIcons.reply}</button>` : nothing}
+            ${!this.#readingOnly.value && this.composer !== false && session.adapter.send && entry.kind !== "event" ? html`<button type="button" aria-label="Reply to conversation" title="Reply to conversation" @click=${() => this.focusComposer()}>${messageIcons.reply}</button>` : nothing}
           </div>
-          ${renderer ? renderer(entry) : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
+          ${renderer ? renderer(entry) : entry.format === "markdown"
+            ? html`<aster-conversation-markdown .text=${entry.text}></aster-conversation-markdown>`
+            : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
           <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>Read discussion →</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
         </article></li>`)}</ol>
         ${!entries.length && !busy && !session.error.value ? html`<p class="ac-empty">No messages in this conversation.</p>` : nothing}
         ${session.hasNewer.value ? html`<div class="ac-edge"><button type="button" ?disabled=${!!busy} @click=${() => this.#newer()}>Load newer messages</button></div>` : nothing}
       </div>
       <div class="ac-feedback"><aster-progress-status .busy=${!!busy} .error=${session.error.value} .pendingText=${busy === "older" ? "Loading earlier history…" : "Loading conversation…"} .completeText=${"History updated"} .reserveSpace=${true}></aster-progress-status>${session.error.value ? html`<button type="button" @click=${() => session.retry(this.#protectedIds())}>Retry history</button>` : nothing}${this.#arrivals.value ? html`<button type="button" @click=${() => this.#latest()}>${this.#arrivals.value} new ${this.#arrivals.value === 1 ? "message" : "messages"} · View latest ↓</button>` : nothing}${this.#selection.value && this.#passages.value ? html`<div class="ac-selection"><span>Text selected</span><button type="button" aria-haspopup="menu" @click=${(event: MouseEvent) => this.#showSelectionMenu(event.currentTarget as HTMLElement)}>Selection actions</button><button type="button" aria-label="Dismiss passage action" @click=${() => { this.#selection.value = undefined; }}>×</button></div>` : nothing}</div>
-      ${this.#readingOnly.value ? nothing : html`<form class="ac-composer" @submit=${(event: Event) => { event.preventDefault(); void this.#send(); }}><label>Reply to ${session.title}<textarea aria-label=${`Reply to ${session.title}`} rows="2" .value=${session.draft.value} @input=${(event: Event) => { session.draft.value = (event.target as HTMLTextAreaElement).value; }}></textarea></label><footer><span>Your draft stays with this conversation</span><button type="submit" ?disabled=${!session.adapter.send || session.sending.value || !session.draft.value.trim()}>${session.sending.value ? "Sending…" : "Send reply ↗"}</button></footer>${session.sendError.value ? html`<p role="alert" class="ac-error">${session.sendError.value} Your draft is retained.</p>` : nothing}</form>`}
+      ${this.#readingOnly.value || this.composer === false ? nothing : this.#compose(session, this.composer)}
       <span class="ac-sr" role="status" aria-live="polite">${this.#status.value}</span><aster-menu class="ac-selection-menu"></aster-menu>`;
+  }
+
+  #compose(session: ConversationSession, options: ConversationComposerOptions | undefined): View {
+    const expanded = !!options?.focus && this.#focusEnabled.value && !!session.adapter.send;
+    const markdown = session.draftFormat === "markdown";
+    const secondary = options?.secondaryAction;
+    const actionError = secondary?.error.value;
+    const label = options?.draftLabel ?? `Reply to ${session.title}`;
+    const shortcuts = {
+      capture: true,
+      handleEvent: (event: KeyboardEvent) => {
+        if (event.key !== "Enter" || !(event.ctrlKey || event.metaKey) || event.isComposing || event.keyCode === 229) return;
+        if (!(event.target as Element).closest("textarea,[contenteditable]")) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (session.adapter.send && !session.sending.peek()) void this.#send();
+      },
+    };
+    const actions = html`
+      ${expanded ? html`<aster-button class="ac-compose-expand" .size=${"sm"} .labelled=${false}
+        .label=${"Open focused composer"} .popup=${"dialog"} .icon=${expandComposerIcon}
+        @click=${(event: MouseEvent) => this.emit("conversation-focus", {
+          pane: this, opener: event.currentTarget as HTMLElement, composing: true,
+        })}></aster-button>` : nothing}
+      ${secondary ? html`<aster-button .size=${"sm"} .label=${secondary.label} .busy=${secondary.busy}
+        .reason=${secondary.reason.value} .disabled=${session.sending.value}
+        @click=${() => void secondary.execute().catch(() => {})}></aster-button>` : nothing}
+      <aster-button .type=${"submit"} .tone=${"primary"} .size=${"sm"}
+        .label=${session.sending.value ? "Sending…" : options?.sendLabel ?? "Send reply ↗"}
+        .disabled=${!session.adapter.send || session.sending.value || !session.draft.value.trim()}></aster-button>`;
+    return html`<form class="ac-composer" data-tone=${options?.tone ?? nothing} @submit=${(event: Event) => { event.preventDefault(); void this.#send(); }}
+      @keydown=${options || markdown ? shortcuts : nothing}>
+      ${markdown ? html`<aster-markdown-composer .session=${session} .options=${options} .mode=${this.draftMode} .actions=${actions}></aster-markdown-composer>`
+        : html`${keyed(session, keyed(label, html`<label><span class="ac-compose-label">${label}</span><span class="ac-compose-editor"><textarea aria-label=${label} rows="2"
+          .value=${session.draft.value} @input=${(event: Event) => { session.draft.value = (event.target as HTMLTextAreaElement).value; }}></textarea></span></label>`))}
+          <footer><div class="ac-compose-actions">${actions}</div></footer>`}
+      ${actionError !== undefined ? html`<p role="alert" class="ac-error">${actionError instanceof Error ? actionError.message : "The action could not be completed."}</p>` : nothing}
+      ${session.sendError.value ? html`<p role="alert" class="ac-error">${session.sendError.value} Your draft is retained.</p>` : nothing}
+    </form>`;
   }
 
   protected override updated(): void {
@@ -188,17 +240,22 @@ export class ConversationPane extends AsterElement {
   }
   #setScroll(top: number): void {
     if (!this.#scroller) return;
-    this.#scroller.scrollTop = top; this.#programmatic = this.#scroller.scrollTop;
+    this.#scroller.scrollTop = top; this.#programmatic = this.#scrollTop = this.#scroller.scrollTop;
   }
   #scroll(): void {
     const scroller = this.#scroller;
     if (!scroller) return;
     if (this.#programmatic !== undefined && Math.abs(scroller.scrollTop - this.#programmatic) < 1) { this.#programmatic = undefined; return; }
     this.#programmatic = undefined;
+    const direction = Math.sign(scroller.scrollTop - this.#scrollTop);
+    this.#scrollTop = scroller.scrollTop;
     this.#following.value = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 24 && !this.#session.peek()?.hasNewer.peek();
     if (this.#following.peek()) this.#arrivals.value = 0;
     this.#capture();
-    if (this.#auto.peek() && scroller.scrollTop < 60) void this.#older();
+    if (this.#auto.peek() && !this.#session.peek()?.error.peek()) {
+      if (direction < 0 && scroller.scrollTop < 240) void this.#older();
+      else if (direction > 0 && scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop < 240) void this.#newer();
+    }
   }
   #protectedIds(): readonly string[] {
     const ids = new Set<string>();
@@ -300,6 +357,8 @@ export class ConversationReader extends AsterElement {
     entryRenderer: t.optional(t.custom("conversation entry renderer", (value): value is ConversationEntryRenderer => typeof value === "function", { asterType: "function" })),
     autoLoadHistory: t.optional(t.boolean),
     focusModeEnabled: t.optional(t.boolean),
+    composer: composerOptions,
+    preferences: t.optional(t.instance(Preferences)),
     readerActions: t.optional(t.custom("focused reader command provider", (value): value is ConversationReaderActions => typeof value === "function", { asterType: "function" })),
   });
   readonly #session = this.prop<ConversationSession | undefined>(undefined);
@@ -312,12 +371,16 @@ export class ConversationReader extends AsterElement {
   readonly #busy = this.prop(false);
   readonly #error = this.prop<string | undefined>(undefined);
   readonly #focusEnabled = this.prop(true);
+  readonly #composer = this.prop<false | ConversationComposerOptions | undefined>(undefined);
+  readonly #draftMode = this.prop<DraftMode>("rich");
+  readonly #preferences = this.prop<Preferences | undefined>(undefined);
+  readonly #focusedComposer = this.prop(false);
   readonly #readerActions = this.prop<ConversationReaderActions | undefined>(undefined);
   readonly #readerSession = this.prop<ConversationSession | undefined>(undefined);
   readonly #readerOpen = this.prop(false);
   readonly #readerTitleId = uid("ac-reader");
   readonly #readerLocations = new Map<string, ConversationReadingLocation>();
-  #readerOrigin: { pane: ConversationPane; location: ConversationReadingLocation; opener: HTMLElement | null } | undefined;
+  #readerOrigin: { pane: ConversationPane; location: ConversationReadingLocation; opener: HTMLElement | null; composing: boolean } | undefined;
   #focusGeneration = 0;
   #request: AbortController | undefined;
   #generation = 0;
@@ -335,6 +398,18 @@ export class ConversationReader extends AsterElement {
   set autoLoadHistory(value: boolean) { this.#auto.value = value; }
   get focusModeEnabled(): boolean { return this.#focusEnabled.value; }
   set focusModeEnabled(value: boolean) { this.#focusEnabled.value = value; if (!value) this.closeReader(); }
+  get composer() { return this.#composer.value; }
+  set composer(value: false | ConversationComposerOptions | undefined) {
+    if (!composerOptions.validate(value)) throw new TypeError("Invalid conversation composer options.");
+    if (this.#focusedComposer.peek() && (!value || !value.focus)) this.closeReader();
+    this.#composer.value = value;
+  }
+  /** Where the composer's mode is remembered. Default: the nearest provided preferences, else this browser's storage. */
+  get preferences(): Preferences { return this.#preferences.value ?? preferencesOf(this); }
+  set preferences(value: Preferences | undefined) {
+    this.#preferences.value = value;
+    if (this.isConnected) this.#draftMode.value = readDraftMode(this.preferences);
+  }
   get readerActions(): ConversationReaderActions | undefined { return this.#readerActions.value; }
   set readerActions(value: ConversationReaderActions | undefined) { this.#readerActions.value = value; }
   get contextCount(): number { return this.#contexts.peek().length; }
@@ -346,7 +421,9 @@ export class ConversationReader extends AsterElement {
   }
 
   override connectedCallback(): void {
+    this.#draftMode.value = readDraftMode(this.preferences);
     super.connectedCallback();
+    this.onDisconnect(effect(() => rememberDraftMode(untracked(() => this.preferences), this.#draftMode.value)));
     const context = (event: Event) => {
       const { entry, scope, pane } = (event as CustomEvent<{ entry: ConversationEntry; scope: string; pane: ConversationPane }>).detail;
       const provider = this.#context.peek(); if (provider) void this.#open(signal => provider(entry, scope, signal), pane, entry.id);
@@ -356,17 +433,23 @@ export class ConversationReader extends AsterElement {
       const provider = this.#passage.peek(); if (provider) void this.#open(signal => provider(passage, signal), pane, passage.entry.id, true);
     };
     this.addEventListener("conversation-context", context); this.addEventListener("conversation-passage", passage);
-    const focus = (event: Event) => { const { pane, opener } = (event as CustomEvent<{ pane: ConversationPane; opener: HTMLElement }>).detail; this.showReader(pane.session?.scope, opener); };
+    const focus = (event: Event) => {
+      const { pane, opener, composing } = (event as CustomEvent<{ pane: ConversationPane; opener: HTMLElement; composing?: boolean }>).detail;
+      this.showReader(pane.session?.scope, opener, composing);
+    };
     this.addEventListener("conversation-focus", focus);
     this.onDisconnect(() => { this.removeEventListener("conversation-context", context); this.removeEventListener("conversation-passage", passage); this.removeEventListener("conversation-focus", focus); this.#reset(); });
   }
 
-  /** Opens a reading-only view of the active discussion or an explicitly retained scope. */
-  showReader(scope = this.#trail.peek().at(-1) ?? this.#session.peek()?.scope, opener: HTMLElement | null = document.activeElement as HTMLElement | null): void {
+  /** Opens the focused view of the active or retained discussion. */
+  showReader(scope = this.#trail.peek().at(-1) ?? this.#session.peek()?.scope, opener: HTMLElement | null = document.activeElement as HTMLElement | null, compose = false): void {
     if (!this.#focusEnabled.peek() || !scope || this.#readerOpen.peek()) return;
     const pane = [...this.querySelectorAll<ConversationPane>("aster-conversation-pane:not(.ac-reader-pane)")].find(item => item.session?.scope === scope);
     if (!pane?.session) throw new Error("Open the conversation before opening its focused reader.");
-    this.#readerOrigin = { pane, location: pane.location(), opener };
+    const options = this.#composer.peek();
+    const composing = compose && !!(options && options.focus && pane.session.adapter.send);
+    this.#readerOrigin = { pane, location: pane.location(), opener, composing };
+    this.#focusedComposer.value = composing;
     this.#readerSession.value = pane.session; this.#readerOpen.value = true;
     const generation = ++this.#focusGeneration;
     queueMicrotask(() => {
@@ -375,7 +458,10 @@ export class ConversationReader extends AsterElement {
       dialog.showModal();
       const reader = this.querySelector<ConversationPane>(".ac-reader-pane")!;
       const location = this.#readerLocations.get(scope) ?? this.#readerOrigin!.location;
-      void reader.restoreLocation(location).then(() => { if (generation === this.#focusGeneration && this.#readerOpen.peek()) reader.focusReading(); });
+      void reader.restoreLocation(location).then(() => {
+        if (generation !== this.#focusGeneration || !this.#readerOpen.peek()) return;
+        if (composing) reader.focusComposer(); else reader.focusReading();
+      });
     });
   }
   closeReader(): void {
@@ -388,13 +474,22 @@ export class ConversationReader extends AsterElement {
     const session = this.#readerSession.peek(), pane = this.querySelector<ConversationPane>(".ac-reader-pane");
     if (session && pane) this.#readerLocations.set(session.scope, pane.location());
     const origin = this.#readerOrigin; this.#readerOrigin = undefined;
-    this.#readerOpen.value = false; const generation = ++this.#focusGeneration;
+    this.#readerOpen.value = false; this.#focusedComposer.value = false; const generation = ++this.#focusGeneration;
     if (!origin) return;
     await origin.pane.restoreLocation(origin.location);
     if (generation !== this.#focusGeneration) return;
     if (origin.opener?.isConnected) origin.opener.focus({ preventScroll: true });
+    else if (origin.composing) requestAnimationFrame(() => {
+      if (generation === this.#focusGeneration) origin.pane.querySelector<HTMLElement>(".ac-compose-expand")?.focus();
+    });
     else origin.pane.focusReading();
   }
+
+  readonly #focusKeys = (event: KeyboardEvent): void => {
+    if (!this.#focusedComposer.peek() || event.key !== "Escape" || event.defaultPrevented || event.isComposing) return;
+    event.preventDefault();
+    this.closeReader();
+  };
 
   returnToSource(): void {
     this.#request?.abort(); this.#generation++; this.#busy.value = false;
@@ -406,19 +501,22 @@ export class ConversationReader extends AsterElement {
   protected render(): View {
     const trail = this.#trail.value, active = trail.at(-1), session = this.#session.value;
     const focused = this.#readerSession.value;
-    const pane = (value: ConversationSession, root: boolean) => html`<aster-conversation-pane class=${root ? "ac-main" : "ac-context-pane"} ?hidden=${!root && active !== value.scope} .session=${value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value} .contextEnabled=${!!this.#context.value} .passagesEnabled=${!!this.#passage.value} .focusEnabled=${this.#focusEnabled.value}></aster-conversation-pane>`;
+    const composing = this.#focusedComposer.value;
+    const pane = (value: ConversationSession, root: boolean) => html`<aster-conversation-pane class=${root ? "ac-main" : "ac-context-pane"} ?hidden=${!root && active !== value.scope} .session=${value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value} .contextEnabled=${!!this.#context.value} .passagesEnabled=${!!this.#passage.value} .focusEnabled=${this.#focusEnabled.value}
+      .readingOnly=${composing && focused === value} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>`;
     return html`<div class="ac-reader" ?data-context=${!!active}>
       ${session ? pane(session, true) : nothing}
       <section class="ac-context" ?hidden=${!active} aria-label="Focused discussion"><div class="ac-return"><button type="button" @click=${() => this.returnToSource()}>← ${trail.length > 1 ? "Return to source discussion" : "Return to reading position"}</button><button type="button" aria-label="Return from discussion" @click=${() => this.returnToSource()}>×</button></div>${each(this.#contexts.value, item => item.key, item => pane(item.session, false))}</section>
     </div><div class="ac-reader-feedback"><aster-progress-status .busy=${this.#busy.value} .error=${this.#error.value} .pendingText=${"Opening discussion…"} .completeText=${"Discussion opened"} .reserveSpace=${false}></aster-progress-status></div>
-    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()}><header class="ac-focus-toolbar"><div><p class="ac-kicker">Focused reading</p><h2 id=${this.#readerTitleId}>${focused?.title ?? "Conversation"}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${"Reader actions"}></aster-command-bar><button type="button" class="ac-reader-close" aria-label="Close focused reader" title="Close focused reader (Escape)" @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value} .readingOnly=${true}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">Escape to return · Your reply draft stays in the conversation</footer></dialog>`;
+    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()} @keydown=${this.#focusKeys}><header class="ac-focus-toolbar"><div><p class="ac-kicker">${composing ? "Focused reply" : "Focused reading"}</p><h2 id=${this.#readerTitleId}>${focused?.title ?? "Conversation"}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${"Reader actions"}></aster-command-bar><button type="button" class="ac-reader-close" aria-label="Close focused reader" title="Close focused reader (Escape)" @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value}
+      .readingOnly=${!composing} .focusEnabled=${false} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">Escape to return</footer></dialog>`;
   }
   protected override updated(): void {
     if (this.#root !== this.#session.peek()) this.#root = this.#session.peek();
     for (const pane of this.querySelectorAll<ConversationPane>("aster-conversation-pane")) if (!pane.hidden) pane.restore();
   }
   #reset(): void {
-    this.#readerOrigin = undefined; this.#focusGeneration++; this.closeReader(); this.#readerOpen.value = false; this.#readerSession.value = undefined; this.#readerLocations.clear();
+    this.#readerOrigin = undefined; this.#focusGeneration++; this.closeReader(); this.#readerOpen.value = false; this.#focusedComposer.value = false; this.#readerSession.value = undefined; this.#readerLocations.clear();
     this.#generation++; this.#request?.abort(); this.#request = undefined; this.#busy.value = false;
     for (const context of this.#contexts.peek()) context.session.dispose();
     this.#contexts.value = []; this.#trail.value = []; this.#returnFocus = []; this.#error.value = undefined;

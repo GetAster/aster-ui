@@ -5,8 +5,25 @@ import { parseCsdl } from "../schema/csdl.ts";
 import type { Entity, Schema, Value } from "../schema/model.ts";
 import type { KeyValues } from "../store/keys.ts";
 import type { StoredRecord } from "../store/store.ts";
-import type { Method, ODataRequest, ODataResponse, Transport } from "../transport.ts";
-import { errorFromResponse } from "./errors.ts";
+import { NetworkError, type Method, type ODataRequest, type ODataResponse, type Transport } from "../transport.ts";
+import { errorFromResponse, type ODataError } from "./errors.ts";
+import { serviceLinks, type ContinuationResolver } from "./links.ts";
+import { toRecord } from "./records.ts";
+import {
+  DEFAULT_LIMITS,
+  DeltaExpiredError,
+  parsePage,
+  parseRetryAfter,
+  RetryLaterError,
+  TrackingProtocolError,
+  utf8Length,
+  type TrackedBaseline,
+  type TrackedChange,
+  type TrackedDelta,
+  type TrackedRowData,
+  type TrackingLimits,
+  type TrackingRefusal,
+} from "./tracking.ts";
 
 export interface Page {
   readonly records: readonly StoredRecord[];
@@ -16,26 +33,125 @@ export interface Page {
   readonly estimated?: boolean;
 }
 
-/** Instance annotations aster-odata writes (`Aster.Data.V1`, alias `AsterData`). */
+/** Instance annotation aster-odata writes (`Aster.Data.V1`, alias `AsterData`). */
 const COUNT_ESTIMATED = ["@AsterData.CountEstimated", "@Aster.Data.V1.CountEstimated"];
-const HIDDEN = ["@AsterData.Hidden", "@Aster.Data.V1.Hidden"];
 
 const ACCEPT = "application/json;odata.metadata=minimal;IEEE754Compatible=true";
 
-/** OData 4.01 over a transport. Every failure is an `ODataError`. */
+/**
+ * Where continuation links (`@odata.nextLink`, `@odata.deltaLink`) may lead.
+ * `serviceRoot` admits absolute and root-relative links under it;
+ * `continuation` replaces the rule outright. With neither (and a transport
+ * that declares no root) only service-relative links pass.
+ */
+export interface ODataSourceOptions {
+  readonly serviceRoot?: string;
+  readonly continuation?: ContinuationResolver;
+}
+
+/** A transport built for one service root, which its links may name. */
+export type ServiceTransport = Transport & { readonly serviceRoot?: string };
+
+/** OData 4.01 over a transport. A failure is an `ODataError`, or whatever the transport itself raises (a `NetworkError` from `fetchTransport`). */
 export class ODataSource {
   readonly schema: Schema;
   readonly #transport: Transport;
+  readonly #resolve: ContinuationResolver;
+  readonly #observers = new Set<(outcome: "answered" | "unreachable") => void>();
 
-  constructor(schema: Schema, transport: Transport) {
+  constructor(schema: Schema, transport: Transport, options: ODataSourceOptions = {}) {
     this.schema = schema;
     this.#transport = transport;
+    this.#resolve = options.continuation ?? serviceLinks(options.serviceRoot ?? (transport as ServiceTransport).serviceRoot);
   }
 
-  static async connect(transport: Transport): Promise<ODataSource> {
+  static async connect(transport: Transport, options: ODataSourceOptions = {}): Promise<ODataSource> {
     const res = await transport({ method: "GET", url: "$metadata", headers: { accept: "application/json" } });
     if (res.status !== 200) throw errorFromResponse(res.status, res.body);
-    return new ODataSource(parseCsdl(JSON.parse(res.body)), transport);
+    return new ODataSource(parseCsdl(JSON.parse(res.body)), transport, options);
+  }
+
+  /**
+   * Hears every request's outcome: `"answered"` for any HTTP response (4xx and
+   * 5xx included), `"unreachable"` for a `NetworkError`. Aborts and other
+   * failures are not reported. Returns the unsubscribe.
+   */
+  observe(listener: (outcome: "answered" | "unreachable") => void): () => void {
+    this.#observers.add(listener);
+    return () => void this.#observers.delete(listener);
+  }
+
+  /** A continuation link as the service-relative URL the transport takes; throws `LinkBoundaryError` outside the boundary. */
+  resolveLink(link: string): string {
+    return this.#resolve(link);
+  }
+
+  /**
+   * A tracked baseline: the query read in full with `Prefer:
+   * odata.track-changes`, every `@odata.nextLink` followed. Resolves with
+   * the final page's delta link, or, when the service declines, the rows of
+   * the ordinary read and its reason.
+   */
+  async trackedRead(query: Query, options: { signal?: AbortSignal; limits?: TrackingLimits } = {}): Promise<TrackedBaseline> {
+    if (query.relationship || query.compute?.length) throw new Error("a tracked query is one set read without a relationship or $compute");
+    const qs = toQueryString(query, this.schema);
+    const first = await this.#sequence(qs ? `${query.set}?${qs}` : query.set, query.set, options);
+    return first.delta === undefined
+      ? { tracked: false, rows: first.rows, refusal: first.refusal ?? { message: "the service returned no delta link" } }
+      : { tracked: true, rows: first.rows, deltaLink: first.delta };
+  }
+
+  /**
+   * Everything that changed since `deltaLink`, from all of its pages. The
+   * successor link comes only from the final page, which may be empty. A
+   * 410 is a `DeltaExpiredError`; 429 and 503 are `RetryLaterError`s.
+   */
+  async changes(deltaLink: string, options: { set: string; signal?: AbortSignal; limits?: TrackingLimits }): Promise<TrackedDelta> {
+    const sequence = await this.#sequence(deltaLink, options.set, options);
+    if (sequence.delta === undefined) throw new TrackingProtocolError("successor", "the final page carried no delta link");
+    return { changes: sequence.changes, deltaLink: sequence.delta };
+  }
+
+  async #sequence(
+    first: string,
+    set: string,
+    options: { signal?: AbortSignal; limits?: TrackingLimits },
+  ): Promise<{ rows: TrackedRowData[]; changes: TrackedChange[]; delta: string | undefined; refusal: TrackingRefusal | undefined }> {
+    const type = this.schema.set(set).type;
+    const maxPages = options.limits?.maxPages ?? DEFAULT_LIMITS.maxPages;
+    const maxBytes = options.limits?.maxBytes ?? DEFAULT_LIMITS.maxBytes;
+    let url = this.#resolve(first);
+    const seen = new Set([url]);
+    const changes: TrackedChange[] = [];
+    let refusal: TrackingRefusal | undefined;
+    let bytes = 0;
+    for (let pages = 1; ; pages++) {
+      const res = await this.#raw("GET", url, undefined, { prefer: "odata.track-changes" }, options.signal);
+      if (res.status >= 400) throw trackedError(res, this.#resolve);
+      bytes += utf8Length(res.body);
+      if (bytes > maxBytes) throw new TrackingProtocolError("bytes", `tracked read exceeded ${maxBytes} bytes`);
+      let json: unknown;
+      try {
+        json = JSON.parse(res.body);
+      } catch {
+        throw new TrackingProtocolError("shape", "response is not JSON");
+      }
+      if (typeof json !== "object" || json === null || Array.isArray(json)) throw new TrackingProtocolError("shape", "response is not an object");
+      const page = parsePage(json as Record<string, unknown>, type, set);
+      if (pages === 1) refusal = page.refusal;
+      changes.push(...page.changes);
+      if (page.next !== undefined) {
+        if (page.delta !== undefined) throw new TrackingProtocolError("successor", "a page carried both a next link and a delta link");
+        if (pages >= maxPages) throw new TrackingProtocolError("pages", `tracked read exceeded ${maxPages} pages`);
+        url = this.#resolve(page.next);
+        if (seen.has(url)) throw new TrackingProtocolError("cycle", "a continuation link repeats an earlier page");
+        seen.add(url);
+        continue;
+      }
+      const rows = new Map<string, TrackedRowData>();
+      for (const c of changes) if (c.kind === "upsert") rows.set(c.row.key, c.row);
+      return { rows: [...rows.values()], changes, delta: page.delta === undefined ? undefined : this.#resolve(page.delta), refusal };
+    }
   }
 
   /**
@@ -50,7 +166,7 @@ export class ODataSource {
     const single = nav && !nav.collection;
     if (single && (query.filter || query.orderBy?.length)) throw new Error("filtering or sorting a to-one relationship window is unsupported; use a parent via criterion for membership");
     const compiled = toQueryString(query, this.schema);
-    const options = single ? compiled.split("&").filter((option) => (option.startsWith("$select=") || option.startsWith("$compute="))) : [compiled];
+    const options = single ? compiled.split("&").filter((option) => (option.startsWith("$select=") || option.startsWith("$compute=") || option.startsWith("$expand="))) : [compiled];
     if (!single) {
       if (range.skip) options.push(`$skip=${range.skip}`);
       if (range.top !== undefined) options.push(`$top=${range.top}`);
@@ -61,7 +177,7 @@ export class ODataSource {
     const path = relationship ? `${this.#entityUrl(relationship.set, relationship.key)}/${encodeURIComponent(relationship.navigation)}` : query.set;
     let body = await this.#json("GET", qs ? `${path}?${qs}` : path, undefined, headers, range.signal);
     if (single) {
-      const record = toRecord(body);
+      const record = toRecord(body, query.select);
       const present = this.schema.set(query.set).type.key.every((field) => record.entity[field] !== undefined && record.entity[field] !== null);
       return { records: present && !range.skip && range.top !== 0 ? [record] : [], count: present ? 1 : 0 };
     }
@@ -70,10 +186,10 @@ export class ODataSource {
     const records: StoredRecord[] = [];
     for (;;) {
       const value = Array.isArray(body.value) ? (body.value as Record<string, unknown>[]) : [];
-      records.push(...value.map(toRecord));
+      records.push(...value.map(value => toRecord(value, query.select)));
       const next = body["@odata.nextLink"];
       if (typeof next !== "string" || (range.top !== undefined && records.length >= range.top)) break;
-      body = await this.#json("GET", relativeToRoot(next, relationship?.set ?? query.set), undefined, undefined, range.signal);
+      body = await this.#json("GET", this.#resolve(next), undefined, undefined, range.signal);
     }
     return {
       records: range.top === undefined ? records : records.slice(0, range.top),
@@ -105,7 +221,7 @@ export class ODataSource {
       if (Array.isArray(body.value)) values.push(...body.value as Record<string, unknown>[]);
       const next = body["@odata.nextLink"];
       if (typeof next !== "string") break;
-      body = await this.#json("GET", relativeToRoot(next, set));
+      body = await this.#json("GET", this.#resolve(next));
     }
     return values.map((row) => {
       const out: Record<string, Value> = {};
@@ -126,8 +242,8 @@ export class ODataSource {
 
   /**
    * PATCH with `If-Match`; returns the updated record. `deltas` carries
-   * owned collections' changes as `<navigation>@delta`, so the record and
-   * its children change in one request, all or nothing.
+   * child or reference changes as `<navigation>@delta`, so the record and
+   * its relationships change in one request, all or nothing.
    */
   async update(set: string, key: KeyValues, changes: Entity, etag: string | undefined, deltas: Deltas = {}): Promise<StoredRecord> {
     const type = this.schema.set(set).type;
@@ -145,9 +261,11 @@ export class ODataSource {
     );
   }
 
-  /** An entry of `@delta`: a removal by `@id`, or values with any children inserted under it. */
+  /** Encode a reference change or an owned child's edit in an `@delta`. */
   #deltaEntry(set: string, entry: DeltaEntry): unknown {
     if ("removed" in entry) return { "@removed": { reason: "deleted" }, "@id": this.#entityUrl(set, entry.removed) };
+    if ("link" in entry) return { "@id": this.#entityUrl(set, entry.link) };
+    if ("unlink" in entry) return { "@removed": { reason: "changed" }, "@id": this.#entityUrl(set, entry.unlink) };
     const type = this.schema.set(set).type;
     const out: Record<string, unknown> = { ...entry.values };
     for (const [nav, children] of Object.entries(entry.nested ?? {})) {
@@ -192,6 +310,12 @@ export class ODataSource {
   }
 
   async #send(method: Method, url: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<ODataResponse> {
+    const res = await this.#raw(method, url, body, headers, signal);
+    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag);
+    return res;
+  }
+
+  async #raw(method: Method, url: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<ODataResponse> {
     const request: ODataRequest = {
       method,
       url,
@@ -203,22 +327,40 @@ export class ODataSource {
       },
       ...(body === undefined ? {} : { body }),
     };
-    const res = await this.#transport(request);
-    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag);
+    let res: ODataResponse;
+    try {
+      res = await this.#transport(request);
+    } catch (e) {
+      if (e instanceof NetworkError) this.#notify("unreachable");
+      throw e;
+    }
+    this.#notify("answered");
     return res;
+  }
+
+  /** Tells each observer; one that throws is reported and never changes the request's result. */
+  #notify(outcome: "answered" | "unreachable"): void {
+    for (const o of [...this.#observers]) {
+      try {
+        o(outcome);
+      } catch (error) {
+        reportObserverError(error);
+      }
+    }
   }
 }
 
 /**
- * One change to an owned child in a deep update: its key and changed values,
- * a new child's values (with its own new children by navigation), or a
- * removal by key.
+ * One change in a deep update: write or delete an owned child, or link or
+ * unlink an existing record in a collection.
  */
 export type DeltaEntry =
   | { readonly values: Entity; readonly nested?: Readonly<Record<string, readonly DeltaEntry[]>> }
-  | { readonly removed: KeyValues };
+  | { readonly removed: KeyValues }
+  | { readonly link: KeyValues }
+  | { readonly unlink: KeyValues };
 
-/** Deep update changes by owned navigation. */
+/** Deep update changes by collection navigation. */
 export type Deltas = Readonly<Record<string, readonly DeltaEntry[]>>;
 
 /**
@@ -229,27 +371,31 @@ function ifMatch(etag: string | undefined): Record<string, string> {
   return etag !== undefined ? { "if-match": etag } : {};
 }
 
-/** Next links are absolute; the transport takes URLs relative to the service root. */
-function relativeToRoot(link: string, set: string): string {
-  const at = link.lastIndexOf(`/${set}`);
-  return at < 0 ? link : link.slice(at + 1);
+/** 410 and 429/503 get their own types; the rest are ordinary `ODataError`s. */
+function trackedError(res: ODataResponse, resolve: ContinuationResolver): ODataError {
+  const base = errorFromResponse(res.status, res.body, res.headers.etag);
+  switch (res.status) {
+    case 410:
+      return new DeltaExpiredError(base.code, base.message, within(resolve, res.headers.location));
+    case 429:
+    case 503:
+      return new RetryLaterError(res.status, base.code, base.message, parseRetryAfter(res.headers["retry-after"]));
+    default:
+      return base;
+  }
 }
 
-/**
- * Splits control information (`@odata.*`) from the entity's properties.
- * `@AsterData.Hidden` lists the fields the caller may not see on this
- * record; they arrive as `null`.
- */
-function toRecord(json: Record<string, unknown>): StoredRecord {
-  const entity: Record<string, Value> = {};
-  const types: Record<string, string> = {};
-  let etag: string | undefined;
-  let hidden: ReadonlySet<string> | undefined;
-  for (const [name, v] of Object.entries(json)) {
-    if (name.endsWith("@odata.type") && !name.startsWith("@")) types[name.slice(0, -11)] = String(v);
-    else if (name === "@odata.etag") etag = String(v);
-    else if (HIDDEN.includes(name) && Array.isArray(v) && v.length > 0) hidden = new Set(v.map(String));
-    else if (!name.includes("@")) entity[name] = v as Value;
+/** A link the service sent, if it passes the source's boundary. */
+function within(resolve: ContinuationResolver, link: string | undefined): string | undefined {
+  if (link === undefined) return undefined;
+  try {
+    return resolve(link);
+  } catch {
+    return undefined;
   }
-  return { entity, ...(Object.keys(types).length ? { types } : {}), ...(etag === undefined ? {} : { etag }), ...(hidden ? { hidden } : {}) };
+}
+
+function reportObserverError(error: unknown): void {
+  if (typeof globalThis.reportError === "function") globalThis.reportError(error);
+  else queueMicrotask(() => { throw error; });
 }

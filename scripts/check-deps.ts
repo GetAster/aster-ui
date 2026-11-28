@@ -16,6 +16,10 @@ const ALLOWED: Record<string, readonly string[]> = {
   "app:showcase": ["data", "elements", "elements-preview", "data-navigator", "mock"],
 };
 
+/** A strict CSP blocks style attributes; elements set inline style through `styles()` (CSSOM). */
+const STYLE_BINDING = /\bstyle\s*=\s*\$\{/;
+const STYLE_MAP = /\bimport\b[^;]*\bstyleMap\b|directives\/style-map/;
+
 const IMPORT = /(?:import|export)\s[^'"]*?from\s*["']([^"']+)["']|import\s*\(\s*["']([^"']+)["']\s*\)/g;
 
 function files(dir: string): string[] {
@@ -45,7 +49,11 @@ for (const { pkg, src } of units) {
   if (!statSync(src, { throwIfNoEntry: false })?.isDirectory()) continue;
   for (const file of files(src)) {
     const edges: string[] = [];
-    for (const m of readFileSync(file, "utf8").matchAll(IMPORT)) {
+    const text = readFileSync(file, "utf8");
+    if (STYLE_BINDING.test(text) || STYLE_MAP.test(text)) {
+      problems.push(`${relative(ROOT, file)}: style= bindings and styleMap write a style attribute, which a strict CSP blocks; use styles() from @getaster/elements`);
+    }
+    for (const m of text.matchAll(IMPORT)) {
       const spec = m[1] ?? m[2]!;
       if (relative(ROOT, file).startsWith("packages/data-navigator/src/model/")) {
         const withinModel = spec.startsWith(".") && relative(join(ROOT, "packages/data-navigator/src/model"), resolve(dirname(file), spec)).split("/")[0] !== "..";

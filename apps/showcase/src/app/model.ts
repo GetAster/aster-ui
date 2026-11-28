@@ -18,7 +18,7 @@ export const showcaseModel = defineCompositeModel({
       title: computed(() => selected.value?.category ?? "All examples"),
       navigation: [
         { id: "all", label: "All examples", icon: "▦", href: "#showcase" },
-        ...examples.map(example => ({ id: example.id, label: example.category, icon: "◇", href: `#showcase/${example.id}` })),
+        ...examples.map(example => ({ id: example.id, label: example.navigationLabel, icon: "◇", href: `#showcase/${example.id}` })),
       ],
     } };
   },

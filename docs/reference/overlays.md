@@ -866,25 +866,32 @@ those off. Focus returns to the opener on close, and `close` fires.
 
 [[attr:Dialog.title]] adds a header with that heading;
 [[attr:Dialog.showCloseButton]] adds a Close control to it;
-[[attr:Dialog.footer]] adds an action row below the content. With `title` unset
-the header is absent by default, so existing dialogs keep their own heading in
-`content` and name themselves with [[attr:Dialog.labelledBy]].
+[[attr:Dialog.footer]] adds an action row below the content. Set `title` for a
+built-in heading, or place a heading in `content` and pass its ID to
+[[attr:Dialog.labelledBy]].
+The body is padded by default and aligns with the built-in heading and footer.
+Set [[attr:Dialog.bodyLayout]] to `"edge-to-edge"` when the body owns its spacing
+or needs to reach the panel edges.
+
+A modal dialog is centred in the usable rectangle: the viewport minus the
+[viewport insets](elements.md), so it stays clear of a title bar and the
+on-screen keyboard. A dialog taller than that rectangle keeps its header and
+footer in view and scrolls its body.
 
 The contents are drawn whether the dialog is open or not; the browser just hides
 them while it is closed. So `content` is usually a template that reads the page's
 current view, and what you put in is kept between openings. This differs from
 [[class:Window]], whose content is removed on close.
 
-A dialog should always be named: set `labelledBy` to the id of its heading inside
-`content`. For a dialog with more than one step, use [[method:Dialog.showView]]
-instead of opening another dialog on top.
+Name the dialog with `title`, or set `labelledBy` to the id of a custom heading
+inside `content`. For a dialog with more than one step, use [[method:Dialog.showView]]
+to change the view inside the same panel.
 
 ```ts
 const dialog = document.querySelector<Dialog>("aster-dialog")!;
-dialog.labelledBy = "invite-title";
-dialog.content = html`<h2 id="invite-title">Invite someone</h2>
-  <input name="email" type="email" aria-label="Email">
-  <button type="button" @click=${() => dialog.close()}>Cancel</button>`;
+dialog.title = "Invite someone";
+dialog.content = html`<label>Email <input name="email" type="email"></label>`;
+dialog.footer = html`<button type="button" @click=${() => dialog.close()}>Cancel</button>`;
 dialog.show(button, () => dialog.querySelector<HTMLElement>("input"));
 declare const button: HTMLElement;
 ```
@@ -905,7 +912,9 @@ yet (call it after the element is connected).
 ## method:Dialog.close
 
 No parameters. Closes the dialog, which returns focus to the opener and fires
-`close`. Does nothing when it is closed. Returns nothing.
+`close`. A sheet in view leaves the screen first, so both happen once it has
+gone (see [[attr:Dialog.presentation]]). Does nothing when it is closed or
+already leaving. Returns nothing.
 
 ## method:Dialog.showView
 
@@ -930,11 +939,79 @@ declare const step: { value: string };
 What is inside the dialog's panel, a [[type:View]]. Default `nothing`. Reactive.
 It is rendered even while the dialog is closed.
 
+## attr:Dialog.bodyLayout
+
+Controls padding around the dialog body. `"padded"` (default) gives content room on
+all sides. `"edge-to-edge"` removes the body padding so a custom layout can own
+its spacing. Built-in headers and footers keep their spacing in either mode.
+Both strings are accepted in JavaScript and YAML composition. Reactive.
+
+Before 0.5 the body had no padding of its own. If your content supplies its
+own padding, set `"edge-to-edge"`; if you padded `.aster-dialog-panel` to
+compensate, remove that padding.
+
+## attr:Dialog.presentation
+
+How the dialog is presented: `"dialog"` (default) centres the panel, and
+`"sheet"` presents the same native `<dialog>` from the bottom edge. A sheet
+keeps the dialog's content, footer, naming, focus handling, Escape, `close`
+event, [[method:Dialog.showView]] and dismissal. Both strings are accepted in
+JavaScript and YAML composition; any other value throws a `TypeError`.
+Reactive.
+
+A sheet has one detent: the height of its content, capped at the usable
+rectangle, which is the viewport minus `--aster-inset-top`,
+`--aster-inset-right`, `--aster-inset-bottom` and `--aster-inset-left` (each
+`0px` when unset). The body scrolls inside the sheet, and a downward drag from
+the top of the body moves the sheet.
+
+The panel sits in a scroll container with snap positions for open and, when
+the dialog can be dismissed, closed, so dragging the sheet is native scrolling.
+Below its content the panel carries a viewport's height more of its own
+background, off screen, so a drag or bounce past open shows more sheet rather
+than the page. The backdrop's opacity follows the fraction of the sheet in
+view. A slow release snaps to the nearer position, so a sheet let go below
+half its height dismisses, and a flick down dismisses it from anywhere. A
+sheet can be dismissed when
+[[attr:Dialog.dismissOnEscape]] is true, or when the dialog is modal and
+[[attr:Dialog.dismissOnBackdrop]] is true. Dismissal is decided only when
+scrolling has settled at the closed position: on `scrollend`, or after 150 ms
+without a scroll event where `scrollend` is absent. A sheet that cannot be
+dismissed has no closed position and no handle, so give it
+[[attr:Dialog.showCloseButton]] or a footer action that calls
+[[method:Dialog.close]].
+
+A dismissible sheet draws a handle, a button named "Close sheet" that closes
+it for keyboard and switch users. As on iOS, it does not respond to a tap: a
+press there starts a drag of the sheet. Focus goes to the first control in the
+content rather than the handle unless [[attr:Dialog.initialFocus]] says
+otherwise. Opening scrolls to the detent smoothly, or at once under
+`prefers-reduced-motion: reduce`.
+
+Closing a sheet that is in view, by Escape, the handle, the Close button, a
+backdrop press or [[method:Dialog.close]], scrolls it to its closed position
+over 250 ms while the backdrop fades; a sheet released while moving down keeps
+its speed and leaves within 250 ms. [[attr:Dialog.open]] stays true and
+[[event:Dialog.close]] fires once it has gone. A sheet with no closed position
+slides out instead. A sheet dragged to its closed position, or one closed under
+`prefers-reduced-motion: reduce`, closes at once.
+
+Changing `presentation` while the dialog is open keeps the content, what has
+been typed into it and focus; a dialog that becomes a sheet rises to its
+detent.
+
+```ts
+dialog.presentation = "sheet";
+dialog.title = "Share";
+dialog.showCloseButton = true;
+```
+
 ## attr:Dialog.labelledBy
 
-The id of the element that names the dialog, used as the `aria-labelledby` of the
-`<dialog>`. It must be inside `content`. Default `undefined`: the dialog has no
-accessible name. Reactive.
+The ID of the element that supplies the dialog's accessible name, usually a
+heading inside `content`, used as the `aria-labelledby` of the `<dialog>`. When
+set, it takes precedence over [[attr:Dialog.title]]. Default `undefined`, which
+uses `title` as the name when set. Reactive.
 
 ## attr:Dialog.open
 
@@ -1011,7 +1088,8 @@ the dialog's state, so the next opening starts clean.
 
 Fires after the dialog has opened, by [[method:Dialog.show]]. No `detail`. It
 bubbles and is not cancelable. Pairs with [[event:Dialog.close]]; a
-[[class:Toaster]] listens to both to hold its timers while a modal dialog is open.
+[[class:Toaster]] listens to both to decide where its toasts are drawn and
+whether a modal dialog covers them.
 
 ## class:Tabs
 
@@ -1168,6 +1246,13 @@ and several can show at once ([[attr:Toaster.maxVisible]], default 3; more queue
 Nothing moves focus to a toast, so an Undo button on one is reached by Tab only
 while it is showing; offer the same action somewhere else too, when it matters.
 
+While a sheet ([[attr:Dialog.presentation]] `"sheet"`) is open, the toaster
+draws its stack inside the sheet's `<dialog>`, just above the part of the
+viewport the sheet covers. The toasts follow the sheet as it is dragged or
+slides away, and their buttons stay usable although the page behind a modal
+sheet is inert. A centred modal dialog covers the toasts instead: they stay
+behind it and their timers wait until it closes.
+
 A toast fits a result with no place of its own on screen, such as "Created Brand
 refresh", an action that can be undone, or work still running. For a result that
 has a visible place, show it there. For one with nothing to show, use
@@ -1184,7 +1269,7 @@ well as its own colour.
 Timing follows WCAG 2.2.1 (Timing Adjustable). A toast stays [[attr:Toaster.duration]]
 (6 s), or [[attr:Toaster.actionDuration]] (10 s) with an action: long enough to
 read about twenty words, or to notice the toast and reach its button. Hovering
-the stack, focusing inside it, an open modal dialog or [[method:Toaster.pause]]
+the stack, focusing inside it, a centred modal dialog over it or [[method:Toaster.pause]]
 holds every timer, and a held toast keeps at least two more seconds once released.
 `policy.autoDismiss = false` turns timeouts off for hosts that serve people who
 need more time, and each toast can set its own `duration`.
@@ -1519,6 +1604,12 @@ dismissed first. Its return value is ignored: for an async action, start it with
 
 ## class:Button
 
+Prefer icons for familiar repeated toolbar and row actions. Use `actionIcons`
+(`copy`, `refresh`, `columns`, `edit`, `remove`) with `labelled=false` and a
+non-empty `label`; the label remains the accessible name and hover text. Keep
+visible text for decisions, outcomes and dialog confirmations. Choose Save
+presentation for its context rather than converting every action to an icon.
+
 Tag: `aster-button`. It draws one native `<button class="aster-button">` and
 adds the states a button needs: rest, hover, pressed, focus, busy and "can't act
 now". Listen for `click` on the element, as with any button. A button of `type`
@@ -1631,6 +1722,24 @@ declare const add: Button;
 declare const menu: Menu;
 ```
 
+## attr:Button.pressed
+
+Makes the button a toggle button: whether it's on, as `aria-pressed` on the
+native button, drawn pressed in with the accent's soft fill. A boolean, or a
+signal of one. Default `undefined`: an ordinary button with no attribute.
+Reactive. The button doesn't flip it; the page does, on `click`, so a
+toggle that's refused stays as it was. Use it for a choice that's on or off
+in place, such as Bold in a toolbar or a filter chip. For a setting, use a
+[[class:Switch]] or a [[class:Check]]. The pressed look applies to the
+secondary tone.
+
+```ts
+import { signal } from "@getaster/elements";
+
+const bold = signal(false);
+html`<aster-button .label=${"Bold"} .pressed=${bold} @click=${() => (bold.value = !bold.value)}></aster-button>`;
+```
+
 ## attr:Button.variant
 
 Sugar for [[attr:Button.tone]]: `"secondary"` (the default) or `"primary"`.
@@ -1639,9 +1748,11 @@ Reading it back from a `"danger"` tone gives `"secondary"`. Reactive.
 ## attr:Button.tone
 
 The button's visual weight, as [[type:ButtonTone]]: `"secondary"` (the
-default), `"primary"` or `"danger"`. Use one primary button per view and
-`"danger"` for a destructive action. [[attr:Button.variant]] is sugar for the
-primary/secondary pair.
+default), `"primary"`, `"danger"` or `"quiet"`. Use one primary button per view,
+`"danger"` for a destructive action, and `"quiet"` where a row of frames would
+be noise, such as a sidebar footer or a dense toolbar: it has no frame at
+rest, a soft fill on hover, and pressed it takes the accent's soft fill.
+[[attr:Button.variant]] is sugar for the primary/secondary pair.
 
 ```ts
 html`<aster-button .label=${"Delete"} .tone=${"danger"} @click=${() => void remove()}></aster-button>`;
@@ -1652,6 +1763,18 @@ html`<aster-button .label=${"Delete"} .tone=${"danger"} @click=${() => void remo
 The button's size on the density scale, as [[type:ButtonSize]]: `"sm"`,
 `"md"` (the default) or `"lg"`. Sizes come from the control-height tokens, so
 they follow [[constant:DENSITIES]]. Reactive.
+
+## attr:Button.layout
+
+Where the label sits against the icon, as [[type:ButtonLayout]]: `"inline"`
+(the default) puts it beside the icon, `"stacked"` puts a small label under the
+icon, as an item in a phone's tab bar. A stacked button is at least 44px tall,
+grows to a taller host, and is the target as a whole. It needs an icon and
+[[attr:Button.labelled]]; otherwise the layout has no effect. Reactive.
+
+```ts
+html`<aster-button .tone=${"quiet"} .layout=${"stacked"} .icon=${icons.theme} .label=${"Theme"}></aster-button>`;
+```
 
 ## attr:Button.disabled
 
@@ -1665,7 +1788,7 @@ html`<aster-button .label=${"Save"} .disabled=${!dirty}></aster-button>`;
 
 ## type:ButtonTone
 
-`"secondary" | "primary" | "danger"`: the button's visual weight.
+`"secondary" | "primary" | "danger" | "quiet"`: the button's visual weight.
 
 ## type:ButtonSize
 

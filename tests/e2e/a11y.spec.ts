@@ -1,4 +1,4 @@
-// M1 acceptance 6: axe-clean in every state a person can reach.
+// Axe-clean in every state a person can reach.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { open, row, settle } from "./fixtures.ts";

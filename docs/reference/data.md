@@ -17,6 +17,7 @@ in-process test service in [[group:mock]].
 | [[class:RecordStore]] | The client's only copy of each record, by entity set and key, with its ETag. Each record has its own signal. |
 | [[class:Collection]] | A query and the positions of its results. It holds keys, not records, and reads the records from the store. |
 | [[class:DataContext]] | The entry point. It owns the source and the store, makes collections and groups, and performs every write, so that every collection hears about it. |
+| [[class:TrackedQuery]] | A read-only query kept current with the service's delta protocol, in rows of its own. |
 
 All state is held in [Preact signals](https://github.com/preactjs/signals)
 (`@preact/signals-core`). A view that reads a signal inside `effect` or
@@ -61,7 +62,7 @@ optimistic update and no rollback to manage.
 |---|---|
 | `Accept: application/json;odata.metadata=minimal;IEEE754Compatible=true` | Sent on every request, so Int64 and Decimal values arrive as exact strings |
 | `$metadata` in CSDL JSON | Read once by [[classMethod:ODataSource.connect]] and parsed by [[staticMethod:parseCsdl]] |
-| `$filter`, `$orderby`, `$select`, `$skip`, `$top`, `$count=true` | Built from a [[object:Query]]; `$orderby` always ends with the key properties |
+| `$filter`, `$orderby`, `$select`, `$expand`, `$skip`, `$top`, `$count=true` | Built from a [[object:Query]]; `$orderby` always ends with the key properties |
 | `@odata.count`, `@odata.nextLink` | The total for a collection; next links are followed until the requested `$top` is reached |
 | `@odata.etag`, or the `ETag` header | Kept with the record and sent back as `If-Match` on update and delete |
 | `@AsterData.CountEstimated` | Marks the count as an estimate ([[attr:Page.estimated]], [[attr:Collection.estimated]]) |
@@ -127,7 +128,7 @@ ctx.release(active);         // stop syncing it
 ## class:DataContext
 
 Construct one with [[classMethod:DataContext.connect]], or with
-`new DataContext(source, { now })` when you already have an
+`new DataContext(source, { now, reachabilitySource })` when you already have an
 [[class:ODataSource]]. Use one context per service and user: it is the
 single place that knows every live collection, so writes made around it (for
 example straight through [[class:ODataSource]]) won't reach the views.
@@ -176,14 +177,54 @@ Reads `$metadata` through the transport and returns a context over it.
 
 - `transport`: how to reach the service ([[type:Transport]]).
 - `options.now`: the clock for relative dates; `Date.now` by default.
+- `options.reachabilitySource`: network events from the host, for
+  [[attr:DataContext.reachability]].
+- `options.serviceRoot`, `options.continuation`: where the service's own links
+  may lead ([[object:ODataSourceOptions]]).
 
-Resolves to the new context. Rejects with an [[class:ODataError]] when
-`$metadata` doesn't answer 200, and with a [[class:SchemaError]] when the
+Resolves to the new context, whose [[attr:DataContext.reachability]] is
+`"reachable"`. Rejects with a [[class:NetworkError]] when the transport gets no
+response, with an [[class:ODataError]] when `$metadata` doesn't answer 200, and with a [[class:SchemaError]] when the
 document isn't CSDL JSON the parser can read. One request is sent.
 
 ```ts
 const ctx = await DataContext.connect(fetchTransport("https://example.com/odata"));
 ctx.schema.set("Projects").type.key;   // ["id"]
+```
+
+## attr:DataContext.reachability
+
+A `ReadonlySignal<"reachable" | "unreachable" | "unknown">` for whether the
+service answers. It starts `"unknown"` on a new context. Every request the
+context makes updates it: a [[class:NetworkError]] sets `"unreachable"`, and
+any HTTP response sets `"reachable"`, including 4xx and 5xx responses and
+authentication errors, because the service did answer. An aborted request
+changes nothing. An effect on the signal that throws is reported through
+`reportError` and does not change the request's result.
+
+Give the context a `reachabilitySource` to follow the browser's connectivity
+events without the data core touching the DOM. It is an object with
+`subscribe(listener)`, where `listener` receives `"online"` or `"offline"` and
+`subscribe` returns the unsubscribe function. `"offline"` sets `"unreachable"`.
+`"online"` sets `"unknown"` until the next request answers.
+[[method:DataContext.dispose]] unsubscribes from the source and stops
+observing requests.
+
+```ts
+const network = {
+  subscribe(listener: (state: "online" | "offline") => void) {
+    const online = () => listener("online");
+    const offline = () => listener("offline");
+    addEventListener("online", online);
+    addEventListener("offline", offline);
+    return () => {
+      removeEventListener("online", online);
+      removeEventListener("offline", offline);
+    };
+  },
+};
+const ctx = await DataContext.connect(fetchTransport(root), { reachabilitySource: network });
+effect(() => banner.hidden = ctx.reachability.value !== "unreachable");
 ```
 
 ## attr:DataContext.schema
@@ -245,14 +286,24 @@ isn't live does nothing.
 
 - `set`: the entity set.
 - `key`: the record's [[type:KeyText]].
+- `fields?`: scalar fields to load, in addition to the key. Invalid field names throw.
 
 Returns a computed signal of the record's entity, `undefined` until it's in
-the store. A record already in the store sends nothing. For a single-property
+the store. A complete record already in the store sends nothing. A partial cached
+record is completed when `fields` is omitted. For a single-property
 key, the keys missing from one set within the same microtask are fetched in
 one request, `$filter=<key> in (...)`; a composite key costs one request per
 record. The answer goes into the store as a `fetch`. If the request fails, a
 later lookup of the same key asks again; a key the server doesn't have stays
 `undefined` and isn't asked for again.
+
+With `fields`, a partial cached record requests missing fields. Hidden fields are
+already answered and are not requested again. Selected lookups in one microtask
+union their fields and keys into one `$select` request per set, including composite
+keys. A simultaneous lookup without `fields` retains its full-read behavior.
+Results merge through the record store with their selected and hidden field state.
+The returned signal remains the entity; permission-sensitive callbacks must also
+check the stored record's `known` and `hidden` sets.
 
 ```ts
 const lead = ctx.lookup("People", keyText([project.leadId as number]));
@@ -271,7 +322,8 @@ equal to the field's `$DefaultValue` (or `null` when it has none) are left
 out ([[staticMethod:creatable]]). Resolves to a [[object:Saved]] once the
 server's answer is in the store, so every collection the record belongs to
 has it. Rejects with an [[class:ODataError]]: a 400 with
-[[method:ODataError.fieldErrors]] for invalid values, a 409
+[[method:ODataError.fieldErrors]] for invalid values, a 403 for a property the
+caller may not set, a 409
 ([[attr:ODataError.isDuplicate]]) for a key that's taken.
 
 ```ts
@@ -368,6 +420,301 @@ const saved = await ctx.update("Projects", keyText([1]), { state: "paused" });
 await ctx.undo(saved);   // state is "active" again, or a 412 if someone saved in between
 ```
 
+## method:DataContext.track
+
+- `definition`: a [[object:TrackedQueryDefinition]]: one set, with an optional
+  `filter`, `select` and `sort`.
+- `options`: [[object:TrackOptions]]; `signal` cancels the initial load.
+
+Reads the query with `Prefer: odata.track-changes`, following every
+`@odata.nextLink`, and resolves to a [[class:TrackedQuery]] once the whole
+sequence has been read. A service that declines tracking is not an error:
+the query resolves in snapshot mode with the reason
+([[attr:TrackedQuery.mode]], [[attr:TrackedQuery.refusal]]).
+
+Aborting `options.signal`, or disposing the context, before the first read
+completes rejects with the abort reason and publishes nothing. The promise
+rejects before any request if the definition uses a relative date, selects an
+unknown property, or sorts by a field left out of an explicit selection. A 401, 403, 410 or other failure of the first read
+rejects as it would for any read.
+
+A tracked query keeps its own rows. It never writes the context's
+[[class:RecordStore]], so a tracked snapshot can't overwrite a record saved
+through the context, and a save doesn't change a tracked row. Show tracked
+data in a view that reads [[attr:TrackedQuery.records]].
+
+```ts
+const tracked = await ctx.track(
+  { set: "Orders", filter: { op: "ge", field: "amount", value: 10 }, select: ["id", "amount"], sort: [{ field: "amount", descending: true }] },
+  { signal },
+);
+const stop = effect(() => render(tracked.records.value));
+await tracked.refresh();   // applies one complete set of changes
+
+// When the view closes:
+stop();
+tracked.dispose();
+```
+
+## attr:DataContext.liveTracked
+
+How many [[class:TrackedQuery]]s the context currently owns. A tracked query
+leaves the count when it is disposed, or when its first read fails.
+
+## method:DataContext.dispose
+
+Stops tracking for this context. It cancels in-flight tracked reads, clears
+their rows and checkpoints at once, including a first read still in flight,
+and makes later `track()` calls reject. Call it on logout or an account switch:
+a context serves one principal. Release collections separately with
+[[method:DataContext.release]].
+
+It also stops following the `reachabilitySource` and the requests'
+outcomes, so [[attr:DataContext.reachability]] keeps its last value.
+
+## object:TrackedQueryDefinition
+
+What a tracked query reads.
+
+- `set`: the entity set.
+- `filter`: optional [[type:Criteria]]. Relative dates are refused: the
+  defining query is sent again for every rebaseline and must mean the same
+  thing each time.
+- `select`: optional direct properties. The key properties are added, so every
+  row can be identified; the rows' `known` set lists what was selected.
+- `sort`: optional [[object:SortKey]]s over selected fields. The default is
+  key order.
+
+The service tracks complete single-table queries on PostgreSQL and MariaDB,
+without `$expand`, `$compute`, `$apply`, `$top`, `$skip` or `$count`. The
+definition has no fields for those. A query the service still declines
+resolves in snapshot mode.
+
+## object:TrackOptions
+
+- `signal`: cancels the first read of [[method:DataContext.track]].
+- `limits`: `{ maxPages, maxBytes }` bounds one request sequence; 1000 pages
+  and 64 MiB by default. Exceeding either is a [[class:TrackingProtocolError]].
+- `retries`: how many times one refresh retries a 429 or 503; 5 by default.
+- `maxRetryDelayMs`: the longest `Retry-After` honoured; 60 000 by default.
+- `wait`: `(ms, signal) => Promise<void>`, the delay between retries.
+  `setTimeout` by default; replace it to test without sleeping.
+
+## class:TrackedQuery
+
+A read-only query result. Call [[method:TrackedQuery.refresh]] to fetch the
+changes since the last checkpoint, or to read a snapshot again. Make one with
+[[method:DataContext.track]].
+
+- The rows, the checkpoint (the service's delta link) and the mode change
+  together, after a whole request sequence has been read. Page by page
+  results are never visible.
+- Row order is the client's: the baseline honours the query's order, but
+  deltas don't promise one, so [[attr:TrackedQuery.records]] is sorted by the
+  definition's `sort`, then by key.
+- A row's `key` identifies it within this query: the key properties as text,
+  or the key predicate of its `@id` when the projection left them out. It is
+  not a [[type:KeyText]] of the store.
+- A tombstone removes the row from this query's result whatever its reason
+  (`deleted`, `changed`, or none: aster-odata sends none). Reasons a service
+  does send are reported by [[method:TrackedQuery.refresh]].
+- A 410 may mean that history expired or that the caller's access changed, so
+  the rows stop showing until a new authorised read completes. A 401 or 403
+  clears them and leaves the status `"error"`. A 429 or 503 keeps the last
+  complete checkpoint and retries within the configured limit, waiting for
+  `Retry-After` when the service sends it and one second otherwise.
+- A refresh that is superseded by `dispose()` publishes nothing.
+
+## attr:TrackedQuery.records
+
+A `ReadonlySignal<readonly TrackedRow[]>` in the definition's `sort` order. A
+[[object:TrackedRow]] is a [[object:StoredRecord]] (`entity`, `etag`, `known`,
+`hidden`) plus its `key`. A hidden field is `null` and absent from `known`, as
+everywhere else.
+
+## attr:TrackedQuery.status
+
+A `ReadonlySignal` of `"current"`, `"refreshing"` (reading deltas, or a
+snapshot again), `"rebaselining"` (reading the query in full) or `"error"`.
+After an error, [[attr:TrackedQuery.error]] holds it; rows are kept unless
+the failure was a 401, 403 or 410.
+
+## attr:TrackedQuery.error
+
+A `ReadonlySignal` of the last failure, cleared by the next successful refresh.
+
+## attr:TrackedQuery.mode
+
+`"tracked"`, or `"snapshot"` when the service declined: then
+[[method:TrackedQuery.refresh]] reads the query in full each time, and the
+mode returns to `"tracked"` if a later read is accepted. Read it in an
+`effect` to follow changes.
+
+## attr:NetworkError.reason
+
+`"unreachable"` when the host could not be reached or the connection dropped,
+`"timeout"` when the transport's `timeout` elapsed.
+
+## attr:TrackedQuery.definition
+
+The [[object:TrackedQueryDefinition]] the query was opened with.
+
+## attr:TrackedQuery.disposed
+
+`true` once [[method:TrackedQuery.dispose]] has run, or the context that owns the
+query has been disposed. A disposed query reads no more.
+
+## attr:TrackedQuery.refusal
+
+Why the service declined, in snapshot mode; `undefined` while tracked. A
+[[object:TrackingRefusal]]: `message` is the sentence from
+`@AsterData.ChangeTrackingRefused` (a generic one when the service sent a read
+with no delta link) and `code` is `@AsterData.ChangeTrackingRefusedCode` when
+the service sent one.
+
+## object:TrackingRefusal
+
+`{ message, code? }`. aster-odata's codes are `"setNotTracked"` (the set is not
+tracked; `$metadata` says so), `"formatNotSupported"` (for example
+`odata.metadata=none`), `"unavailable"` (no baseline could be established right
+now; ask again later) and `"queryNotTrackable"` (any other reason). A code from
+a newer service is passed through as the string it sent, so switch on the ones
+you handle and treat the rest as "not tracked". A service with no tracking at
+all may send no code. A request the plain read would refuse is an error, not a
+refusal.
+
+## method:TrackedQuery.refresh
+
+Reads every page of the changes since the checkpoint, then applies upserts and
+tombstones and advances the checkpoint in one step. The successor delta link is
+accepted only from the final page, which may be empty. Every request carries
+`Prefer: odata.track-changes`.
+
+A call while a refresh is running, including one waiting out a `Retry-After`,
+returns that refresh. Resolves to a [[object:TrackedRefresh]]. Rejects when the
+refresh fails or is cancelled; the rows and checkpoint are then those of the
+last complete refresh, except after a 401, 403, or a 410 that the rebaseline
+couldn't recover.
+
+## object:TrackedRefresh
+
+What one refresh did: `upserted`, a count; `removed`, the removal entries from
+the changes, or the previous keys absent from a full read, each with the
+`reason` the service gave (`"deleted"` or `"changed"`) when it gave one;
+and `rebaselined`, true when the rows were replaced by a full read.
+
+## method:TrackedQuery.dispose
+
+Cancels requests and waits in flight, clears the rows and the checkpoint, and
+stops the query being owned by its context. Safe to call twice.
+
+## object:TrackedRow
+
+A [[object:StoredRecord]] and its `key` in the tracked query.
+
+## object:TrackingLimits
+
+`{ maxPages?, maxBytes? }`; see [[object:TrackOptions]].
+
+## class:TrackingProtocolError
+
+The service's answer broke the delta protocol or exceeded the limits. Its
+`reason` is `"cycle"` (a link repeats an earlier page), `"pages"`, `"bytes"`,
+`"shape"` (not the JSON the protocol describes), `"successor"` (a final changes page
+without a successor delta link, or a delta link on a page that has a next
+link) or
+`"identity"` (an entry with neither its key properties nor an `@id`, or a
+removal whose key properties and `@id` name different rows).
+
+## class:DeltaExpiredError
+
+An [[class:ODataError]] with status 410 from a tracked read: the checkpoint is
+no longer usable, and the defining query has to be read again. `location` is the defining query's URL when the
+service sent one, service-relative; it is `undefined` when the service sent
+none (it does not know the original query for a link it can't identify) or
+the link is outside the source's boundary. [[class:TrackedQuery]] ignores it
+and rebuilds the request from its saved definition.
+
+## class:RetryLaterError
+
+An [[class:ODataError]] with status 429 or 503 from a tracked read.
+`retryAfterMs` is the `Retry-After` header in milliseconds, or `undefined` if
+the header is absent or unreadable.
+
+## method:ODataSource.trackedRead
+
+- `query`: a [[object:Query]] of one set, without `relationship` or `compute`.
+- `options`: `{ signal, limits }`.
+
+The protocol layer under [[method:DataContext.track]]. Sends the query with
+`Prefer: odata.track-changes` and follows every next link, with the page and
+byte limits and a check for links that repeat. Resolves to the rows and the
+final page's delta link (service-relative), or, when the service declined, the
+rows of the ordinary read and its [[object:TrackingRefusal]]. A 410 rejects with a
+[[class:DeltaExpiredError]], a 429 or 503 with a [[class:RetryLaterError]].
+
+## method:ODataSource.changes
+
+- `deltaLink`: the link the last complete sequence returned.
+- `options`: `{ set, signal, limits }`.
+
+Reads the changes since `deltaLink` with the same preference and bounds.
+Resolves to the entries in the order the service sent them (upserts, and
+removals with their reason when there is one) and the successor link from the
+final page. A removal is identified by its key properties when it carries them
+(aster-odata sends them beside `@id`, written as a read writes them, so an
+Int64 key may be digits or a string) and otherwise by `@id`. When the key
+properties and a usable entity ID disagree on a key component the reader can
+compare, the read fails with a
+[[class:TrackingProtocolError]] (`"identity"`) rather than guess which row to
+delete. A page sequence with no successor is a
+[[class:TrackingProtocolError]]. Both removal spellings (`@removed` and
+`@odata.removed`) and the OData 4.0 `$deletedEntity` form are read, as are
+short control names (`@nextLink`, `@deltaLink`, `@id`).
+
+## method:ODataSource.resolveLink
+
+- `link`: a link the service sent.
+
+Returns it as a service-relative URL, or throws a [[class:LinkBoundaryError]].
+This is the only way a link reaches the transport, for next links of ordinary
+reads and aggregates as well as tracked ones.
+
+## object:ODataSourceOptions
+
+Where the service's own links may lead.
+
+- `serviceRoot`: the service root, absolute (`https://example.com/odata`) or
+  origin-relative (`/odata`). With an absolute root, an absolute link must
+  match its origin and path, and a root-relative link must stay under its
+  path. An origin-relative root accepts root-relative and service-relative
+  links.
+  [[staticMethod:fetchTransport]] and the mock service's transport carry their
+  root, so a source over them needs nothing more.
+- `continuation`: a function from a link to a service-relative URL, replacing
+  the rule. Throw to refuse.
+
+A source over a bare transport function (a wrapper that logs requests, say)
+accepts only service-relative links such as `Orders?$skiptoken=x`. Pass
+`{ serviceRoot }` to [[classMethod:DataContext.connect]] if the wrapper needs to
+follow absolute or root-relative links; use an absolute root to follow
+absolute links. Before 0.5 a wrapper transport followed any link the service sent; now it
+follows service-relative links unless you set a root. Whatever is accepted is passed on without decoding or
+reordering its query, so `$skiptoken` and `$deltatoken` stay opaque. Refused:
+another origin, port, scheme, user info or path, `//host`, dot segments (also
+percent-encoded), backslashes, control characters and fragments.
+
+## staticMethod:serviceLinks
+
+- `serviceRoot`: optional; as for [[object:ODataSourceOptions]].
+
+Returns the default continuation resolver for that root, for composing into
+your own `continuation`.
+
+## class:LinkBoundaryError
+
+A link the service sent that leads outside the source's boundary.
+
 ## object:Saved
 
 What [[method:DataContext.create]] and [[method:DataContext.update]] resolve
@@ -455,8 +802,9 @@ Any function of this shape works: the data core never depends on `fetch`
 directly. [[staticMethod:fetchTransport]] is the one for a real server, and
 [[attr:MockService.transport]] the one for tests. A transport should resolve
 with the response for every HTTP status and reject only when no response
-came back (a network failure); a rejection reaches the caller as it is, not
-as an [[class:ODataError]].
+came back, and then with a [[class:NetworkError]] so
+[[attr:DataContext.reachability]] sees it. A rejection reaches the caller as it
+is, not as an [[class:ODataError]].
 
 ```ts
 // Records every request a test makes.
@@ -473,17 +821,47 @@ const ctx = await DataContext.connect((r) => {
   `https://example.com/odata`. Requests go to `<serviceRoot>/<url>`.
 - `init`: optional `RequestInit` merged into every request, for options such
   as `credentials: "include"` or `mode`.
+- `options.timeout`: milliseconds a request may take, response body
+  included, before it rejects with a [[class:NetworkError]] whose `reason` is
+  `"timeout"`. No timeout by default.
 
-Returns a [[type:Transport]]. Response header names are lower-cased. A
-network failure rejects with `fetch`'s own error.
+Returns a [[type:Transport]] that also carries `serviceRoot`, which a source
+over it uses as the boundary for the service's links. Response header names are lower-cased. A
+failed `fetch`, such as an unreachable host or a dropped connection, rejects
+with a [[class:NetworkError]] whose `cause` is `fetch`'s own error. Aborting
+through a signal rejects with the abort error, never a [[class:NetworkError]].
 
 `init.headers` and request headers are merged case-insensitively; request values
-take precedence. Request and configured abort signals are combined. For changing
+take precedence. Request, configured and timeout signals are combined. For changing
 credentials and session recovery, wrap the transport with [[class:Authentication]].
 
 ```ts
-const transport = fetchTransport("https://example.com/odata", { credentials: "include" });
+const transport = fetchTransport("https://example.com/odata", { credentials: "include" }, { timeout: 15_000 });
 const ctx = await DataContext.connect(transport);
+```
+
+## class:NetworkError
+
+An `Error` for a request that got no HTTP response. [[staticMethod:fetchTransport]]
+raises it, and a custom [[type:Transport]] should too, so that
+[[attr:DataContext.reachability]] can tell a lost network from a service that
+answered with an error. It is not an [[class:ODataError]]: there is no status.
+
+- `reason`: `"unreachable"` when the host could not be reached or the
+  connection dropped, `"timeout"` when the transport's `timeout` elapsed.
+- `cause`: the error `fetch` raised, or the abort reason for a timeout.
+
+Before 0.5, `fetchTransport` rejected with `fetch`'s own `TypeError`. Code that
+tests for `TypeError` to detect a lost connection should test
+`e instanceof NetworkError` instead.
+
+```ts
+try {
+  await ctx.update("Projects", keyText([2]), { name: "Apollo" });
+} catch (e) {
+  if (e instanceof NetworkError) showBanner(e.reason === "timeout" ? "The service is slow to answer." : "You appear to be offline.");
+  else throw e;
+}
 ```
 
 ## class:ODataError
@@ -533,7 +911,9 @@ when the server sent none.
 
 Returns an object from each `target` to its messages, in the order the server
 listed them. For a deep update, targets name the child, such as
-`answers[2]/label`.
+`answers[2]/label`. An error with no details but a top-level `target`, such
+as a 403 for a property the caller may not set, maps that target to the
+error's own message.
 
 ```ts
 e.fieldErrors();   // { name: ["Project can't be blank."], "answers[2]/label": ["Label is too long."] }
@@ -577,8 +957,8 @@ when the server sent none, or sent something other than an object.
 Most code goes through [[class:DataContext]] instead, which keeps the store
 and collections in step. Use the source directly for one-off reads that
 shouldn't touch the store, or in tools. It is stateless apart from its schema
-and transport: `new ODataSource(schema, transport)` builds one from a schema
-you already have.
+and transport: `new ODataSource(schema, transport, options)` builds one from a schema
+you already have; `options` is [[object:ODataSourceOptions]].
 
 Every failure the server reports is an [[class:ODataError]]. Problems found
 before a request is sent are thrown as they are: a [[class:CriteriaError]] for
@@ -601,6 +981,7 @@ immutable.
 ## classMethod:ODataSource.connect
 
 - `transport`: how to reach the service.
+- `options`: [[object:ODataSourceOptions]], for the boundary of the service's links.
 
 Sends `GET $metadata` with `Accept: application/json` and parses the answer
 with [[staticMethod:parseCsdl]]. Rejects with an [[class:ODataError]] for a
@@ -953,3 +1334,171 @@ cannot enter the store even when a transport ignores cancellation.
 `DataContext.release` now cancels pending reads as well as stopping synchronization.
 Applications that share a relationship window between presentations must coordinate
 its ownership and release it after the final consumer unmounts.
+
+### Selecting related scalar fields
+
+`Query.select` accepts to-one navigation paths such as `owner/name`. These are
+compiled into `$expand=owner($select=name,id)` alongside the root `$select`.
+Repeated navigation prefixes share one expansion, and keys are included at each
+level. Returned selected scalars are stored under the same slash-separated property name
+in each returned entity;
+expanded records and undeclared child fields are not passed through as values.
+A null relationship yields null selected fields. An omitted field remains unknown;
+target hidden-field annotations mark the corresponding full path hidden.
+To-many selected paths are rejected, since they do not describe one scalar value.
+
+## class:Preferences
+
+A person's remembered settings: small JSON values by key, read from memory and
+kept in a store you can choose. The grid's views, a split's size, a sidebar's
+folded groups and the conversation composer's mode are all preferences. Set a
+`preferences` property on an element, or use `providePreferences(element,
+preferences)` to share a store with its descendants. Elements without either
+use the application default, which is this browser's `localStorage`
+([[staticMethod:localPreferences]]) until you set one with
+[[staticMethod:setDefaultPreferences]].
+
+Make one with [[classMethod:Preferences.from]] over a [[object:PreferenceBackend]],
+[[classMethod:Preferences.fromSync]] when the backend loads at once, or
+[[classMethod:Preferences.memory]] for settings that last only as long as the page.
+
+- Reads are synchronous and see every write at once, saved or not. They come
+  from memory unless the backend offers `read`.
+- A key's last write wins. Saves are serialised: one is in flight, and writes
+  made meanwhile are coalesced into the next, so an older save never lands
+  after a newer one. A save starts in a microtask, not inside `set`.
+- A save that fails keeps its changes and sets [[attr:Preferences.error]]; the
+  next change or [[method:Preferences.flush]] retries them.
+- Values are JSON data: `null`, booleans, finite numbers, strings, arrays and
+  plain objects. `set` stores a copy and `get` returns a copy. A property whose
+  value is `undefined` is left out; `set(key, undefined)` removes the key;
+  anything else (functions, symbols, bigints, `NaN`, infinities, cycles, class
+  instances, `undefined` in an array) throws a `TypeError` and changes nothing.
+  Values a backend returns that are not JSON data are ignored when it loads.
+
+### Supplying your own store
+
+Implement [[object:PreferenceBackend]] over any store, build the preferences
+before the page mounts, and provide them on the root element. Optional: with
+the [Tauri Store plugin](https://v2.tauri.app/plugin/store/) configured, load
+the store before mounting the UI:
+
+```ts
+import { Preferences, type PreferenceBackend } from "@getaster/data";
+import { providePreferences } from "@getaster/elements";
+import { load } from "@tauri-apps/plugin-store";
+
+const store = await load("preferences.json", { autoSave: false });
+const backend: PreferenceBackend = {
+  load: async () => Object.fromEntries(await store.entries()),
+  async save(changes) {
+    for (const [key, value] of Object.entries(changes)) {
+      if (value === undefined) await store.delete(key); else await store.set(key, value);
+    }
+    await store.save();
+  },
+};
+
+const preferences = await Preferences.from(backend);
+providePreferences(document.body, preferences);
+```
+
+IndexedDB works the same way: `load` reads every record into an object and
+`save` writes or deletes the changed keys in one transaction. Throw or reject
+from `save` when it fails; the preferences keep the changes and report the
+error. Await `preferences.flush()` in the host's close flow before the window
+closes. An element
+inside the root uses these preferences; one with its own `preferences`
+property uses that instead. [[staticMethod:setDefaultPreferences]] sets the
+store for elements that find none, for an app without a root element to
+provide it on.
+
+Aster stores each value under a fixed key: `aster-grid:<name>`,
+`aster-split:<name>`, `aster-sidebar:<name>` and
+`aster-conversation:composer-mode`. To keep a person's existing settings,
+read these keys with `localPreferences().get(key)` and store the values under
+the same keys.
+
+## classMethod:Preferences.from
+
+Loads `backend` and resolves to preferences over it. Rejects when the backend's
+`load` does.
+
+## classMethod:Preferences.fromSync
+
+As [[classMethod:Preferences.from]] for a backend whose `load` answers at once,
+so the preferences are ready without waiting. Throws a `TypeError` when `load`
+returns a promise.
+
+## classMethod:Preferences.memory
+
+Preferences with no backend: they last as long as the page, never error and
+flush at once.
+
+## method:Preferences.get
+
+The stored value for `key`, or `undefined`, returned as a copy without
+waiting. It includes writes not yet saved; for a key with no unsaved write it
+uses the backend's `read` when there is one.
+
+## method:Preferences.set
+
+Stores `value` under `key`, replacing any earlier value, and schedules a save.
+`undefined` removes the key. Throws a `TypeError` for a value that is not JSON
+data, leaving the stored value as it was.
+
+## method:Preferences.remove
+
+Removes `key` and schedules a save. Does nothing for a key that is not stored.
+
+## method:Preferences.flush
+
+Resolves when every change made so far is saved, starting a save, or a retry
+after a failure, if none is in flight. Rejects with the save's error when a
+save fails, leaving the changes pending.
+
+## attr:Preferences.error
+
+A signal of the last save's failure, `undefined` while saves succeed. It clears
+when a later save succeeds. Read it to show that settings are not being kept.
+
+```ts
+effect(() => { if (preferences.error.value) showBanner("Settings could not be saved."); });
+```
+
+## object:PreferenceBackend
+
+The store behind [[class:Preferences]].
+
+- `load()`: everything stored, as an object by key, or a promise of one. Called
+  once, when the preferences are made.
+- `save(changes)`: applies `changes`, an object whose values are a key's new
+  value, or `undefined` to remove the key. May return a promise. Throw or reject
+  when it fails; the preferences retry the same changes later. Calls never
+  overlap. Each carries the latest unsaved value or removal for each key, and
+  after a failure the next change or [[method:Preferences.flush]] retries
+  unsaved work.
+- `read(key)` (optional): the stored value for one key, synchronously. Offer it
+  when other code can change the store behind the preferences' back, as with
+  browser storage; a key with no unsaved change then reads from it instead of
+  from memory. Without it, reads come from memory, which `load` filled.
+
+## staticMethod:localPreferences
+
+`localPreferences()` from `@getaster/elements` makes preferences over this
+browser's `localStorage`. It is the application default until
+[[staticMethod:setDefaultPreferences]] replaces it.
+It reads and writes each value under its `aster-…` key in the form the
+element stores it. It never throws: where storage is blocked it reads as empty
+and its saves fail into [[attr:Preferences.error]]. A key with
+no unsaved change reads storage as it is now, so values another tab or other
+code wrote are seen.
+
+## staticMethod:setDefaultPreferences
+
+`setDefaultPreferences(preferences)` from `@getaster/elements` sets the
+preferences used by elements that find none on themselves or an ancestor;
+`undefined` returns to this browser's `localStorage`. Prefer
+`providePreferences(element, preferences)`, which scopes preferences to an
+element and everything inside it, and is how a root composition or workspace
+supplies them.

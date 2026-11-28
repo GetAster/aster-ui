@@ -79,3 +79,17 @@ Lamplight font files and their SIL Open Font License texts are included under
 
 Apache-2.0. See the included `LICENSE` and package-specific `NOTICE`.
 Separately installed dependencies retain their own licenses.
+
+## Named model displays
+
+`bindFieldPresentations(ctx, model, set, registry, overrides?)` binds separately
+registered `fieldPresentation` renderers to model `display: { renderer }`
+references. Give the returned `presentation` to Grid or Form and call `dispose()`
+when the view closes. Registrations declare scalar dependencies through
+`defineCompositeRenderer(properties, callback, { dependencies })`.
+
+Compact related displays read their own permitted record through batched data
+lookups. A missing dependency uses the model's plain `displayField` label or
+“Unavailable”. Field and custom scalar type references use the existing field
+callback context. Metadata never supplies executable code. See the formatted
+values guide and the named displays showcase for complete examples.

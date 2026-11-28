@@ -23,18 +23,19 @@ for (const [id, window, heading] of [["device", device, "Device details"], ["not
 }
 device.setPlacement({ state: "normal", bounds: { x: 64, y: 460, width: 390, height: 340 } });
 notes.setPlacement({ state: "normal", bounds: { x: 490, y: 460, width: 390, height: 340 } });
-device.content = html`<p>A device inspector stays mounted while you work elsewhere.</p>
+for (const [id, label] of [["open-device", "Open device"], ["open-notes", "Open notes"], ["save-layout", "Save layout"], ["restore-layout", "Restore layout"]]) document.querySelector(`#${id}`).label = label;
+device.content = html`<div class="window-content"><p>A device inspector stays mounted while you work elsewhere.</p>
   <dl class="device-detail"><dt>Device</dt><dd>Engineering workstation</dd><dt>Platform</dt><dd>Linux</dd><dt>Connection</dt><dd>Online</dd></dl>
   <aster-choice .label=${"Device action"} .value=${"inspect"} .options=${[{ value: "inspect", label: "Inspect device" }, { value: "logs", label: "View logs" }, { value: "restart", label: "Schedule restart" }]}></aster-choice>
-  <p>Try the dropdown while another window overlaps this one. Its popup stays above the active window.</p>`;
+  <p>Try the dropdown while another window overlaps this one. Its popup stays above the active window.</p></div>`;
 function saveNotes() {
   saved.value = notes.querySelector("textarea")?.value ?? saved.peek();
   dirty.value = false;
   say("Notes saved for this visit.");
 }
-notes.content = html`<label for="note-text">Workspace notes</label><textarea id="note-text" placeholder="Write a note, then minimize this window…"
-  @input=${() => { dirty.value = true; }}></textarea>
-  <footer><button type="button" class="aster-button" @click=${saveNotes}>Save notes</button><span role="status" id="notes-status">Saved</span></footer>`;
+notes.content = html`<div class="window-content"><aster-field .label=${"Workspace notes"} .multiline=${true} .placeholder=${"Write a note, then minimize this window…"}
+  @input=${() => { dirty.value = true; }}></aster-field>
+  <footer><aster-button .label=${"Save notes"} @click=${saveNotes}></aster-button><span role="status" id="notes-status">Saved</span></footer></div>`;
 effect(() => {
   const changed = dirty.value;
   queueMicrotask(() => { const label = notes.querySelector("#notes-status"); if (label) label.textContent = changed ? "Unsaved changes" : "Saved"; });
@@ -46,14 +47,14 @@ notes.beforeClose = () => {
     decision = false;
     confirm.labelledBy = "confirm-title";
     confirm.content = html`<h2 id="confirm-title">Close unsaved notes?</h2><p>Your changes will be discarded.</p>
-      <div class="bar"><button type="button" class="aster-button" @click=${() => confirm.close()}>Keep editing</button>
-      <button type="button" class="aster-button" @click=${() => {
+      <div class="bar"><aster-button .label=${"Keep editing"} @click=${() => confirm.close()}></aster-button>
+      <aster-button .label=${"Discard changes"} @click=${() => {
         decision = true;
         const input = notes.querySelector("textarea");
         if (input) input.value = saved.peek();
         dirty.value = false;
         confirm.close();
-      }}>Discard changes</button></div>`;
+      }}></aster-button></div>`;
     queueMicrotask(() => confirm.show(document.activeElement));
   });
 };
@@ -63,8 +64,9 @@ effect(() => {
   const active = workspace.active.value;
   const entries = workspace.entries.filter(entry => entry.window.open);
   const buttons = entries.map(entry => ({ id: entry.id, heading: entry.window.heading, state: entry.window.state }));
-  render(html`${buttons.map(entry => html`<button type="button" class="aster-button" aria-pressed=${String(active === entry.id)}
-    @click=${event => workspace.show(entry.id, event.currentTarget)}>${entry.heading}${entry.state === "minimized" ? " — minimized" : ""}</button>`)}`, document.querySelector("#tasks"));
+  render(html`${buttons.map(entry => html`<aster-button .pressed=${active === entry.id}
+    .label=${`${entry.heading}${entry.state === "minimized" ? " — minimized" : ""}`}
+    @click=${event => workspace.show(entry.id, event.currentTarget)}></aster-button>`)}`, document.querySelector("#tasks"));
 });
 document.addEventListener("keydown", event => {
   if (event.key !== "F6" || document.querySelector("dialog:modal")) return;

@@ -7,8 +7,7 @@ export function checkPublicLinks(root: string, directories: readonly string[] = 
   const problems = new Set<string>();
   function check(name: string, href: string): void {
     const url = new URL(href.replaceAll("&amp;", "&"), `https://aster-docs.invalid/${name}`);
-    if (url.hostname === "forge.emrul.dev" && url.pathname.startsWith("/Aster/aster-ui/")
-      && /\/docs\/(?:PLAN\.md|go-no-go\.md|design\/|requirements\/|handoffs\/|clean-room\/)/.test(url.pathname)) {
+    if (/\/docs\/(?:PLAN\.md|go-no-go\.md|design\/|requirements\/|handoffs\/|clean-room\/)/.test(url.pathname)) {
       problems.add(`${name}: internal documentation link ${href}`);
     }
     if (url.origin !== "https://aster-docs.invalid") return;

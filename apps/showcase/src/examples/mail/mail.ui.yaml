@@ -22,6 +22,7 @@ children:
     type: Sidebar
     props:
       label: Mail folders
+      orientation: auto
       items: { bind: inputs.folders }
       value: { bind: model.folder }
   actions:
@@ -42,6 +43,7 @@ children:
       ctx: { ref: inputs.ctx }
       collection: { ref: model.collection }
       selection: { ref: model.selection }
+      selectionColumn: false
       editable: false
       fieldPresentation:
         fields:

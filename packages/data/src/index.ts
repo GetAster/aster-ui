@@ -1,5 +1,6 @@
 export { ProgressState, progressPolicy, DEFAULT_PROGRESS_POLICY, type ProgressPhase, type ProgressPolicy, type ProgressWork } from "./progress/status.ts";
 export type * from "./schema/model.ts";
+export { Preferences, type PreferenceBackend, type SyncPreferenceBackend } from "./preferences/preferences.ts";
 export { Lifetime } from "./composition/lifetime.ts";
 export { Command, command, type CommandOptions } from "./composition/command.ts";
 export { parseCsdl, SchemaError } from "./schema/csdl.ts";
@@ -11,10 +12,27 @@ export { parseTemplate, TemplateError, type Template } from "./template/template
 export { queryType, resolvePath, toApply, toFilter, toOrderBy, toQueryString, formatLiteral, CriteriaError, type Aggregate } from "./criteria/compile.ts";
 export { matches, compareValues, sortComparator, type Related } from "./criteria/evaluate.ts";
 export type { Method, ODataRequest, ODataResponse, Transport } from "./transport.ts";
-export { fetchTransport } from "./transport.ts";
+export { fetchTransport, NetworkError, type FetchTransportOptions, type NetworkFailure } from "./transport.ts";
 export { Authentication, AuthenticationError, type AuthenticationOptions, type AuthenticationChallenge, type AuthenticationRecovery, type AuthenticationFailure } from "./authentication.ts";
 export { ODataError, type ErrorDetail } from "./odata/errors.ts";
-export { ODataSource, type Page } from "./odata/source.ts";
+export { ODataSource, type DeltaEntry, type Deltas, type Page, type ODataSourceOptions, type ServiceTransport } from "./odata/source.ts";
+export { serviceLinks, LinkBoundaryError, type ContinuationResolver } from "./odata/links.ts";
+export {
+  DeltaExpiredError,
+  RetryLaterError,
+  TrackingProtocolError,
+  type RemovedReason,
+  type TrackedBaseline,
+  type TrackedChange,
+  type TrackedDelta,
+  type TrackedKey,
+  type TrackedRowData,
+  type TrackingLimits,
+  type TrackingRefusal,
+  type TrackingRefusalCode,
+  type TrackingProtocolReason,
+} from "./odata/tracking.ts";
+export { TrackedQuery, type TrackedMode, type TrackedQueryDefinition, type TrackedRefresh, type TrackedRemoval, type TrackedRow, type TrackedStatus, type TrackOptions } from "./tracked/tracked-query.ts";
 export { keyOf, keyText, keyValues, keyFromText, type KeyText, type KeyValues } from "./store/keys.ts";
 export { RecordStore, type StoredRecord, type StoreChange, type Origin } from "./store/store.ts";
 export { Collection, type CollectionOptions, type CollectionStatus } from "./collection/collection.ts";
@@ -22,7 +40,7 @@ export { aggregate, countBy, countWhere, subtractExact, sum, sumValues } from ".
 export { apply, creatable, diff, invert, merge, writable, type ChangeSet, type FieldChange, type OwnedChanges } from "./changes/changeset.ts";
 export { validateEntity, validateField, type FieldErrors } from "./validate/validate.ts";
 export { EditModel, type Conflict, type EditDraft, type EditFieldPolicy, type EditOptions, type EditPolicy, type FieldRules, type RecordError, type Rule } from "./edit/edit-model.ts";
-export { DataContext, type Saved } from "./context.ts";
+export { DataContext, type DataContextOptions, type Reachability, type ReachabilitySource, type Saved } from "./context.ts";
 export { Selection, selectionOptionsError, type SelectionOptions } from "./selection/selection.ts";
 export {
   PageScope,

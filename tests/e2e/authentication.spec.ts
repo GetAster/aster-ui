@@ -5,7 +5,7 @@ async function ready(page: Page) {
   await page.goto("/playground/mail.html");
   await page.waitForFunction(() => !!(globalThis as any).mailDemo);
   await expect(page.getByRole("grid")).toHaveAttribute("aria-busy", "false");
-  await page.locator(".mail-lab summary").click();
+  await page.locator(".mail-lab").getByRole("button", { name: "Demo controls" }).click();
 }
 async function draft(page: Page) {
   await page.getByRole("button", { name: "New message", exact: true }).click();
@@ -107,7 +107,7 @@ test("login is labelled, keyboard cancellable and accessible under reduced motio
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(page.locator("#feedback")).toContainText("Sign-in cancelled");
-  await expect(page.locator("#expire")).toBeFocused();
+  await expect(page.locator("#expire button")).toBeFocused();
 });
 
 test("phone layout and dark login contain horizontal geometry", async ({ page }) => {
@@ -116,7 +116,7 @@ test("phone layout and dark login contain horizontal geometry", async ({ page })
   await page.goto("/playground/mail.html?scheme=dark");
   await page.waitForFunction(() => !!(globalThis as any).mailDemo);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.locator(".mail-lab summary").click();
+  await page.locator(".mail-lab").getByRole("button", { name: "Demo controls" }).click();
   await page.locator("#expire").click(); await expect(page.getByRole("dialog")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);
@@ -295,7 +295,7 @@ test("keyed registered panels retain nodes on reorder and release only the close
 
 test("workspace activity pauses refresh and refreshes stale mail on return without remounting drafts", async ({ page }) => {
   await ready(page); await draft(page);
-  await page.locator("#background").check();
+  await page.getByRole("switch", { name: "Refresh every 30 seconds" }).click();
   await expect.poll(() => page.evaluate(() => (globalThis as any).mailDemo.background.stale.peek())).toBe(false);
   await page.evaluate(() => {
     const demo = (globalThis as any).mailDemo;

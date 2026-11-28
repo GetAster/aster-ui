@@ -55,7 +55,8 @@ export interface MockService {
   flush(): Promise<void>;
 }
 
-const DEFAULT_WASM = new URL("../wasm/odata_mock.wasm", import.meta.url);
+const DEFAULT_SERVICE_ROOT = "http://localhost/odata";
+const DEFAULT_WASM =new URL("../wasm/odata_mock.wasm", import.meta.url);
 
 /** What `mock_handle` answers: the response, and the entities the request changed. */
 interface Handled extends ODataResponse {
@@ -142,21 +143,24 @@ export async function createMockService(options: MockServiceOptions): Promise<Mo
     },
   };
 
+  const transport: Transport = async (request) => {
+    const delay = faults.latencyMs + (request.method === "GET" ? 0 : faults.writeLatencyMs);
+    if (delay > 0) await sleep(delay);
+    const failure = failures.shift();
+    if (failure) {
+      return {
+        status: failure.status,
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ error: failure.error }),
+      };
+    }
+    return send(request, false);
+  };
+
   return {
     faults,
-    async transport(request) {
-      const delay = faults.latencyMs + (request.method === "GET" ? 0 : faults.writeLatencyMs);
-      if (delay > 0) await sleep(delay);
-      const failure = failures.shift();
-      if (failure) {
-        return {
-          status: failure.status,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ error: failure.error }),
-        };
-      }
-      return send(request, false);
-    },
+    // The root its next links name, so a source over it follows them.
+    transport: Object.assign(transport, { serviceRoot: options.serviceRoot ?? DEFAULT_SERVICE_ROOT }),
     async external(request) {
       const needsMatch = request.method !== "GET" && request.method !== "POST";
       const has = Object.keys(request.headers ?? {}).some((h) => h.toLowerCase() === "if-match");

@@ -147,16 +147,13 @@ export class ModelPage extends AsterElement {
 
   // ── rows ──
 
-  #controls = (row: RowState): RowControl[] => {
+  #controls = (row: RowState): RowControl[] | undefined => {
     const grid = () => this.#grid()!;
     const locked = this.#locked.value;
     if (row.expanded) {
       return locked
         ? [{ label: "Close", icon: icons.cancel, run: () => void grid().collapse(row.key) }]
-        : [
-            { label: "Save", icon: icons.save, run: () => void grid().collapse(row.key, "save") },
-            { label: "Cancel", icon: icons.cancel, run: () => void grid().collapse(row.key, "discard") },
-          ];
+        : undefined;
     }
     const open: RowControl = locked
       ? { label: "View", icon: icons.view, run: () => grid().expand(row.key) }
@@ -380,7 +377,7 @@ export class ModelPage extends AsterElement {
     const tabOf = (cats: readonly string[]): FieldTab => (cats.includes("visibility") ? "visibility" : "messages");
     const item = (f: Entity, cats: readonly string[]) => html`<li>
       <span>${String(f.label)}${this.#where(f)} <span class="quiet">${cats.map((c) => (c === "visibility" ? "visibility" : "messages")).join(", ")}</span></span>
-      <button type="button" class="aster-list-edit-action" aria-label=${`Go to ${this.#named(f)}`} @click=${() => go(f, tabOf(cats))}>Go to field</button>
+      <aster-button .tone=${"quiet"} .size=${"sm"} .label=${`Go to ${this.#named(f)}`} @click=${() => go(f, tabOf(cats))}></aster-button>
     </li>`;
     return html`<div class="model-deps-body">
       <h3>Rules that read it</h3>
@@ -416,16 +413,15 @@ export class ModelPage extends AsterElement {
     if (!asking) return nothing;
     switch (asking.kind) {
       case "add":
-        return html`<form class="tasks-dialog-body" @submit=${(e: SubmitEvent) => (e.preventDefault(), void this.#add(asking))}>
+        return html`<div class="tasks-dialog-body">
           <h2 id="model-dialog-title">Add a field to ${String(asking.parent.label)}</h2>
-          <aster-field .model=${asking.edit} .field=${"label"} .labelled=${true}></aster-field>
-          <aster-field .model=${asking.edit} .field=${"name"} .labelled=${true}></aster-field>
-          <aster-select .model=${asking.edit} .field=${"kind"} .labelled=${true}></aster-select>
+          <aster-form .model=${asking.edit} .sections=${[{ columns: 1, items: ["label", "name", "kind"] }]} .saveOnEnter=${true}
+            @form-submit=${(e: Event) => (e.preventDefault(), void this.#add(asking))}></aster-form>
           <div class="tasks-dialog-actions">
             <aster-button .label=${"Cancel"} @click=${() => this.#dialog()?.close()}></aster-button>
-            <aster-button .label=${"Add field"} .variant=${"primary"} .type=${"submit"}></aster-button>
+            <aster-button .label=${"Add field"} .variant=${"primary"} @click=${() => void this.#add(asking)}></aster-button>
           </div>
-        </form>`;
+        </div>`;
       case "move": {
         const blocked = asking.blocked;
         return html`<div class="tasks-dialog-body">
@@ -468,8 +464,8 @@ export class ModelPage extends AsterElement {
     const locked = this.#locked.value;
     const view = this.#view.value;
     return html`<div class="head"><h1>Information model</h1>
-        <button type="button" class="tasks-lock" aria-pressed=${locked ? "true" : "false"} @click=${() => (this.#locked.value = !locked)}>
-          ${icons.lock}<span>${locked ? "Editing locked" : "Lock editing"}</span></button></div>
+        <aster-button .tone=${"quiet"} .icon=${icons.lock} .label=${"Lock editing"} .pressed=${locked}
+          @click=${() => (this.#locked.value = !locked)}></aster-button></div>
       <aster-tabs class="model-views" .label=${"Model views"} .controls=${"model-view"}
         .items=${[{ value: "fields", label: "Fields" }, { value: "changes", label: "Change log" }]}
         .value=${view} @change=${(e: CustomEvent<"fields" | "changes">) => (this.#view.value = e.detail)}></aster-tabs>
@@ -482,7 +478,7 @@ export class ModelPage extends AsterElement {
               .label=${"Change log"} .publish=${"changes"} .editable=${false} .empty=${"No changes yet. Saved edits appear here, newest first."}
               .expansion=${this.#changesExpansion}></aster-grid>`}
       </div>
-      <aster-dialog class="model-dialog" .labelledBy=${"model-dialog-title"} .content=${this.#dialogContent()}
+      <aster-dialog class="model-dialog" .labelledBy=${"model-dialog-title"} .bodyLayout=${"edge-to-edge"} .content=${this.#dialogContent()}
         @close=${() => {
           const asking = this.#asking.peek();
           if (asking?.kind === "add") asking.edit.dispose();

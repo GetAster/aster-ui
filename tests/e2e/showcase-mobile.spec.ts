@@ -41,7 +41,7 @@ test("touch scroll reaches the gallery footer and mobile examples have a return 
   await page.screenshot({ path: info.outputPath("gallery-bottom.png") });
   await page.reload();
   const categories = page.getByRole("navigation", { name: "Showcase categories" });
-  await categories.getByRole("link", { name: "Authentication recovery", exact: true }).tap();
+  await categories.getByRole("link", { name: "Mail workspace", exact: true }).tap();
   await expect(page).toHaveURL(/playground\/mail.html/);
   await expect(page.getByRole("tab", { name: "Reading pane", exact: true })).toBeAttached();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

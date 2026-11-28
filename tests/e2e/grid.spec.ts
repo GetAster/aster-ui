@@ -1,4 +1,4 @@
-// M3 acceptance: the grid at scale, its layout, sync while partly loaded,
+// The grid at scale, its layout, sync while partly loaded,
 // the view a person shapes, grouping, editing, density and accessibility.
 // Grid scenarios cover filtering, sorting, editing and keyboard operation.
 import AxeBuilder from "@axe-core/playwright";
@@ -339,6 +339,43 @@ test.describe("the view", () => {
     await expect(billable).toHaveAttribute("aria-checked", "true");
     await expect(page.locator('.aster-grid-header[data-field="billable"]')).toHaveCount(1);
     await page.keyboard.press("Escape");
+  });
+
+  test("column chooser keeps hidden fields in place and reorders with handles", async ({ page }) => {
+    await time(page);
+    await page.getByRole("button", { name: "Columns", exact: true }).click();
+    const panel = page.locator(".aster-grid-columns-panel");
+    await expect(panel).toBeVisible();
+    const tree = panel.getByRole("tree", { name: "Columns" });
+    const rows = tree.getByRole("treeitem");
+    const fields = () => rows.evaluateAll(items => items.map(item => (item as HTMLElement).dataset.path));
+    const original = await fields();
+    const person = tree.getByRole("treeitem", { name: "Person", exact: true });
+    await person.click();
+    await expect(person).toHaveAttribute("aria-checked", "false");
+    expect(await fields()).toEqual(original);
+    await expect(person.locator(":scope > .aster-field-selection-row .aster-field-selection-handle")).toHaveCount(0);
+    await person.click();
+    await expect(person).toHaveAttribute("aria-checked", "true");
+    expect(await fields()).toEqual(original);
+    // Alt+Down on the active row moves it past the next shown column.
+    await expect(tree).toBeFocused();
+    await page.keyboard.press("Alt+ArrowDown");
+    await expect.poll(async () => (await fields()).indexOf("personId")).toBeGreaterThan(original.indexOf("personId"));
+    await expect(tree).toHaveAttribute("aria-activedescendant", (await person.getAttribute("id"))!);
+    const handle = person.locator(":scope > .aster-field-selection-row .aster-field-selection-handle");
+    const start = (await handle.boundingBox())!;
+    const end = (await rows.first().boundingBox())!;
+    expect(start.x).toBeLessThan((await person.locator(":scope > .aster-field-selection-row label").boundingBox())!.x);
+    await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(start.x + start.width / 2, end.y + 1, { steps: 8 });
+    await page.mouse.up();
+    await expect.poll(async () => (await fields())[0]).toBe("personId");
+    await expect(rows).toHaveCount(original.length);
+    await page.keyboard.press("Escape");
+    const visible = await page.locator(".aster-grid-header").evaluateAll(headers => headers.map(header => (header as HTMLElement).dataset.field));
+    expect(visible[0]).toBe("personId");
   });
 
   test("Person sorts by the person's name, on the server; a row whose person changes moves to its place", async ({ page }) => {

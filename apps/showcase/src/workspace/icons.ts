@@ -1,3 +1,4 @@
+import { actionIcons } from "@getaster/elements";
 import { svg } from "lit-html";
 
 const icon = (body: ReturnType<typeof svg>, box = 16) =>
@@ -7,10 +8,10 @@ export const icons = {
   home: icon(svg`<path d="M2.5 7.5 8 3l5.5 4.5V13h-11z"/>`),
   projects: icon(svg`<rect x="2.5" y="2.5" width="11" height="11" rx="1.5"/><path d="M5.5 6h5M5.5 9h3"/>`),
   people: icon(svg`<circle cx="8" cy="6" r="2.6"/><path d="M3 13.5c.6-2.5 2.6-4 5-4s4.4 1.5 5 4"/>`),
-  edit: icon(svg`<path d="M10.5 3.5 12.5 5.5 6 12H4v-2zM9.5 4.5l2 2"/>`, 16),
+  edit: actionIcons.edit,
   view: icon(svg`<path d="M1.8 8S4 3.8 8 3.8 14.2 8 14.2 8 12 12.2 8 12.2 1.8 8 1.8 8z"/><circle cx="8" cy="8" r="2"/>`),
   addChild: icon(svg`<path d="M4 3v6.5h4.5M10.5 7v5M8 9.5h5"/>`),
-  remove: icon(svg`<path d="M3.5 4.5h9M6.5 4.5V3h3v1.5M5 4.5l.6 8.5h4.8l.6-8.5"/>`),
+  remove: actionIcons.remove,
   save: icon(svg`<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>`),
   cancel: icon(svg`<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>`),
   move: icon(svg`<path d="M3 3.5v5h8M8.5 6l2.5 2.5L8.5 11"/>`),

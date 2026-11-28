@@ -50,6 +50,8 @@ test("search finds guides and API members with keyboard navigation", async ({ pa
 });
 
 test("light and dark documentation is accessible and keeps its colour preference", async ({ page }) => {
+  // Six full-page axe scans, three on the whole reference.
+  test.slow();
   await page.emulateMedia({ reducedMotion: "reduce" });
   for (const path of ["/reference/", "/guide/getting-started.html", "/reference/#class:Grid"]) {
     await page.goto(path);
@@ -207,7 +209,7 @@ test("first-visit data guidance separates implementation details and npm install
   await expect(page.locator("main")).toContainText(`ctx.reload(set, key, "external")`);
   await nav.getByRole("link", { name: "Installation & distribution", exact: true }).click();
   await expect(page.locator("main")).toContainText("@getaster");
-  await expect(page.locator("main")).toContainText("0.4 release line");
+  await expect(page.locator("main")).toContainText("0.5 release line");
   await expect(page.locator("main")).toContainText("npm install @getaster/data @getaster/elements");
   await nav.getByRole("link", { name: "Data core internals", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Data core internals");

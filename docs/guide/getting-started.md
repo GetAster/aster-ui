@@ -129,3 +129,7 @@ For specific controls and appearance:
 - [Grid API](../reference/#class:Grid): properties, methods and events.
 - [Component showcase](../#showcase): TileGrid, filtering, dashboards, windows and more.
 - [Theming](themes.md): give the same controls your application’s identity.
+- [Manage focus](focus.md): choose where focus starts and keep the focus ring right.
+- [Supported platforms](supported-platforms.md): the minimum browser and WebView versions, and how to check a browser.
+- [Choose an app shell](app-shells.md): the plain and window shells, and when to use each.
+- [Run in Tauri and installed web apps](native-and-installed-apps.md): screen edges, title bars, links, saving files and connection status in a shell.

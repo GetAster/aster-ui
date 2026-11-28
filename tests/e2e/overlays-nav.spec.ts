@@ -1,10 +1,11 @@
 // Overlay and navigation configuration: window and dialog chrome and
 // dismissal, menu icons/shortcuts/direction, section and accordion
 // capabilities, and the tree navigator's search.
-import { expect, test, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { expect, pageUrl, test } from "./cdp";
 
 async function mount(page: Page): Promise<void> {
-  await page.goto("/playground/composition.html");
+  await page.goto(pageUrl("/playground/composition.html"));
   await page.evaluate(async () => { await import("/lib/aster-ui.js" as string); });
 }
 
@@ -92,6 +93,7 @@ test("a native modal close through form method=dialog finishes without an error 
 });
 
 test("initialPlacement, autoCenter and keepInParentRect are declarative geometry", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
   await mount(page);
   await page.evaluate(async () => {
     const lib = await import("/lib/aster-ui.js" as string);
@@ -370,7 +372,10 @@ test("a button's popup and expanded render aria attributes, and a menu's opened 
     document.body.append(button, bare, menu);
     button.popup = "menu";
     button.expanded = menu.opened;
-    button.addEventListener("click", () => menu.openFrom(button.querySelector("button")!, [{ label: "Open", run() {} }], "Actions"));
+    button.addEventListener("click", () => {
+      if (menu.opened.peek()) menu.close();
+      else menu.openFrom(button.querySelector("button")!, [{ label: "Open", run() {} }], "Actions");
+    });
     (window as any).popupLib = lib;
   });
   const native = page.locator("#popup-button button");
@@ -381,6 +386,11 @@ test("a button's popup and expanded render aria attributes, and a menu's opened 
   await native.click();
   await expect(page.getByRole("menu", { name: "Actions" })).toBeVisible();
   await expect(native).toHaveAttribute("aria-expanded", "true");
+  await native.click();
+  await expect(native).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await native.press("Enter");
+  await expect(page.getByRole("menu", { name: "Actions" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await expect(native).toHaveAttribute("aria-expanded", "false");
@@ -482,7 +492,7 @@ test("section and accordion close, collapse-all and reorder policies", async ({ 
 });
 
 test("tree navigator search narrows the loaded rows and Escape clears it", async ({ page }) => {
-  await page.goto("/playground/composition.html");
+  await page.goto(pageUrl("/playground/composition.html"));
   await page.evaluate(async () => {
     const lib = await import("/lib/aster-ui.js" as string);
     const mockLib = await import("/lib/aster-ui-mock.js" as string);
@@ -562,8 +572,10 @@ test("the composition validator accepts the overlay data forms and rejects bad v
         }),
         diagnostics("Dialog", {
           title: "Invite", header: true, showCloseButton: true, modal: false,
-          dismissOnEscape: false, dismissOnBackdrop: false, initialFocus: "dialog",
+          dismissOnEscape: false, dismissOnBackdrop: false, initialFocus: "dialog", bodyLayout: "edge-to-edge",
         }),
+        diagnostics("Dialog", { bodyLayout: "padded" }),
+        diagnostics("Dialog", { presentation: "sheet" }),
         diagnostics("Menu", { showIcons: false, showShortcuts: false, submenuDirection: "start", autoDismiss: false, emptyMessage: "Nothing here" }),
         diagnostics("Button", { label: "Add", popup: "menu", expanded: true }),
         diagnostics("Accordion", { visibilityMode: "multiple", canClose: true, canReorder: true, canCollapseAll: true, multiple: false }),
@@ -580,6 +592,8 @@ test("the composition validator accepts the overlay data forms and rejects bad v
         diagnostics("Dialog", { modal: "yes" }),
         diagnostics("Dialog", { initialFocus: "second" }),
         diagnostics("Dialog", { header: "yes" }),
+        diagnostics("Dialog", { bodyLayout: "flush" }),
+        diagnostics("Dialog", { presentation: "drawer" }),
         diagnostics("Button", { popup: "tree" }),
         diagnostics("Button", { expanded: "yes" }),
         diagnostics("Menu", { submenuDirection: "up" }),

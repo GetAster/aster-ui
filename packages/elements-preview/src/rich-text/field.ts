@@ -1,0 +1,224 @@
+import { AsterElement, Menu, compositeTypes as t, define, type View } from "@getaster/elements";
+import { html, svg, nothing } from "lit-html";
+import { ref } from "lit-html/directives/ref.js";
+import type { mountWordgard } from "./wordgard.ts";
+import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
+import { richTextFormats } from "./settings.ts";
+export type { RichTextFormat, RichTextSettings } from "./settings.ts";
+export { describeRichText } from "./description.ts";
+export { markdownToHtml, markdownToRichHtml, richHtmlToMarkdown } from "./markdown.ts";
+
+const controls = {
+  bold: { label: "Bold", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5h4a2.75 2.75 0 0 1 0 5.5h-4m0-5.5v11h4.8a2.75 2.75 0 1 0 0-5.5"/></svg>` },
+  italic: { label: "Italic", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5h6m-3 0-4 11m-3 0h6"/></svg>` },
+  strikethrough: { label: "Strikethrough", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 4.5C11 2 4.5 2.2 4.5 5.4c0 3.5 7 1.7 7 5.4 0 3.1-6.7 3.3-8 .9M2 8h12"/></svg>` },
+  bulletList: { label: "Bulleted list", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h8M6 8h8m-8 4h8M2.5 4h.5M2.5 8h.5m-.5 4H3"/></svg>` },
+  orderedList: { label: "Numbered list", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 4h8M6 8h8m-8 4h8M2 2h1v4M1.5 8.5C4 7 4.5 10 2 11l-1 1h3"/></svg>` },
+  blockquote: { label: "Block quote", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6.5 5A4.5 4.5 0 0 0 3 9v2.5h3.5V8H3.4m10.1-3A4.5 4.5 0 0 0 10 9v2.5h3.5V8h-3.1"/></svg>` },
+  inlineCode: { label: "Inline code", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 5-3 3 3 3m7-6 3 3-3 3M9 3.5l-2 9"/></svg>` },
+  codeBlock: { label: "Code block", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="m6.2 5.8-2 2.2 2 2.2m3.6-4.4 2 2.2-2 2.2"/></svg>` },
+  undo: { label: "Undo", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 3-3 3 3 3M2 6h7a4 4 0 0 1 0 8H6.5"/></svg>` },
+  redo: { label: "Redo", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m11 3 3 3-3 3m3-3H7a4 4 0 0 0 0 8h2.5"/></svg>` },
+  clear: { label: "Clear inline formatting", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h9M8.5 2.5 6 11M3.5 11h4.3m2.2-.5 4.5 4m0-4L10 14.5"/></svg>` },
+};
+const headings = Array.from({ length: 7 }, (_, level) => level ? `Heading ${level}` : "Paragraph");
+const format = t.custom("formatting option", (value): value is RichTextFormat =>
+  (richTextFormats as readonly unknown[]).includes(value), { enum: richTextFormats });
+type ToolbarControl = RichTextAction | RichTextFormat;
+
+/** A controlled editor for a small HTML subset. The host owns storing and validating its value. */
+export class RichTextField extends AsterElement {
+  static readonly tag = "aster-rich-text";
+  static readonly contract = Object.freeze({
+    value: t.optional(t.string),
+    formats: t.optional(t.array(format)),
+    settings: t.object({
+      label: t.string, id: t.optional(t.string), describedBy: t.optional(t.string),
+      disabled: t.optional(t.boolean), readOnly: t.optional(t.boolean),
+      required: t.optional(t.boolean), invalid: t.optional(t.boolean),
+    }),
+  });
+
+  readonly #value = this.prop("");
+  readonly #formats = this.prop<readonly RichTextFormat[]>(["bold", "italic"]);
+  readonly #settings = this.prop<RichTextSettings>({ label: "Rich text" });
+  readonly #toolbar = this.prop<RichTextToolbar>({ active: [], heading: 0, canUndo: false, canRedo: false, canClear: false });
+  readonly #toolbarStop = this.prop<ToolbarControl>("bold");
+  readonly #styleMenu = this.prop<Menu | undefined>(undefined);
+  readonly #setStyleMenu = (element?: Element) => {
+    this.#styleMenu.value = element instanceof Menu ? element : undefined;
+  };
+  readonly #loading = this.prop(true);
+  readonly #failed = this.prop(false);
+  #editor: ReturnType<typeof mountWordgard> | undefined;
+  #module?: typeof import("./wordgard.ts");
+  #loadedValue?: string;
+  #loadedFormats?: readonly RichTextFormat[];
+  #appliedSettings?: string;
+  #pending = false;
+
+  get value(): string { return this.#value.value; }
+  set value(value: string) { this.#value.value = value; }
+  get formats(): readonly RichTextFormat[] { return this.#formats.value; }
+  set formats(formats: readonly RichTextFormat[]) {
+    const next = [...new Set(formats)];
+    if (!next.every(format.validate)) throw new TypeError("Unknown rich text format.");
+    if (!sameFormats(next, this.#formats.peek())) this.#formats.value = next;
+  }
+  get settings(): RichTextSettings { return this.#settings.value; }
+  set settings(settings: RichTextSettings) { this.#settings.value = settings; }
+
+  override focus(options?: FocusOptions): void {
+    if (this.#settings.peek().disabled) return;
+    if (this.#editor) this.#editor.focus();
+    else super.focus(options);
+  }
+
+  override disconnectedCallback(): void {
+    this.#editor?.destroy();
+    this.#editor = undefined;
+    super.disconnectedCallback();
+  }
+
+  protected render(): View {
+    const { disabled, readOnly, invalid } = this.settings;
+    const formats = this.formats;
+    const toolbar = this.#toolbar.value;
+    const unavailable = this.#loading.value || this.#failed.value;
+    const hasHeading = formats.includes("heading");
+    const toggles = formats.filter((name): name is RichTextToggle => name !== "heading");
+    const hasClear = formats.some(name => ["bold", "italic", "strikethrough", "inlineCode"].includes(name));
+    const enabled: ToolbarControl[] = unavailable ? [] : [
+      ...(toolbar.canUndo ? ["undo" as const] : []), ...(toolbar.canRedo ? ["redo" as const] : []),
+      ...(hasHeading ? ["heading" as const] : []), ...toggles,
+      ...(hasClear && toolbar.canClear ? ["clear" as const] : []),
+    ];
+    const preferred = this.#toolbarStop.value;
+    const stop = enabled.includes(preferred) ? preferred : enabled[0];
+    this.#value.value;
+    return html`<div class="aster-rich-text" ?data-invalid=${invalid} ?data-disabled=${disabled}>
+      ${!readOnly && !disabled ? html`
+        <div class="aster-rich-text-actions" role="toolbar" aria-label="Text formatting" aria-keyshortcuts="Alt+F10"
+          @keydown=${this.#toolbarKeys}>
+          <div class="aster-rich-text-action-group">
+            ${this.#button("undo", stop, unavailable || !toolbar.canUndo)}
+            ${this.#button("redo", stop, unavailable || !toolbar.canRedo)}
+          </div>
+          ${hasHeading ? this.#headingButton(toolbar.heading, stop === "heading", unavailable) : nothing}
+          ${toggles.map(name => this.#button(name, stop, unavailable, toolbar.active.includes(name)))}
+          ${hasClear ? this.#button("clear", stop, unavailable || !toolbar.canClear) : nothing}
+        </div>
+        ${hasHeading ? html`<aster-menu ${ref(this.#setStyleMenu)}></aster-menu>` : nothing}` : nothing}
+      <div class="aster-rich-text-input" aria-busy=${String(this.#loading.value)}
+        @keydown=${this.#editorKeys}></div>
+      ${this.#failed.value ? html`<p class="aster-rich-text-error" role="alert">The rich text editor could not load.</p>` : nothing}
+    </div>`;
+  }
+
+  #button(name: RichTextAction | RichTextToggle, stop: ToolbarControl | undefined, disabled: boolean, pressed?: boolean): View {
+    const { label, icon } = controls[name];
+    return html`<button type="button" data-rich-text-control tabindex=${stop === name ? 0 : -1}
+      aria-label=${label} title=${label} @focus=${() => { this.#toolbarStop.value = name; }}
+      aria-pressed=${pressed === undefined ? nothing : String(pressed)} ?disabled=${disabled}
+      @pointerdown=${(event: PointerEvent) => event.preventDefault()}
+      @click=${() => {
+        if (name === "undo" || name === "redo" || name === "clear") this.#editor?.action(name);
+        else this.#editor?.toggle(name);
+      }}>${icon}</button>`;
+  }
+
+  #headingButton(level: number, tabStop: boolean, disabled: boolean): View {
+    const label = headings[level] ?? headings[0];
+    const opened = this.#styleMenu.value?.opened.value ?? false;
+    return html`<button type="button" class="aster-rich-text-style" data-rich-text-control
+      tabindex=${tabStop ? 0 : -1} ?disabled=${disabled}
+      aria-label=${`Text style: ${label}`} aria-haspopup="menu" aria-expanded=${String(opened)}
+      @focus=${() => { this.#toolbarStop.value = "heading"; }}
+      @click=${(event: MouseEvent) => {
+        const menu = this.#styleMenu.peek();
+        if (!menu) return;
+        if (menu.opened.peek()) { menu.close(); return; }
+        menu.openFrom(event.currentTarget as HTMLElement, headings.map((label, next) => ({
+          kind: "radio", label, checked: next === level,
+          run: () => { menu.close(); this.#editor?.setHeading(next); },
+        })), "Text style");
+      }}>${label}
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+    </button>`;
+  }
+
+  readonly #editorKeys = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing || !event.altKey || event.ctrlKey || event.metaKey || event.key !== "F10") return;
+    const target = this.querySelector<HTMLButtonElement>("[data-rich-text-control][tabindex='0']");
+    if (!target) return;
+    event.preventDefault();
+    event.stopPropagation();
+    target.focus();
+  };
+
+  readonly #toolbarKeys = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      this.focus();
+      return;
+    }
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const toolbar = event.currentTarget as HTMLElement;
+    const controls = [...toolbar.querySelectorAll<HTMLButtonElement>("[data-rich-text-control]:not(:disabled)")];
+    const current = controls.indexOf(event.target as HTMLButtonElement);
+    if (current < 0) return;
+    const forward = (event.key === "ArrowRight") !== (getComputedStyle(toolbar).direction === "rtl");
+    const next = event.key === "Home" ? 0 : event.key === "End" ? controls.length - 1
+      : (current + (forward ? 1 : -1) + controls.length) % controls.length;
+    event.preventDefault();
+    event.stopPropagation();
+    controls[next]?.focus();
+  };
+
+  protected override updated(): void {
+    const host = this.querySelector<HTMLElement>(".aster-rich-text-input")!;
+    if (!this.#module) {
+      if (this.#pending || this.#failed.peek()) return;
+      this.#pending = true;
+      void import("./wordgard.ts").then(module => {
+        this.#module = module;
+        if (this.isConnected) this.updated();
+      }).catch(() => { this.#failed.value = true; this.#loading.value = false; })
+        .finally(() => { this.#pending = false; });
+      return;
+    }
+    const settings = this.#settings.peek(), formats = this.#formats.peek(), value = this.#value.peek();
+    const attributes = JSON.stringify(settings);
+    if (!this.#editor || this.#loadedValue !== value || this.#loadedFormats !== formats) {
+      const hadFocus = this.#editor?.hasFocus() || document.activeElement === this;
+      this.#editor?.destroy();
+      this.#editor = this.#module.mountWordgard(host, value, settings, formats, next => {
+        const { disabled, readOnly } = this.#settings.peek();
+        if (disabled || readOnly || next === this.#value.peek()) return;
+        this.#loadedValue = next;
+        this.#value.value = next;
+        this.emit("value-change", { value: next }, { cancelable: false });
+      }, toolbar => {
+        const previous = this.#toolbar.peek();
+        if (previous.heading !== toolbar.heading || previous.canUndo !== toolbar.canUndo || previous.canRedo !== toolbar.canRedo
+          || previous.canClear !== toolbar.canClear || !sameFormats(previous.active, toolbar.active)) this.#toolbar.value = toolbar;
+      });
+      if (hadFocus && !settings.disabled) this.#editor.focus();
+      this.#loadedValue = value;
+      this.#loadedFormats = formats;
+      this.#appliedSettings = attributes;
+      this.#loading.value = false;
+    } else if (this.#appliedSettings !== attributes) {
+      this.#appliedSettings = attributes;
+      this.#editor.configure(settings);
+    }
+  }
+}
+
+function sameFormats(left: readonly RichTextFormat[], right: readonly RichTextFormat[]): boolean {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
+
+define(RichTextField.tag, RichTextField);

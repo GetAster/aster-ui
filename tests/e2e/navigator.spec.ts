@@ -1,4 +1,4 @@
-// M5: the drill-down navigator: moving a task through it, refusing a move
+// The drill-down navigator: moving a task through it, refusing a move
 // into its own subtree, and the Tasks page at phone width.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";

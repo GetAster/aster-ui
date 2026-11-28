@@ -11,7 +11,8 @@
   "files": [
     "aster-ui.ts",
     "aster-ui-mock.ts",
-    "aster-ui-preview.ts"
+    "aster-ui-preview.ts",
+    "aster-ui-rich-text.ts"
   ],
   "include": [
     "../../packages/*/src/**/*.ts"

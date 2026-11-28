@@ -132,7 +132,7 @@ export class NumberField extends BoundField {
       <input id=${c.id} type="text" inputmode=${this.#kind(c.meta) === "integer" ? "numeric" : "decimal"}
         .value=${live(text)} aria-label=${this.labelled ? nothing : c.label} aria-describedby=${c.describedBy ?? nothing}
         aria-required=${c.state.required ? "true" : nothing} aria-invalid=${c.invalid ? "true" : nothing}
-        ?readonly=${readOnly} ?disabled=${!c.state.enabled} placeholder=${this.#placeholder.value || nothing} autocomplete="off" spellcheck="false"
+        ?readonly=${readOnly} ?disabled=${!c.state.enabled} placeholder=${this.#placeholder.value || nothing} autocomplete="off" data-op-ignore spellcheck="false"
         @focus=${(e: FocusEvent) => {
           this.#focused.value = true;
           if (display !== entered) queueMicrotask(() => (e.target as HTMLInputElement).select());

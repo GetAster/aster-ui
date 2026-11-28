@@ -1,5 +1,4 @@
-// M5: floating row controls and expansion editors on the Tasks page, after
-// the CAVR scenario in requirements/grid-row-controls-and-expansion.md §7.
+// Floating row controls and expansion editors on the Tasks page.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { NOW } from "./fixtures.ts";
@@ -19,6 +18,23 @@ async function tasks(page: Page) {
 }
 const row = (page: Page, id: number) => page.locator(`.aster-grid-row[data-key="[${id}]"]`);
 const controls = (r: Locator) => r.locator(".aster-grid-controls button");
+
+test("fixed-width columns leave room for an expanded editor", async ({ page }) => {
+  await tasks(page);
+  const grid = page.locator("aster-grid");
+  await grid.evaluate(element => {
+    const g = element as import("@getaster/elements").Grid;
+    g.view = { columns: [{ field: "title", width: 120 }], sort: [], filters: {}, frozen: 0 };
+  });
+  const first = grid.locator(".aster-grid-row[data-key]").first();
+  const cell = first.getByRole("gridcell").first();
+  await expect(cell).toHaveCSS("width", "120px");
+  await first.dblclick();
+  const detail = first.locator(".aster-grid-expansion");
+  await expect(detail).toBeVisible();
+  await expect.poll(async () => (await detail.boundingBox())!.width).toBeGreaterThan(400);
+  await expect(cell).toHaveCSS("width", "120px");
+});
 
 /** The first top-level task with at least two subtasks. */
 async function parentWithSubtasks(page: Page): Promise<{ parent: Task; children: Task[] }> {
@@ -41,10 +57,24 @@ test("controls show on hover, focus and selection, and follow the row's state", 
   await expect(controls(r).nth(2)).toHaveAccessibleName("Move to…");
   await expect(controls(r).nth(3)).toHaveAccessibleName("Remove");
   await controls(r).nth(0).click();
-  await expect(controls(r)).toHaveCount(2);
+  await expect(controls(r)).toHaveCount(1);
+  await expect(controls(r).nth(0)).toHaveAccessibleName("Close details");
+  await controls(r).nth(0).click();
+
+  await r.dblclick();
+  await expect(controls(r)).toHaveCount(1);
+  await expect(controls(r).nth(0)).toHaveAccessibleName("Close details");
+  const title = r.getByRole("textbox", { name: "Task", exact: true });
+  await title.fill("Draft task");
+  await expect(controls(r)).toHaveCount(3);
   await expect(controls(r).nth(0)).toHaveAccessibleName("Save");
-  await expect(controls(r).nth(1)).toHaveAccessibleName("Cancel");
+  await expect(controls(r).nth(1)).toHaveAccessibleName("Revert changes");
   await controls(r).nth(1).click();
+  await expect(title).toHaveValue(parent.title);
+  await expect(title).toBeFocused();
+  await expect(controls(r)).toHaveCount(1);
+  await title.fill("Cancel this draft");
+  await r.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(r.locator(".aster-grid-expansion")).toHaveCount(0);
   // Locked: Edit becomes View, add and remove go, and the editor is read-only.
   await page.getByRole("button", { name: "Lock editing" }).click();
@@ -73,7 +103,7 @@ test("several rows expand at once; single mode closes the other; a limit refuses
     const g = document.querySelector("aster-grid") as unknown as { expansion: object };
     g.expansion = { ...g.expansion, limit: undefined, single: true };
   });
-  for (const id of ids.slice(0, 2)) await row(page, id).locator(".aster-grid-controls button[aria-label='Cancel']").click({ force: true });
+  for (const id of ids.slice(0, 2)) await row(page, id).getByRole("button", { name: "Close details", exact: true }).click({ force: true });
   await row(page, ids[0]!).dblclick();
   await row(page, ids[1]!).dblclick();
   await expect(page.locator(".aster-grid-expansion")).toHaveCount(1);
@@ -188,6 +218,8 @@ test("by keyboard: Tab reaches the active row's controls, Enter opens the editor
   await page.locator(".aster-grid-scroll").focus();
   await page.keyboard.press("ArrowDown");
   const active = page.locator(".aster-grid-row[data-active-row]");
+  await page.keyboard.press("Tab");
+  await expect(active.locator(".aster-grid-tree-handle")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(active.locator(".aster-grid-controls button").first()).toBeFocused();
   await page.keyboard.press("ArrowRight");

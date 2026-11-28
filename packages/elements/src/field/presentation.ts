@@ -28,6 +28,13 @@ export interface FieldPresentations {
   readonly types?: Readonly<Record<string, FieldPresentation>>;
 }
 
+const hiddenScopes = new WeakMap<FieldPresentationContext, ReadonlySet<string>>();
+/** Named bindings may load dependencies, but cannot relax a host's mask. */
+export function maskPresentationEntity(context: FieldPresentationContext, entity: Entity): Entity {
+  const hidden = hiddenScopes.get(context);
+  return Object.freeze(Object.fromEntries(Object.entries(entity).filter(([name]) => !hidden?.has(name))));
+}
+
 /** Missing members inherit independently; unknown metadata keeps primitive display. */
 export function resolveFieldPresentation(field: Field | undefined, name: string, host: FieldPresentations = {}, local?: FieldPresentation): FieldPresentation {
   const semantic = field?.annotations?.["AsterData.Type"];
@@ -43,8 +50,9 @@ export function resolveFieldPresentation(field: Field | undefined, name: string,
 /** Display only: values retain their original types in queries, edits and exports. */
 export function presentField(context: FieldPresentationContext & { readonly hidden?: ReadonlySet<string> | undefined; readonly known?: ReadonlySet<string> | undefined }, presentation: FieldPresentation = {}): View | string {
   if (context.value === undefined || context.hidden?.has(context.name) || context.known && !context.known.has(context.name)) return "";
-  const entity = Object.freeze(Object.fromEntries(Object.entries(context.entity).filter(([name, value]) => value !== undefined && !context.hidden?.has(name) && (!context.known || context.known.has(name))))) as Entity;
+  const entity = Object.freeze(Object.fromEntries(Object.entries(context.entity).filter(([name, value]) => (value === null || ["string", "number", "boolean"].includes(typeof value)) && !context.hidden?.has(name) && (!context.known || context.known.has(name))))) as Entity;
   const safe: FieldPresentationContext = { field: context.field, name: context.name, value: context.value, key: context.key, entity };
+  if (context.hidden?.size) hiddenScopes.set(safe, new Set(context.hidden));
   if (presentation.display) return presentation.display(safe);
   if (presentation.formatter) return presentation.formatter(safe);
   const mapped = presentation.valueMap?.[String(context.value)];

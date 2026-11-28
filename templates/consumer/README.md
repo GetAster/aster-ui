@@ -102,8 +102,8 @@ If you want to keep working offline against the same model, see
 
 There is nothing to unwrap. Copy this directory into your application, remove
 `node_modules/`, `dist/` and any repository remote you do not want, rename the
-`package.json`, and keep the files you use. The template pins the 0.4 release
-line from 0.4.59 (`^0.4.59`, the first release with `aster-skill`); `bun update
+`package.json`, and keep the files you use. The template pins the 0.5 release
+line (`^0.5.0`); `bun update
 @getaster/data @getaster/elements @getaster/mock` moves within it, and reinstalls
 the matching skill. Read the release notes before moving to a new minor line.
 

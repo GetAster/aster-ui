@@ -3,7 +3,8 @@
 // tokens. A finding is silenced by an `aster-allow <rule>: <reason>` comment
 // on its line or the line above; a silence with no reason, an unknown rule
 // or nothing to silence is itself a finding.
-import { COMPONENT_VAR_NAMES } from "../src/styles/contract.ts";
+import { lintControls, lintCompositionControls } from "./lint-controls.ts";
+import { COMPONENT_VAR_NAMES, HOST_VAR_NAMES } from "../src/styles/contract.ts";
 import { CSS_RULES, LAYOUT_PROPERTIES, ROLE_RULES, elementRule, type ElementRule } from "./lint-rules.ts";
 
 export interface Finding {
@@ -27,20 +28,25 @@ export interface LintOptions {
 export interface LintReport {
   readonly findings: readonly Finding[];
   readonly allowances: readonly Allowance[];
+  /** Non-blocking suggestions, kept separate for existing API consumers. */
+  readonly recommendations: readonly Finding[];
 }
+
+const RECOMMENDATIONS = new Set(["prefer-action-icon", "prefer-selection-column"]);
 
 /** Every rule id a silence may name. */
 export function ruleIds(): ReadonlySet<string> {
-  const ids = new Set<string>(Object.values(CSS_RULES));
+  const ids = new Set<string>([...Object.values(CSS_RULES), "icon-button-name", ...RECOMMENDATIONS]);
   for (const tag of ["button", "textarea", "select", "table", "dialog", "details", "progress", "form"]) ids.add(elementRule(tag, undefined)!.id);
   for (const type of ["checkbox", "text"]) ids.add(elementRule("input", type)!.id);
   for (const role of Object.values(ROLE_RULES)) ids.add(role.id);
   return ids;
 }
 
-type Kind = "css" | "html" | "js";
+type Kind = "css" | "html" | "js" | "composition";
 export function kindOf(file: string): Kind | undefined {
   if (/\.d\.ts$|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return undefined;
+  if (/\.ui\.(?:yaml|yml|json)$/.test(file)) return "composition";
   if (/\.css$/.test(file)) return "css";
   if (/\.html?$/.test(file)) return "html";
   if (/\.[cm]?[jt]sx?$/.test(file)) return "js";
@@ -54,6 +60,7 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
   const raw: { offset: number; rule: string; message: string }[] = [];
   const report = (offset: number, rule: string, message: string) => raw.push({ offset, rule, message });
   switch (kind) {
+    case "composition": lintCompositionControls(text, report); break;
     case "css": lintCss(text, 0, report, options); break;
     case "html": lintHtml(text, 0, report, options); break;
     case "js": lintJs(text, report, options); break;
@@ -62,12 +69,13 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
   const allowances = parseAllowances(file, text, lines);
   const known = ruleIds();
   const findings: Finding[] = [];
+  const recommendations: Finding[] = [];
   const at = (offset: number) => { const line = lineOf(lines, offset); return { line, column: offset - lines[line - 1]! + 1 }; };
   for (const item of raw) {
     const { line, column } = at(item.offset);
     const allowed = allowances.filter(a => a.rules.includes(item.rule) && (a.line === line || a.line === line - 1));
     if (allowed.length) { for (const a of allowed) a.used = true; continue; }
-    findings.push({ file, line, column, rule: item.rule, message: item.message });
+    (RECOMMENDATIONS.has(item.rule) ? recommendations : findings).push({ file, line, column, rule: item.rule, message: item.message });
   }
   for (const a of allowances) {
     const unknown = a.rules.filter(r => !known.has(r));
@@ -76,7 +84,7 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
     if (!a.used && !unknown.length) findings.push({ file, line: a.line, column: 1, rule: "allow-unused", message: `aster-allow ${a.rules.join(", ")} silences nothing on this line or the next; remove it` });
   }
   findings.sort((a, b) => a.line - b.line || a.column - b.column);
-  return { findings, allowances };
+  return { findings, recommendations, allowances };
 }
 
 // ── positions and silences ──
@@ -101,8 +109,8 @@ function parseAllowances(file: string, text: string, lines: readonly number[]): 
   return found;
 }
 
-/** A page may set a component variable on one placement; every other `--aster-` name is the theme's or density's. */
-const COMPONENT_VARS: ReadonlySet<string> = new Set(COMPONENT_VAR_NAMES);
+/** A page may set a component variable or a documented host property; every other `--aster-` name is the theme's or density's. */
+const COMPONENT_VARS: ReadonlySet<string> = new Set([...COMPONENT_VAR_NAMES, ...HOST_VAR_NAMES]);
 const REFERENCE = "https://ui.getaster.now/docs/reference/";
 
 type Report = (offset: number, rule: string, message: string) => void;
@@ -178,9 +186,9 @@ function lintJs(text: string, report: Report, options: LintOptions): void {
   for (const literal of found) {
     const before = text.slice(Math.max(0, literal.start - 80), literal.start - 1);
     const htmlSink = /(?:inner|outer)HTML\s*\+?=\s*$|insertAdjacentHTML\s*\(\s*(?:"[^"]*"|'[^']*')\s*,\s*$/.test(before);
-    if (!literal.quoted && literal.tag === "html") lintHtml(literal.body, literal.start, report, options);
+    if (!literal.quoted && literal.tag === "html") lintHtml(literal.body, literal.start, report, options, text.slice(literal.start, literal.end));
     else if (!literal.quoted && literal.tag === "css") lintCss(literal.body, literal.start, report, options);
-    else if (htmlSink) lintHtml(literal.body, literal.start, report, options);
+    else if (htmlSink) lintHtml(literal.body, literal.start, report, options, text.slice(literal.start, literal.end));
   }
   for (const match of text.matchAll(/\bcreateElement\s*\(\s*(["'])([A-Za-z][\w-]*)\1/g)) {
     if (code.slice(match.index!, match.index! + 13) !== "createElement") continue;
@@ -192,7 +200,8 @@ function lintJs(text: string, report: Report, options: LintOptions): void {
 
 // ── HTML ──
 
-function lintHtml(text: string, base: number, report: Report, options: LintOptions): void {
+function lintHtml(text: string, base: number, report: Report, options: LintOptions, original = text): void {
+  lintControls(original, base, report);
   let i = 0;
   while (i < text.length) {
     const lt = text.indexOf("<", i);
@@ -369,7 +378,7 @@ function lintDeclarations(text: string, base: number, selectors: readonly Select
     }
     if (!context.fontFace) {
       const v = value.trim();
-      if (property === "font-family" && !/^(?:var\(|inherit|initial|unset)/.test(v)) report(offset, CSS_RULES.font, `font-family: ${v} bypasses the theme; use var(--aster-font-ui) or var(--aster-font-figure).`);
+      if (property === "font-family" && !/^(?:var\(|inherit|initial|unset)/.test(v)) report(offset, CSS_RULES.font, `font-family: ${v} bypasses the theme; use var(--aster-font-ui), var(--aster-font-figure) or var(--aster-font-mono).`);
       if (property === "font-weight" && /^(?:\d+|bold|bolder|lighter)$/.test(v)) report(offset, CSS_RULES.font, `font-weight: ${v} bypasses the theme; use var(--aster-weight), var(--aster-weight-label) or var(--aster-weight-strong).`);
       if (property === "font" && !/var\(/.test(v) && SHAPE_FONT.test(v)) report(offset, CSS_RULES.font, `font: ${v} names a font family; use the theme's font tokens.`);
     }

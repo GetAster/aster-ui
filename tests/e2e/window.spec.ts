@@ -1,4 +1,4 @@
-// M4: a non-modal window beside the page, moved by pointer and keyboard.
+// A non-modal window beside the page, moved by pointer and keyboard.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { NOW } from "./fixtures.ts";

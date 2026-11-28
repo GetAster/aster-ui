@@ -1,6 +1,6 @@
 ---
 name: aster-ui
-description: Build screens with Aster UI (@getaster/data, @getaster/elements): grids, forms, list editors, filters, reports and YAML workspaces over a shared DataContext. Use when creating or changing any screen, mockup or prototype in a project that depends on @getaster packages, and before writing records, tables or form state by hand.
+description: "Build screens with Aster UI (@getaster/data, @getaster/elements): grids, forms, list editors, filters, reports and YAML workspaces over a shared DataContext. Use when creating or changing any screen, mockup or prototype in a project that depends on @getaster packages, and before writing records, tables or form state by hand."
 ---
 
 # Aster UI
@@ -28,6 +28,7 @@ framework is in that layer, so every screen goes through it.
 2. **Do not write what the data layer already does.** Use these instead:
    - Paging, sorting and filtering: `ctx.collection({ set, orderBy, filter }, { pageSize })`, or give a grid `set` and `view`.
    - Sharing selection between views: `Selection`, or a view's `publish` name on a `PageScope`.
+   - Visible grid selection: use Grid's leading checkbox column (`selectionColumn: true`).
    - A form for one record: `new EditModel(ctx, set, key)`; leave out `key` for a new record.
    - Dirty, valid, errors and conflicts: read them from the `EditModel`, not from your own state.
    - Refresh after save: none needed; a save updates the shared store, and every view reading it updates.
@@ -43,7 +44,14 @@ framework is in that layer, so every screen goes through it.
    below lists them all. Style through the theme tokens and application layout,
    and do not restyle an element's internals. CSS owns geometry: do not measure
    or position things in JavaScript.
-5. **Look up the API; don't infer it.** Signatures change between releases, so
+5. **Prefer icons for familiar repeated toolbar and row actions.** Use
+   `actionIcons.copy`, `refresh`, `columns`, `edit` or `remove` from
+   `@getaster/elements`, with Button `label` and `labelled = false`. The label
+   remains the accessible name and hover text. Keep visible text for decisions,
+   outcomes and dialog confirmations. Choose Save presentation for the context;
+   do not convert every action to an icon. Grid row controls already use their
+   `label` and `icon` this way.
+6. **Look up the API; don't infer it.** Signatures change between releases, so
    use the installed version's sources below, not memory or old examples.
 
 ## Find the API
@@ -65,6 +73,7 @@ framework is in that layer, so every screen goes through it.
   - [Dashboard widgets](https://ui.getaster.now/docs/guide/dashboard-widgets.md)
   - [Fields and layouts](https://ui.getaster.now/docs/guide/fields-and-layouts.md)
   - [Authentication recovery](https://ui.getaster.now/docs/guide/authentication.md)
+  - [Choose an app shell](https://ui.getaster.now/docs/guide/app-shells.md)
 
 ## Build a screen
 
@@ -72,15 +81,37 @@ framework is in that layer, so every screen goes through it.
    keys and annotations the screen uses. Field labels, types, required fields and
    validation come from there; do not repeat them in the screen.
 2. Find the closest example in the guides above and start from its shape.
-3. Choose how to declare the screen. A YAML screen (`.ui.yaml`, compiled with
+   Use Grid inline row editing when the visible cells cover a generated form
+   and can edit its fields. Respect explicit detail views. Use Grid row
+   expansion when compact details add something to the row.
+   Show the main fields directly in the expanded row. Omit the Form section
+   title and reserve nested disclosures for secondary content.
+   Give the expansion editor `dirty`, `save` and `discard`. Grid supplies
+   Close details, or Save, Revert changes and Cancel while there is a draft.
+   Return `undefined` from custom `rowControls` for rows that use the defaults.
+   Use the field's own Revert for an individual change.
+   Use a vertical Split for full-width list and detail panes, or a horizontal
+   Split to keep them side by side. Give the divider a label and a persistence
+   key. Use Tabs inside a detail with several sections and keep one edit model.
+   The [connected views guide](https://ui.getaster.now/docs/guide/connected-views.md#choose-the-detail-layout)
+   shows when to use each layout.
+3. For a whole application, start from the plain shell: it fills the viewport,
+   and only the content area scrolls. When the app also runs in a desktop
+   browser tab, offer the window shell as well, which frames the same app on
+   the page under a media query. Don't make it a setting. When you present the
+   choice, show both shells on the same screen with the same data, and use
+   plain if unsure. The
+   [app shells guide](https://ui.getaster.now/docs/guide/app-shells.md) has the
+   CSS and says when to use each.
+4. Choose how to declare the screen. A YAML screen (`.ui.yaml`, compiled with
    `compileCompositeYaml` and checked with `authoring.validate`) suits layouts
    and bindings, and its executable behaviour lives in a registered model. Code
    with lit-html suits a screen with more behaviour of its own. Follow whichever
    the project already uses.
-4. Write the smallest change: a view's columns, a form's fields, a model's
+5. Write the smallest change: a view's columns, a form's fields, a model's
    collection. If you find yourself writing state that tracks records, pages,
    selection or edits, stop and find the API that holds it.
-5. Dispose what you create when its screen goes away: edit models, scopes,
+6. Dispose what you create when its screen goes away: edit models, scopes,
    effects, and collections obtained with `ctx.collection` (`ctx.release`).
 
 ## Check the work

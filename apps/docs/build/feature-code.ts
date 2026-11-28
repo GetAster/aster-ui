@@ -9,6 +9,7 @@ const windows = "apps/showcase/src/examples/windows/windows.js";
 const finance = "apps/showcase/src/examples/finance/";
 const dashboard = "apps/showcase/src/examples/dashboard/dashboard.js";
 const excerpts: Record<string, readonly Excerpt[]> = {
+  formatting: [{ title: "Register displays and declare their dependencies", explanation: "The commit renderer uses its full raw value for copying. The person renderer receives the permitted related record. The same binding serves Grid and read-only Form.", file: "apps/showcase/src/examples/formatting/named-renderers.js" }],
   composition: [
     { title: "Bind two presentations to one model", explanation: "The YAML names the children and connects their collection, selection and renderer properties. It is configuration over the same runtime used by JavaScript definitions.", file: "apps/showcase/src/examples/composition/composition.ui.yaml", from: "  table:\n    type: Grid", to: "  details:\n    type: DeviceDetails" },
     { title: "Connect actions and their PageRules", explanation: "Command names resolve to exports from the registered model. The Save rule reads published editor state; the executable save function stays in JavaScript.", file: "apps/showcase/src/examples/composition/composition.ui.yaml", from: "commands:\n  table:", to: "children:\n  status:" },

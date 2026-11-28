@@ -1,7 +1,9 @@
 import { computed } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
-import { styleMap } from "lit-html/directives/style-map.js";
+import { styles } from "../base/styles.ts";
+import type { Preferences } from "@getaster/data";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { preferencesOf } from "../preferences/scope.ts";
 
 const STEP = 16;
 
@@ -40,6 +42,8 @@ export class Split extends AsterElement {
   readonly #start = computed(() => Math.round(Math.min(this.#max.value, Math.max(this.#min.value, this.#wanted.value))));
   readonly #label = this.prop("Resize");
   #persist = "";
+  #preferences: Preferences | undefined;
+  #loadedFrom: Preferences | undefined;
   /** A stored collapsed state waiting for `collapsible`, so a pane is never hidden without a control to restore it. */
   #storedCollapsed: boolean | undefined;
   readonly #startView = this.prop<View>(nothing);
@@ -93,12 +97,16 @@ export class Split extends AsterElement {
   }
   get collapsed() { return this.#collapsed.value; }
   set collapsed(v: boolean) {
-    const other = this.#pane.peek() === "start" ? "end" : "start", layout = ":scope > .aster-split-layout";
-    if (v && this.querySelector(`${layout} > [data-pane=${this.#pane.peek()}]`)?.contains(document.activeElement)) {
-      // The bar first, then the collapse control, then the pane that stays.
-      [`${layout} > [role=separator]`, ":scope > .aster-split-tools button", `${layout} > .aster-split-edge`, `${layout} > [data-pane=${other}]`]
-        .map(selector => this.querySelector<HTMLElement>(selector))
-        .find(target => target?.getClientRects().length)?.focus();
+    if (v) {
+      const sized = this.#pane.peek(), other = sized === "start" ? "end" : "start";
+      const layout = ":scope > .aster-split-layout";
+      const bar = this.querySelector<HTMLElement>(`${layout} > [role=separator]`);
+      const restore = this.querySelector<HTMLElement>(`:scope > .aster-split-tools button, ${layout} > .aster-split-edge`);
+      const active = document.activeElement;
+      if (this.querySelector(`${layout} > [data-pane=${sized}]`)?.contains(active) || (restore && active === bar)) {
+        const remaining = this.querySelector<HTMLElement>(`${layout} > [data-pane=${other}]`);
+        [restore ?? bar, remaining].find(target => target?.getClientRects().length)?.focus();
+      }
     }
     if (v !== this.#collapsed.peek()) this.#actual.value = undefined;
     this.#collapsed.value = v;
@@ -106,6 +114,10 @@ export class Split extends AsterElement {
   get responsive() { return this.#responsive.value; }
   set responsive(v: boolean) { this.#responsive.value = v; }
 
+  override connectedCallback(): void {
+    if (this.#persist && this.preferences !== this.#loadedFrom) this.#load();
+    super.connectedCallback();
+  }
   override disconnectedCallback(): void {
     this.#resize?.disconnect(); this.#resize = undefined; this.#observed = undefined;
     this.#stopDrag?.();
@@ -163,20 +175,31 @@ export class Split extends AsterElement {
   set label(v: string) {
     this.#label.value = v;
   }
+  /** Where `persist` keeps the split. Default: the nearest provided preferences, else this browser's storage. */
+  get preferences(): Preferences {
+    return this.#preferences ?? preferencesOf(this);
+  }
+  set preferences(v: Preferences | undefined) {
+    this.#preferences = v;
+    this.#load();
+  }
   get persist(): string {
     return this.#persist;
   }
   set persist(v: string) {
     this.#persist = v;
+    this.#load();
+  }
+
+  /** Applies what the preferences hold under `persist`; again on connect, when the nearest provided preferences may differ. */
+  #load(): void {
     this.#storedCollapsed = undefined;
-    let saved: { width?: unknown; collapsed?: unknown } = {};
-    try {
-      const raw = v ? localStorage.getItem(`aster-split:${v}`) : null;
-      // A bare number is a width stored before the collapsed state was kept.
-      if (raw) saved = /^\s*\{/.test(raw) ? JSON.parse(raw) ?? {} : { width: Number(raw) };
-    } catch {
-      // Storage can be unavailable or hold bad data; the defaults stand.
-    }
+    if (!this.#persist) return;
+    const preferences = this.preferences;
+    this.#loadedFrom = preferences;
+    const raw = preferences.get<unknown>(`aster-split:${this.#persist}`);
+    // A bare number is a width stored before the collapsed state was kept.
+    const saved: { width?: unknown; collapsed?: unknown } = typeof raw === "number" ? { width: raw } : raw && typeof raw === "object" ? raw : {};
     if (typeof saved.width === "number" && Number.isFinite(saved.width) && saved.width > 0) this.#wanted.value = saved.width;
     if (typeof saved.collapsed === "boolean") {
       if (this.#collapsible.peek()) this.collapsed = saved.collapsed;
@@ -197,9 +220,9 @@ export class Split extends AsterElement {
     const toggle = () => { this.collapsed = !collapsed; this.#save(); };
     return html`${control === "toolbar" ? html`<div class="aster-split-tools"><button type="button" aria-expanded=${!collapsed} aria-controls=${controls} @click=${toggle}>${name}</button></div>` : nothing}
       <div class="aster-split-layout" data-orientation=${this.#orientation.value} data-sized=${sized} ?data-responsive=${this.#responsive.value} ?data-collapsed=${collapsed}
-        style=${styleMap({ [`--split-${sized}`]: `${width}px` })}>
+        ${styles({ [`--split-${sized}`]: `${width}px` })}>
       ${pane("start", this.#startView.value)}
-      <div class="aster-split-bar" role="separator" tabindex="0" aria-orientation=${vertical ? "horizontal" : "vertical"}
+      <div class="aster-split-bar" role="separator" tabindex="0" ?hidden=${collapsed && control !== false} aria-orientation=${vertical ? "horizontal" : "vertical"}
         aria-label=${this.#label.value} aria-controls=${controls}
         aria-valuenow=${collapsed ? 0 : Math.min(this.#max.value, this.#actual.value ?? width)} aria-valuemin=${this.#collapsible.value || collapsed ? 0 : Math.min(this.#min.value, this.#actual.value ?? width)} aria-valuemax=${this.#max.value}
         aria-valuetext=${collapsed ? "Collapsed" : `${this.#actual.value ?? width} pixels`}
@@ -279,11 +302,7 @@ export class Split extends AsterElement {
 
   #save(): void {
     if (!this.#persist) return;
-    try {
-      localStorage.setItem(`aster-split:${this.#persist}`, JSON.stringify({ width: this.#start.peek(), collapsed: this.#collapsed.peek() }));
-    } catch {
-      // Not kept; the width still applies now.
-    }
+    this.preferences.set(`aster-split:${this.#persist}`, { width: this.#start.peek(), collapsed: this.#collapsed.peek() });
   }
 }
 

@@ -70,7 +70,7 @@ test.describe("the Tasks tree", () => {
   interface Task { id: number; projectId: number; parentId: number | null; title: string }
   const all = async (page: Page): Promise<Task[]> =>
     page.evaluate(async () => (await (globalThis as unknown as { aster: { mock: { dump(): Promise<{ data: { Tasks: Task[] } }> } } }).aster.mock.dump()).data.Tasks);
-  const cell = (id: number) => `.aster-grid-row[data-key="[${id}]"] [aria-colindex='2']`;
+  const cell = (id: number) => `.aster-grid-row[data-key="[${id}]"] [data-col='0']`;
   const scroll = (page: Page) => page.locator(".aster-grid-scroll");
 
   async function tasks(page: Page) {
@@ -92,7 +92,8 @@ test.describe("the Tasks tree", () => {
     // Held still: lifted, drawn so, and said.
     await expect(page.locator(`.aster-grid-row[data-key="[${moving.id}]"]`)).toHaveAttribute("data-lifted", "");
     await expect(page.locator(".aster-grid-drag[data-touch]")).toHaveText(moving.title);
-    await expect(said(page)).toHaveText(`Picked up ${moving.title}. Drop it on another row to move it under that row, or on Top level to move it to the top level.`);
+    await expect(said(page)).toHaveText(`Picked up ${moving.title}. Drop it on another row to move under it.`);
+    await expect(page.locator(".aster-grid-root-drop")).toBeHidden();
     // Over its own row it is only held, not refused.
     await expect(page.locator("[data-drop]")).toHaveCount(0);
     const to = await centre(page, cell(parent.id));
@@ -138,7 +139,7 @@ test.describe("the Tasks tree", () => {
     // Let go over the toolbar, which isn't a drop target.
     await f.down(from.x, from.y);
     await expect(page.locator(".aster-grid-drag[data-touch]")).toBeVisible();
-    const away = await centre(page, ".aster-grid-total");
+    const away = await centre(page, ".aster-grid-toolbar");
     await f.move(away.x, away.y, 6);
     await f.up();
     await expect(said(page)).toHaveText(`${moving.title} not moved.`);

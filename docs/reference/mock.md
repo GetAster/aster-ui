@@ -517,6 +517,10 @@ The mock transfers static `Core.Permissions` field permissions (`Read`, `Write`,
 the engine's existing access policies. Unreadable source properties cannot be
 renamed or used in calculations. Read-only permissions also prevent inserts and
 updates; existing computed and immutable restrictions continue to apply.
+A write to a property the caller may read but not set answers 403 `Forbidden`
+(not 400 `ReadOnly`), with the property as the error's `target`.
+[[method:ODataError.fieldErrors]] maps it to that field. A query the engine
+cannot track says why, in [[attr:TrackedQuery.refusal]].
 The mock does not reconstruct ordinary authenticated or role-based entity read
 authorization from capability metadata. Test those production policies against
 the configured service.

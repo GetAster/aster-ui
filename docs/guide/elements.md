@@ -117,7 +117,8 @@ unlayered on purpose, so it beats all of them (`styles/base.css:78`).
 
 - **One focus ring.** `:focus-visible` draws a 2px outline in `--aster-focus`.
   A frame marked `data-ring-owner` (text field, select, picker, date) draws
-  it around itself and hides the inner control's (`:49–50`).
+  it around itself and hides the inner control's. For focus set by the app,
+  see [Manage focus](focus.md).
 - **Cursor by role**, including `col-resize` for a focusable separator and a
   pointer for select-only comboboxes (`:56–65`). Elements never set a cursor
   themselves.
@@ -385,8 +386,8 @@ Two panes (`start`, `end`) with a resize bar. The bar is a focusable ARIA
 collapses (start by default, or end for an inspector). JS writes only that
 pane's width, as `--split-start` or `--split-end`; CSS lays out the panes and stacks
 them at phone width, hiding the bar. Dragging follows the text direction.
-With `persist`, the width is kept per viewer in local storage, and storage
-failures are ignored. With `collapsible`, `chrome.collapse` places the
+With `persist`, the width is kept per viewer in the split's preferences (local
+storage by default), and a store that can't save is ignored. With `collapsible`, `chrome.collapse` places the
 collapse control in a row above the panes (the default), as a chevron on the
 bar (`"bar"`), or nowhere (`false`, for a host's own control); `labels` names
 it, such as `{ collapse: "Hide the inspector", restore: "Show the inspector" }`.
@@ -637,9 +638,10 @@ Escape closes a panel and returns focus to its button; a press outside closes
 it.
 
 **`persist`.** The name keeps the person's current view and named views in
-local storage, under `aster-grid:<name>`, per browser. They're read when the
-grid connects, reconciled, and written whenever either changes. Where storage
-fails nothing is kept, and the view still applies until the page closes.
+the grid's preferences (this browser's local storage by default), under
+`aster-grid:<name>`. They're read when the grid connects, reconciled, and
+written whenever either changes. Where the store can't save, the view still
+applies until the page closes.
 
 **Filter row.** The Filters button shows a row under the header; turning it off
 clears the filters, and the button counts them, "Filters (2)". The row stays
@@ -750,18 +752,10 @@ filter." past the limit. `reveal(key)` opens the path to a record, loads
 levels until its row exists, makes it active and scrolls it to the top; it
 resolves to false if the record isn't in the tree.
 
-With `draggable` and `editable`, a row is dragged by pointer: a mouse lifts it
-past 6 px, a touch or pen by holding it still ([touch
-drag](#drag-on-touch-screens-basedragts)). A label follows the pointer (above a
-finger, larger), the row under it becomes the new parent, and the header means
-the top level. A drop on the row itself or its own subtree is refused, with
-the reason shown and announced. A drop calls `tree.move`, opens the new parent
-and emits `moved` with `{ key, from, to }` for the page to say where it went
-(`:1529`, `:1589`). Picking a row up is announced, "Picked up Write the brief.
-Drop it on another row to move it under that row.", and so is a drag that
-ends without a move: let go away from any row or over its old parent, or
-interrupted by `pointercancel`. Presses on buttons, inputs, an edited row,
-controls and expansions don't start a drag.
+With `draggable` and `editable`, use the grip to drag a row or open its move
+menu. Use `canMove` for application rules and `reorder` to save sibling order.
+See the [tree grid reference](../reference/#object:GridTree) for the move
+types and drop behaviour.
 
 **Floating row controls.** `rowControls(row)` returns `RowControl`s,
 `{ label, icon, run }`, for a `RowState` of `{ key, entity, expanded,
@@ -1093,15 +1087,15 @@ editor and choose the tab, and choosing a tab pushes a history entry, so Back
 returns to the tab before. At phone width the page is a navigator over all
 tasks, and choosing one opens its editor beneath it (`:286`).
 
-**Model page** (`#model`, `apps/showcase/src/workspace/features/model/infomodel.ts`; the Model item
+**Model page** (`#model`, `apps/showcase/src/workspace/features/model/model-page.ts`; the Model item
 in the sidebar, `app.ts:162`, and on the phone's tab bar). An information model editor: a 462-field intake
 questionnaire as a tree grid of fields (groups, then questions under them),
-with a Change log tab beside it (`infomodel.ts:454–481`). It is the elements
+with a Change log tab beside it (`model-page.ts:454–481`). It is the elements
 together:
 
 - **Rows and editor.** Each field row has floating controls by state: Edit,
   Add field on a group, Dependencies, Move to… and Remove, or Save and Cancel
-  while it is open (`#controls`, `infomodel.ts:150–173`). Edit, or Enter on
+  while it is open (`#controls`, `model-page.ts:150–173`). Edit, or Enter on
   the row, expands the field into its editor (`field-editor.ts`): Definition, Answers
   (a choice field only), Visibility and Messages over one `RecordEdit`
   ([data.md](data.md#recordedit)). Definition is an `aster-form`, Answers an
@@ -1112,23 +1106,23 @@ together:
   save is one request with the field's ETag.
 - **Deep links.** `#model/<field>` reveals a field, however deep, and
   `#model/<field>/<tab>` opens it on a tab. Choosing a tab pushes a history
-  entry, so Back returns to the tab before (`#tabChosen`, `infomodel.ts:191`).
+  entry, so Back returns to the tab before (`#tabChosen`, `model-page.ts:191`).
 - **Working copy.** Every change goes to a draft in IndexedDB, and a field with
   a draft opens again after a reload with it taken up
-  (`field-editor.ts:130–141`, `infomodel.ts:115–118`). Another user's change to
+  (`field-editor.ts:130–141`, `model-page.ts:115–118`). Another user's change to
   a field not edited here is taken in; to one that is, the editor offers Keep
   mine or Take theirs (`conflictNote`, `field-editor.ts:216`).
 - **Remove.** A dialog lists the fields under it and the other fields' rules
   that read it. Confirming removes those conditions first, one save per
   repaired field, then the field, as one log entry (`#impact`,
-  `infomodel.ts:292`; `#remove`, `:311`).
+  `model-page.ts:292`; `#remove`, `:311`).
 - **Dependencies.** A non-modal `aster-window` lists the fields whose rules
   read this one, and which read each of its answers; Go to field is a deep
-  link (`#showDependents`, `infomodel.ts:355`).
+  link (`#showDependents`, `model-page.ts:355`).
 - **Change log.** A grid over `Changes`, newest first. An entry expands into
   a replay: the field's editor over its old values, read-only, with only the
   tabs the change touched, and a Dependency updates tab when the change
-  repaired other fields (`replay`, `infomodel.ts:485`; `changedTabs`,
+  repaired other fields (`replay`, `model-page.ts:485`; `changedTabs`,
   `field-editor.ts:279`).
 - **Lock editing.** A button turns Edit into View, removes Add field, Move
   and Remove, and makes every tab read-only with a reason
@@ -1198,6 +1192,6 @@ The following capabilities are outside the current element contracts:
 - **`@getaster/react`**, the generated wrappers.
 - **i18n, RTL, high contrast** (v1). Dates and counts are formatted for
   `en-GB`, and the calendar starts on Monday.
-- **Manual screen-reader validation** is deferred for this phase. Automated
-  axe and keyboard checks cover exercised paths; they do not establish
+- **Manual screen-reader testing** has not been done. Automated axe and
+  keyboard checks cover the paths they exercise; they do not establish
   VoiceOver or NVDA usability.

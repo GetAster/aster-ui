@@ -42,13 +42,16 @@ const loaded=computed(()=>collection.keys.value.flatMap(key=>{
   return entity?[{key,entity}]:[];
 }).slice(0,20));
 const chooseDevice=key=>selection.toggle(key);
+const pickButton=(label,pressed,run)=>html`<aster-button class="chart-pick" .label=${label} .pressed=${pressed} @click=${run}></aster-button>`;
+const retryButton=run=>html`<aster-button .label=${"Retry totals"} @click=${run}></aster-button>`;
 platforms.label="Devices by platform";
+// aster-allow native-table: the chart's data view is a few static rows, each with a pick button; aster-grid and aster-listbox draw a Collection of records and the library has no in-memory collection
 platforms.alternative=()=>html`<table aria-busy=${groups.status.value === "loading" ? "true" : "false"}><caption>Server totals for all matching devices. Choose a platform to filter the grid.
   <aster-progress-status class="component-data-state" .busy=${groups.status.value === "loading"}
     .pendingText=${"Updating totals…"} .completeText=${"Totals updated"}
     .error=${groups.status.value === "error" ? "Unable to update totals." : undefined}></aster-progress-status>
-  ${groups.status.value === "error" ? html`<button class="aster-button" @click=${()=>groups.refresh()}>Retry totals</button>` : ""}</caption><thead><tr><th scope="col">Platform</th><th scope="col">Devices</th></tr></thead><tbody>
-  ${groups.rows.value!==undefined?groups.rows.value.map(row=>html`<tr><td><button class="aster-button" type="button" aria-pressed=${platform.value===row.value} @click=${()=>choosePlatform(row.value)}>${row.value??"Unspecified"}</button></td><td>${row.count}</td></tr>`):html`<tr><td colspan="2">${groups.status.value==="error"?html`Unable to load totals. <button class="aster-button" @click=${()=>groups.refresh()}>Retry totals</button>`:"Loading totals…"}</td></tr>`}
+  ${groups.status.value === "error" ? retryButton(()=>groups.refresh()) : ""}</caption><thead><tr><th scope="col">Platform</th><th scope="col">Devices</th></tr></thead><tbody>
+  ${groups.rows.value!==undefined?groups.rows.value.map(row=>html`<tr><td>${pickButton(row.value??"Unspecified",platform.value===row.value,()=>choosePlatform(row.value))}</td><td>${row.count}</td></tr>`):html`<tr><td colspan="2">${groups.status.value==="error"?html`Unable to load totals. ${retryButton(()=>groups.refresh())}`:"Loading totals…"}</td></tr>`}
 </tbody></table>`;
 platforms.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const colors=echartsColors(env);
@@ -57,16 +60,24 @@ platforms.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   return {animation:true,animationDuration:250,animationDurationUpdate:200,animationEasing:"cubicOut",grid:{left:55,right:15,top:25,bottom:35},xAxis:{type:"category",data:rows.map(r=>r.value??"Unspecified"),axisLabel:{color:colors.muted}},yAxis:{type:"value",minInterval:1,max:range=>Math.max(10,Math.ceil(range.max*1.15/10)*10),axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"platform-counts",type:"bar",data:rows.map(r=>({id:String(r.value),name:String(r.value),value:r.count,platform:r.value,itemStyle:{color:platform.value===r.value?colors.text:colors.accent}})),label:{show:true,position:"top",color:colors.text}}]};
 },click:event=>{if(event.componentType==="series"&&event.data&&"platform" in event.data)choosePlatform(event.data.platform);}});
 costs.label="Loaded device costs";
+// aster-allow native-table: the chart's data view is a few static rows, each with a pick button; aster-grid and aster-listbox draw a Collection of records and the library has no in-memory collection
 costs.alternative=()=>html`<table><caption>First ${loaded.value.length} loaded devices of ${collection.count.value??"…"} matching. Grid scrolling loads other records. Select devices here or in the grid.</caption><thead><tr><th scope="col">Device</th><th scope="col">Cost</th></tr></thead><tbody>
-  ${loaded.value.map(({key,entity})=>html`<tr><td><button class="aster-button" type="button" aria-pressed=${selection.keys.value.includes(key)} @click=${()=>chooseDevice(key)}>${entity.name}</button></td><td>${entity.cost}</td></tr>`)}
+  ${loaded.value.map(({key,entity})=>html`<tr><td>${pickButton(entity.name,selection.keys.value.includes(key),()=>chooseDevice(key))}</td><td>${entity.cost}</td></tr>`)}
 </tbody></table>`;
 costs.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const colors=echartsColors(env);
   const selected=selection.keys.value;
   return {animation:true,animationDuration:250,animationDurationUpdate:200,animationEasing:"cubicOut",grid:{left:45,right:15,top:25,bottom:50},xAxis:{type:"category",data:loaded.value.map(r=>String(r.entity.id)),axisLabel:{color:colors.muted}},yAxis:{type:"value",axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"device-costs",type:"bar",data:loaded.value.map(({key,entity})=>({id:key,name:key,key,value:entity.cost,itemStyle:{color:selected.includes(key)?colors.text:colors.accent}}))}]};
 },click:event=>{if(event.componentType==="series"&&typeof event.data?.key==="string")chooseDevice(event.data.key);}});
-document.querySelector("#online").addEventListener("change",event=>event.target.checked?filters.set({by:"online",label:"Online only",set:"Devices",criteria:{op:"eq",field:"online",value:true}}):filters.remove("online"));
-document.querySelector("#hide").addEventListener("click",event=>{const charts=document.querySelector("#charts");charts.hidden=!charts.hidden;event.target.textContent=charts.hidden?"Show charts":"Hide charts";});
+const availability=document.querySelector("#online");
+Object.assign(availability,{label:"Online only",labelled:true,labelPosition:"end"});
+availability.addEventListener("change",event=>event.currentTarget.checked?filters.set({by:"online",label:"Online only",set:"Devices",criteria:{op:"eq",field:"online",value:true}}):filters.remove("online"));
+const hide=document.querySelector("#hide");
+hide.label="Hide charts";
+hide.pressed=false;
+hide.addEventListener("click",()=>{const charts=document.querySelector("#charts");charts.hidden=!charts.hidden;hide.pressed=charts.hidden;});
+document.querySelector("#reload").label="Remount charts";
+for(const [id,label] of [["add-linux","Add Linux device"],["add-windows","Add Windows device"]])document.querySelector(`#${id}`).label=label;
 document.querySelector("#reload").addEventListener("click",()=>{platforms.remove();costs.remove();document.querySelector("#charts").append(platforms,costs);});
 const changing=signal(false);
 const targets=()=>selection.records.peek().length?selection.records.peek():loaded.peek().map(row=>row.entity);
@@ -74,8 +85,8 @@ effect(()=>{
   const busy=changing.value;
   const selected=selection.count.value;
   const count=selected||loaded.value.length;
-  document.querySelector("#raise-costs").textContent=selected?"Raise selected costs":"Raise displayed costs";
-  document.querySelector("#toggle-status").textContent=selected?"Toggle selected status":"Toggle displayed status";
+  document.querySelector("#raise-costs").label=selected?"Raise selected costs":"Raise displayed costs";
+  document.querySelector("#toggle-status").label=selected?"Toggle selected status":"Toggle displayed status";
   for(const id of ["raise-costs","toggle-status"])document.querySelector(`#${id}`).disabled=busy||count===0;
   for(const id of ["add-linux","add-windows"])document.querySelector(`#${id}`).disabled=busy;
 });

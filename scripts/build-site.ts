@@ -10,6 +10,8 @@ import { checkPublicLinks } from "./docs/check-links.ts";
 import { buildShowcaseApp } from "../apps/showcase/build/app.ts";
 import { buildShowcaseExamples } from "../apps/showcase/build/examples.ts";
 import { buildBrowserLibrary } from "./site/library.ts";
+import { checkAssetManifest, writeAssetManifest } from "./site/asset-manifest.ts";
+import { buildVersion } from "./version.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const OUT = join(ROOT, "dist-local");
@@ -38,6 +40,10 @@ for (const dir of ["aster", "lib"]) {
   }
 }
 
+// Service workers precache the library from its manifest.
+const VERSION = buildVersion(ROOT);
+writeAssetManifest(join(OUT, "lib"), VERSION);
+
 // The project and People pages are their own chunks, loaded on first visit.
 const entry = /src="\.\/([^"]+\.js)"/.exec(await Bun.file(join(OUT, "aster/index.html")).text())?.[1];
 const main = entry ? await Bun.file(join(OUT, "aster", entry)).text() : "";
@@ -59,6 +65,8 @@ writeFileSync(join(OUT, "index.html"), index);
 const SHOWCASE = join(OUT, "showcase");
 rmSync(SHOWCASE, { recursive: true, force: true });
 stageSite(OUT, SHOWCASE);
+const manifestProblems = checkAssetManifest(join(SHOWCASE, "lib"), VERSION);
+if (manifestProblems.length) throw new Error(`The staged library does not match its asset manifest:\n${manifestProblems.join("\n")}`);
 const publicLinkProblems = checkPublicLinks(SHOWCASE);
 if (publicLinkProblems.length) throw new Error(`Published documentation has broken links:\n${publicLinkProblems.join("\n")}`);
 console.log(`wrote ${OUT}`);

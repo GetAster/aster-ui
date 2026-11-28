@@ -1,4 +1,4 @@
-import { chooseAppearance, chooseGrouping } from "./appearance.ts";
+import { chooseAppearance, chooseGrouping, chooseOption } from "./appearance.ts";
 import { readFile } from "node:fs/promises";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -214,7 +214,7 @@ test("selection export preserves rank and excludes unloaded unselected records",
   await open(page);
   await row(page, 3).locator('[aria-colindex="2"]').click();
   await row(page, 1).locator('[aria-colindex="2"]').click();
-  await page.getByRole("combobox", { name: "Export rows" }).selectOption("selection");
+  await chooseOption(page, "Export rows", "Selected, in pick order");
   const csv = await download(page);
   expect(csv.split("\r\n").slice(1, 3)).toEqual([
     '"Device 003","Windows","true","10.10","3"',
@@ -227,10 +227,10 @@ test("export limits, transport errors and cancellation return no partial downloa
   await open(page);
   let downloads = 0;
   page.on("download", () => downloads++);
-  await page.getByRole("spinbutton", { name: "Maximum rows" }).fill("10");
+  await page.getByRole("textbox", { name: "Maximum rows" }).fill("10");
   await page.getByRole("button", { name: "Download CSV" }).click();
   await expect(page.locator("#status")).toContainText("exceeds 10 rows");
-  await page.getByRole("spinbutton", { name: "Maximum rows" }).fill("1000");
+  await page.getByRole("textbox", { name: "Maximum rows" }).fill("1000");
   await page.getByRole("button", { name: "Fail next export" }).click();
   await page.getByRole("button", { name: "Download CSV" }).click();
   await expect(page.locator("#status")).toContainText("Couldn’t export");

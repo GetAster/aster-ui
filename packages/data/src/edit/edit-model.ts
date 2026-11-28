@@ -3,6 +3,7 @@ import { diff, isEmpty, type ChangeSet, type FieldChange } from "../changes/chan
 import type { DataContext, Saved } from "../context.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { ODataError } from "../odata/errors.ts";
+import type { Deltas } from "../odata/source.ts";
 import type { Entity, EntityType, Value } from "../schema/model.ts";
 import { CriteriaError } from "../criteria/values.ts";
 import { DEFAULT_STATE, type Case, type Effect, type Explanation, type FieldState, type PageScope, type StateRules } from "../scope/scope.ts";
@@ -590,10 +591,12 @@ export class EditModel {
    * nothing was saved, and then `errors`, `formError`, `conflict` or
    * `deleted` says why.
    */
-  async save(): Promise<Saved | undefined> {
+  async save(deltas: Deltas = {}): Promise<Saved | undefined> {
     if (this.#replay || this.#busy.peek() || this.#conflict.peek() || this.#deleted.peek()) return undefined;
     if (!this.validate()) return undefined;
-    if (this.#key.peek() !== undefined && !this.dirty.peek()) return undefined;
+    const related = Object.values(deltas).some(entries => entries.length > 0);
+    if (this.#key.peek() === undefined && related) throw new TypeError("Related changes require an existing record.");
+    if (this.#key.peek() !== undefined && !this.dirty.peek() && !related) return undefined;
     this.#busy.value = true;
     this.#formError.value = undefined;
     try {
@@ -603,7 +606,7 @@ export class EditModel {
         const etag = this.#baseEtag;
         sent = this.#values.peek();
         try {
-          saved = await this.#send();
+          saved = await this.#send(deltas);
         } catch (e) {
           const rebased = e instanceof ODataError && e.status === 412 && this.#baseEtag !== etag && !this.#conflict.peek();
           if (!rebased || attempt > 0) throw e;
@@ -638,11 +641,11 @@ export class EditModel {
     }
   }
 
-  #send(): Promise<Saved> {
+  #send(deltas: Deltas): Promise<Saved> {
     const key = this.#key.peek();
     return key === undefined
       ? this.#ctx.create(this.entitySet, this.#values.peek(), this)
-      : this.#ctx.update(this.entitySet, key, this.#changedValues(), this);
+      : this.#ctx.update(this.entitySet, key, this.#changedValues(), this, undefined, deltas);
   }
 
   /** Takes the server's record as the new baseline and keeps local changes on top. */

@@ -1,6 +1,8 @@
 import { signal, untracked, type Signal } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
+import { Preferences } from "@getaster/data";
 import { each, uid, type View } from "../base/element.ts";
+import { preferencesOf } from "../preferences/scope.ts";
 import "../caret/caret-group.ts";
 import { defineElement, elementProperty } from "../composition/element.ts";
 import { compositeTypes as t } from "../composition/contracts.ts";
@@ -56,23 +58,42 @@ export const sidebarItems = t.custom("navigation items with unique IDs and safe 
   type: "array", items: itemSchema,
 });
 
+const orientations = ["vertical", "horizontal", "auto"] as const;
+export type SidebarOrientation = typeof orientations[number];
+const orientation = t.custom(orientations.join(" | "), (value): value is SidebarOrientation => orientations.includes(value as SidebarOrientation), { enum: orientations });
+
+/** `auto` is horizontal on a phone, at the width where Dialog and Window go full screen. */
+const phone = signal(false);
+if (typeof matchMedia === "function") {
+  const query = matchMedia("(max-width: 600px)");
+  phone.value = query.matches;
+  query.addEventListener("change", event => { phone.value = event.matches; });
+}
+
+/** Scrolls the current item of a horizontal row into view without moving the page. */
+function revealCurrent(root: HTMLElement): void {
+  const row = root.querySelector<HTMLElement>(".aster-sidebar > aster-caret-group");
+  const current = row?.querySelector<HTMLElement>('[aria-current="page"], summary[aria-current="true"]');
+  if (!row || !current || row.scrollWidth <= row.clientWidth) return;
+  const box = row.getBoundingClientRect(), item = current.getBoundingClientRect();
+  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  if (item.left < box.left) row.scrollBy({ left: item.left - box.left, behavior });
+  else if (item.right > box.right) row.scrollBy({ left: item.right - box.right, behavior });
+}
+
 /** Folded groups, by element: view state the host doesn't control. */
 const folded = new WeakMap<HTMLElement, Signal<ReadonlySet<string>>>();
-/** The `persist` name each element's folded set was last read for. */
-const loaded = new WeakMap<HTMLElement, string>();
+/** The `persist` name and store each element's folded set was last read for. */
+const loaded = new WeakMap<HTMLElement, { readonly name: string; readonly preferences: Preferences }>();
 
-/** Folded group IDs stored under `persist`; missing, blocked or bad storage reads as none folded. */
-function readFolded(name: string): ReadonlySet<string> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(`aster-sidebar:${name}`) ?? "[]");
-    return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
-  } catch {
-    return new Set();
-  }
+/** Folded group IDs stored under `persist`; missing or bad data reads as none folded. */
+function readFolded(preferences: Preferences, name: string): ReadonlySet<string> {
+  const stored = preferences.get<unknown>(`aster-sidebar:${name}`);
+  return new Set(Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : []);
 }
 
 /** Stores the folded groups that are still in `items`, so groups that have gone are dropped. */
-function saveFolded(name: string, items: readonly SidebarItem[], shut: ReadonlySet<string>): void {
+function saveFolded(preferences: Preferences, name: string, items: readonly SidebarItem[], shut: ReadonlySet<string>): void {
   const groups = new Set<string>();
   const visit = (entries: readonly SidebarItem[]): void => entries.forEach(item => {
     if (!item.children) return;
@@ -80,11 +101,7 @@ function saveFolded(name: string, items: readonly SidebarItem[], shut: ReadonlyS
     visit(item.children);
   });
   visit(items);
-  try {
-    localStorage.setItem(`aster-sidebar:${name}`, JSON.stringify([...shut].filter(id => groups.has(id))));
-  } catch {
-    // Not kept; the folding still applies now.
-  }
+  preferences.set(`aster-sidebar:${name}`, [...shut].filter(id => groups.has(id)));
 }
 
 /** Each element's prefix for its description IDs. */
@@ -107,15 +124,21 @@ export const Sidebar = defineElement({
     value: elementProperty(t.optional(t.string), () => undefined, "Current item ID"),
     renderIcon: elementProperty(t.optional(t.custom("navigation icon renderer", (value): value is (item: SidebarItem) => View => typeof value === "function", { asterType: "function" })), () => undefined, "Trusted icon renderer; labels remain text"),
     compact: elementProperty(t.boolean, () => false, "Use an icon rail with accessible labels"),
-    persist: elementProperty(t.string, () => "", "Name under which this viewer's folded groups are kept in local storage"),
+    orientation: elementProperty(orientation, (): SidebarOrientation => "vertical", "`vertical` column, `horizontal` scrolling row, or `auto`: a row on a phone, a column otherwise"),
+    persist: elementProperty(t.string, () => "", "Name under which this viewer's folded groups are kept in the preferences"),
+    preferences: elementProperty(t.optional(t.instance(Preferences)), () => undefined, "Where `persist` keeps folded groups; default: the nearest provided preferences, else this browser's storage"),
   },
-  render: ({ label, items, value, compact, renderIcon, persist }, element) => {
+  render: ({ label, items, value, compact, orientation: requested, renderIcon, persist, preferences: own }, element) => {
+    const horizontal = requested === "horizontal" || requested === "auto" && phone.value;
+    // Only a persisting sidebar touches storage.
+    const preferences = persist ? own ?? preferencesOf(element) : undefined;
     let closed = folded.get(element);
     if (!closed) folded.set(element, closed = signal<ReadonlySet<string>>(new Set()));
-    // Read once per name, before this render reads the folded set.
-    if (persist && loaded.get(element) !== persist) {
-      loaded.set(element, persist);
-      const stored = readFolded(persist);
+    // Read once per name and store, before this render reads the folded set.
+    const read = loaded.get(element);
+    if (persist && preferences && (read?.name !== persist || read.preferences !== preferences)) {
+      loaded.set(element, { name: persist, preferences });
+      const stored = readFolded(preferences, persist);
       untracked(() => { closed.value = stored; });
     }
     const shut = closed.value;
@@ -129,7 +152,7 @@ export const Sidebar = defineElement({
       const next = new Set(closed.peek());
       if (open) next.delete(id); else next.add(id);
       closed.value = next;
-      if (persist) saveFolded(persist, items, next);
+      if (persist && preferences) saveFolded(preferences, persist, items, next);
     };
     const choose = (event: MouseEvent, item: SidebarItem) => {
       if (item.disabled) { event.preventDefault(); return; }
@@ -164,20 +187,23 @@ export const Sidebar = defineElement({
             aria-current=${item.id === value ? "page" : nothing} title=${tip(item)} aria-describedby=${describedBy ?? nothing}
             @click=${(event: MouseEvent) => choose(event, effective)}>${content}${item.reason ? html`<span class="aster-sr-only"> ${item.reason}</span>` : nothing}</button>${description}`}</li>`;
       })}</ul>`;
-    return html`<nav class="aster-sidebar" aria-label=${label} ?data-compact=${compact}
+    // Bring the current item of a scrolling row into view after this render has landed.
+    if (horizontal) requestAnimationFrame(() => { if (element.isConnected) revealCurrent(element); });
+    const rtl = () => getComputedStyle(element).direction === "rtl";
+    return html`<nav class="aster-sidebar" aria-label=${label} ?data-compact=${compact} data-orientation=${horizontal ? "horizontal" : "vertical"}
       @keydown=${(event: KeyboardEvent) => {
         if (!(event.target instanceof HTMLElement) || !event.target.matches("a, button, summary")) return;
         const controls = [...element.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary")].filter(node => node.getClientRects().length > 0);
         const index = controls.indexOf(event.target);
         let next: number;
         switch (event.key) {
-          case "ArrowDown": next = Math.min(index + 1, controls.length - 1); break;
-          case "ArrowUp": next = Math.max(0, index - 1); break;
+          case horizontal ? (rtl() ? "ArrowLeft" : "ArrowRight") : "ArrowDown": next = Math.min(index + 1, controls.length - 1); break;
+          case horizontal ? (rtl() ? "ArrowRight" : "ArrowLeft") : "ArrowUp": next = Math.max(0, index - 1); break;
           case "Home": next = 0; break;
           case "End": next = controls.length - 1; break;
           default: return;
         }
         event.preventDefault(); controls[next]?.focus();
-      }}><aster-caret-group class="aster-nav">${list(items)}</aster-caret-group></nav>`;
+      }}><aster-caret-group class="aster-nav" axis=${horizontal ? "x" : nothing}>${list(items)}</aster-caret-group></nav>`;
   },
 });

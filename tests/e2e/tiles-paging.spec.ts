@@ -1,4 +1,4 @@
-import { chooseAppearance } from "./appearance.ts";
+import { chooseAppearance, chooseOption } from "./appearance.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import { settle } from "./fixtures.ts";
@@ -68,8 +68,8 @@ test("ordered picks enforce cap, expose rank, reorder, compact and re-add", asyn
   await expect(tile(page, 3).locator(".aster-tile-order")).toHaveText("1");
   await tile(page, 4).getByRole("button", { name: "Select Device 000004", exact: true }).click();
   await expect(tile(page, 4).locator(".aster-tile-order")).toHaveText("3");
-  for (const [mode, multi] of [["single", false], ["multiple", true], ["unlimited", true]] as const) {
-    await page.getByRole("combobox", { name: "Selection", exact: true }).selectOption(mode);
+  for (const [mode, multi, label] of [["single", false, "Single"], ["multiple", true, "Multiple"], ["unlimited", true, "Ordered, unlimited"]] as const) {
+    await chooseOption(page, "Selection", label);
     for (const n of [1, 2, 3, 4]) await tile(page, n).click({ modifiers: mode === "multiple" ? ["Meta"] : [] });
     expect(await page.evaluate(() => (globalThis as any).tileDemo.fleet.grid.selection.count.value)).toBe(multi ? 4 : 1);
     expect(await tile(page, 4).locator(".aster-tile-order").count()).toBe(mode === "unlimited" ? 1 : 0);
@@ -115,7 +115,7 @@ test("failed scroll has stable placeholders, bounded retry and no selectable pha
 test("unknown and estimated totals stay honest and End loads a bounded reachable frontier", async ({ page }) => {
   await open(page);
   for (const mode of ["unknown", "estimated"]) {
-    await page.getByRole("combobox", { name: "Count", exact: true }).selectOption(mode);
+    await chooseOption(page, "Count", mode === "unknown" ? "Unknown" : "Estimated");
     await expect(tile(page, 1)).toBeVisible();
     await expect(grid(page)).toHaveAttribute("aria-busy", "false");
     await expect(grid(page)).toHaveAttribute("aria-rowcount", "-1");

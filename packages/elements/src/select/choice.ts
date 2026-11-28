@@ -1,7 +1,8 @@
 import { signal } from "@preact/signals-core";
 import type { Value } from "@getaster/data";
 import { html, nothing, type TemplateResult } from "lit-html";
-import { anchorStyle, openWhen, placeStyle } from "../overlay/anchor.ts";
+import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 
 export interface Option {
   readonly value: Value;
@@ -80,7 +81,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
   };
   const clearable = p.clearable === true && current !== null && current !== "" && !readOnly && !locked;
   return html`<div class="aster-picker">
-    <div class="aster-field aster-select" data-ring-owner style=${anchorStyle(p.id)}
+    <div class="aster-field aster-select" data-ring-owner ${styles(anchorName(p.id))}
       @click=${(e: MouseEvent) => {
         if (readOnly || locked) return;
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[role=combobox]")?.focus();
@@ -183,7 +184,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
         : nothing}
       <svg class="aster-picker-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>
     </div>
-    <div class="aster-picker-list aster-popover" popover="manual" style=${placeStyle(p.id)} ${openWhen(open)}
+    <div class="aster-picker-list aster-popover" popover="manual" ${styles(anchorPlace(p.id))} ${openWhen(open)}
       id=${listId} role="listbox" aria-label=${p.label ?? nothing} aria-labelledby=${p.labelledBy ?? nothing}>
       ${choices.length === 0 && filter && query !== ""
         ? html`<div class="aster-choice-empty" role="status">${p.noResults ?? "No matches"}</div>`

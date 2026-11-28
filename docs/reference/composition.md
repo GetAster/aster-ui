@@ -236,12 +236,25 @@ fails at [[method:Composite.mount]]. Named placement does not allocate unused de
 layout wrappers. Definitions continue to own activation,
 rules, lazy creation, retention and disposal; CSS owns responsive geometry.
 
+`place(name, { fill: true })` makes the placed child fill the room its parent
+gives it, as a list or grid does in a fixed-height column. The child's container
+takes the remaining space of a flex-column or grid parent and its content is
+sized to it rather than the other way round, so the child cannot grow its own
+parent or feed a resize loop. The parent needs a bounded height, and without
+`fill` the container is sized by its content.
+
 ## staticMethod:defineCompositeRenderer
 
-`defineCompositeRenderer(propertyNames, render)` records a renderer implementation
+`defineCompositeRenderer(propertyNames, render, options?)` records a renderer implementation
 and its allowed destination properties. Runtime `accepts`, schema metadata and
 TypeScript property-name checks derive from this list. Typed authoring also
 checks the function's assignability to the destination's declared type.
+
+`options.dependencies` declares a map of model type names to scalar field names
+used by a named display renderer. An empty map declares that the callback needs
+only its value. Registrations remain ordinary JavaScript functions; model metadata
+contains only their names. [[staticMethod:bindFieldPresentations]] validates and
+loads these dependencies for its display bindings.
 
 
 ## method:CompositeRegistry.seal

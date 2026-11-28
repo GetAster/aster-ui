@@ -1,6 +1,6 @@
 # Installation and distribution
 
-Aster UI is available on npm under the **`@getaster` organization**. The **0.4 release line** is published under the default `latest` tag.
+Aster UI is available on npm under the **`@getaster` organization**. The **0.5 release line** is published under the default `latest` tag.
 
 The four packages are released together at one version and pin each other
 exactly. Install them at the same version; mixing versions installs two copies
@@ -98,6 +98,31 @@ and install its development dependencies.
 | `themes/lamplight.css`, `themes/harbour.css` | The two themes. |
 | `aster-ui-preview.js`, `aster-ui-preview.css` | Optional experimental controls; imported separately from the stable module. |
 | `aster-ui-mock.js`, `odata_mock.wasm` | The OData mock (aster-odata in WebAssembly), for trying the library without a server. |
+| `asset-manifest.json` | The scripts, styles and fonts above with their sizes and hashes. |
+
+## Precache the distribution
+
+`asset-manifest.json` lists every script, style and font in the directory, so
+a service worker can precache one consistent version:
+
+```json
+{
+  "version": "0.5.0",
+  "files": [
+    { "path": "aster-ui.js", "bytes": 412873, "sha256": "9f2c…" },
+    { "path": "odata_mock.wasm", "bytes": 5214387, "sha256": "41ab…", "optional": true }
+  ]
+}
+```
+
+`version` is the version of the `@getaster` packages the files were built
+from. `path` is relative to the manifest. `sha256` is the lowercase hex digest
+of the file, and `bytes` is its size. Files marked `optional` are the mock's
+WebAssembly module, which production applications leave out. Declarations
+(`.d.ts`) and the demo's JSON data are not listed.
+
+Fetch the manifest first, then fetch each listed file and compare its hash
+before adding it to the cache. When `version` changes, replace the whole set.
 
 ## In a page, with no build
 
@@ -132,6 +157,14 @@ data: a grid, a form and a picker on the same records; page rules; pickers
 with columns and chips. The code can be edited and run again (Ctrl+Enter or
 Cmd+Enter).
 
+## Browser requirements
+
+For anchored overlays, use Chromium 129 or later, Safari 26 or later, Firefox
+148 or later, or WebKitGTK 2.50 or later. For a desktop or mobile shell, check
+its system WebView separately. [Supported platforms](supported-platforms.md)
+lists the features behind these versions and how to check a browser with
+`platformSupport()`.
+
 ## Keep development assets optional
 
 The stable browser module contains the data layer and stable controls. It does
@@ -147,3 +180,5 @@ browser entry registers all stable elements. Developers working inside the
 repository can select workspace imports in their own build; the supported
 standalone evaluation path today is the generated browser distribution. Measure
 the output used by your application when setting a download budget.
+
+For unreleased integration checks, see [test a consumer with local packages](local-consumer.md).

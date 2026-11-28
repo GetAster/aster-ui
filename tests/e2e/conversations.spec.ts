@@ -1,10 +1,13 @@
-import { test, expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
+import { test, expect, pageUrl } from "./cdp.ts";
 import AxeBuilder from "@axe-core/playwright";
+import { chooseOption } from "./appearance.ts";
+const configurations: Record<string, string> = { chat: "Team chat", email: "Email exchange", ticket: "Support ticket", topic: "Named topic" };
 
 async function ready(page: Page) {
-  await page.goto("/playground/conversations.html");
+  await page.goto(pageUrl("/playground/conversations.html"));
   await expect(page.locator(".ac-main .ac-entry")).toHaveCount(24);
-  await page.locator("#auto-history").uncheck();
+  await page.getByRole("checkbox", { name: "Load history on scroll" }).uncheck();
 }
 async function selectPassage(page: Page, selector: string, count = 25) {
   return page.locator(selector).evaluate((element, count) => {
@@ -65,7 +68,7 @@ test("discussion return retains main and context drafts, focus and reading posit
   await ready(page); await page.locator(".ac-main textarea").fill("Main draft");
   const offset = await anchor(page, "chat-147");
   await page.locator('[data-entry="chat-147"]').getByRole("button", { name: "Read discussion →" }).click();
-  await expect(page.locator(".ac-context-pane:not([hidden]) .ac-entry")).toHaveCount(6);
+  await expect(page.locator(".ac-context-pane:not([hidden]) .ac-entry")).toHaveCount(24);
   await page.locator(".ac-context-pane:not([hidden]) textarea").fill("Discussion draft");
   await page.getByRole("button", { name: "← Return to reading position" }).click();
   await expect(page.locator(".ac-main textarea")).toHaveValue("Main draft");
@@ -76,10 +79,10 @@ test("discussion return retains main and context drafts, focus and reading posit
 });
 
 test("resizing content above the reading anchor preserves its position", async ({ page }) => {
-  await ready(page); await page.locator("#configuration").selectOption("email");
+  await ready(page); await chooseOption(page, "Configuration", configurations["email"]!);
   await expect(page.locator(".ac-main .ac-entry")).toHaveCount(24);
   const offset = await anchor(page, "email-150");
-  await page.locator('[data-entry="email-149"] details').evaluate((details: HTMLDetailsElement) => { details.open = true; });
+  await page.locator('[data-entry="email-149"] aster-disclosure').evaluate((disclosure: HTMLElement & { open: boolean }) => { disclosure.open = true; });
   await expect.poll(() => displacement(page, "email-150", offset)).toBeLessThan(2);
   await page.locator('[data-entry="email-149"] .demo-resize').evaluate((element: HTMLElement) => { element.style.height = "320px"; });
   await expect.poll(() => displacement(page, "email-150", offset)).toBeLessThan(2);
@@ -110,27 +113,27 @@ test("selected passage creates attributed context without changing the source", 
   await page.getByRole("button", { name: "Selection actions" }).click();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Discuss passage…" }).click();
-  await expect(page.locator("#passage-quote")).toHaveValue(original!.slice(0, 25));
-  await page.locator("#passage-title").fill("Keep context visible");
+  await expect(page.locator("#passage-quote textarea")).toHaveValue(original!.slice(0, 25));
+  await page.locator("#passage-title input").fill("Keep context visible");
   await page.getByRole("button", { name: "Create discussion ↗" }).click();
   await expect(page.locator(".ac-context-pane:not([hidden]) .ac-body")).toHaveText(original!.slice(0, 25));
   await page.getByRole("button", { name: "← Return to reading position" }).click();
   await expect(source).toHaveText(original!);
   await expect(page.locator('[data-entry="chat-159"]').getByRole("button", { name: "Keep context visible →" })).toBeVisible();
-  await page.locator("#passages").uncheck();
+  await page.getByRole("checkbox", { name: "Discuss passages" }).uncheck();
   await expect(page.getByRole("button", { name: "Selection actions" })).toHaveCount(0);
 });
 
 test("mobile discussion navigation, short dialogs and internal audiences", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 740 }); await ready(page);
-  await page.locator("#configuration").selectOption("ticket");
+  await chooseOption(page, "Configuration", configurations["ticket"]!);
   await expect(page.locator('[data-entry="ticket-144"]')).toHaveCount(1);
   await page.locator('[data-entry="ticket-144"]').scrollIntoViewIfNeeded();
   await selectPassage(page, '[data-entry="ticket-144"] [data-passage-body]');
   await page.getByRole("button", { name: "Selection actions" }).click();
   await page.getByRole("menuitem", { name: "Discuss passage…" }).click();
   await expect(page.locator("#passage-audience")).toContainText("support team only");
-  await page.locator("#passage-title").fill("Internal investigation");
+  await page.locator("#passage-title input").fill("Internal investigation");
   await page.setViewportSize({ width: 390, height: 480 });
   await page.getByRole("button", { name: "Create discussion ↗" }).click();
   await expect(page.locator(".ac-main")).not.toBeVisible();
@@ -143,7 +146,7 @@ test("mobile discussion navigation, short dialogs and internal audiences", async
 test("disconnect releases owned context sessions while the root remains usable", async ({ page }) => {
   await ready(page);
   await page.locator('[data-entry="chat-154"]').getByRole("button", { name: "Read discussion →" }).click();
-  await expect(page.locator(".ac-context-pane:not([hidden]) .ac-entry")).toHaveCount(6);
+  await expect(page.locator(".ac-context-pane:not([hidden]) .ac-entry")).toHaveCount(24);
   const result = await page.evaluate(() => {
     const reader = (window as any).conversationDemo.reader;
     const root = reader.session, child = reader.querySelector(".ac-context-pane").session;
@@ -164,7 +167,7 @@ test("deleted reading anchors fall back locally with an explanation", async ({ p
 
 test("preview is opt-in and exposes the existing composition contract", async ({ page }) => {
   const requests: string[] = []; page.on("request", request => requests.push(request.url()));
-  await page.goto("/playground/first-grid.html");
+  await page.goto(pageUrl("/playground/first-grid.html"));
   await expect(page.locator("aster-grid")).toBeVisible();
   expect(requests.some(url => url.includes("aster-ui-preview"))).toBe(false);
   const result = await page.evaluate(async () => {
@@ -172,7 +175,7 @@ test("preview is opt-in and exposes the existing composition contract", async ({
     const component = stable.compositeElement(preview.ConversationReader);
     return { props: Object.keys(component.props).sort(), stableContainsPreview: "ConversationReader" in stable };
   });
-  expect(result).toEqual({ props: ["autoLoadHistory", "contextProvider", "entryRenderer", "focusModeEnabled", "passageProvider", "readerActions", "session"], stableContainsPreview: false });
+  expect(result).toEqual({ props: ["autoLoadHistory", "composer", "contextProvider", "entryRenderer", "focusModeEnabled", "passageProvider", "preferences", "readerActions", "session"], stableContainsPreview: false });
 });
 
 test("keyboard passage review and reduced-motion reader have accessible names and focus containment", async ({ page }) => {
@@ -184,9 +187,9 @@ test("keyboard passage review and reduced-motion reader have accessible names an
   await page.keyboard.press("Shift+F10");
   await page.getByRole("menuitem", { name: "Discuss passage…" }).click();
   await expect(page.getByRole("dialog", { name: "Discuss this passage" })).toBeVisible();
-  await expect(page.locator("#passage-title")).toBeFocused();
+  await expect(page.locator("#passage-title input")).toBeFocused();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-  await page.keyboard.press("Escape"); await expect(page.locator("#passage-dialog")).not.toBeVisible();
+  await page.keyboard.press("Escape"); await expect(page.locator("#passage-dialog dialog")).not.toBeVisible();
   await expect(action).toBeFocused();
 });
 

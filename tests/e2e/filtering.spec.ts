@@ -82,7 +82,7 @@ test("keyboard condition editing stays local until Apply; cancel, Escape and cle
 });
 
 test("nested criteria combine with host and column filters and clear only the advanced expression",async({page})=>{
- await open(page); await page.getByRole("checkbox",{name:"Online only"}).check(); await expect(count(page)).toHaveText("120");
+ await open(page); await page.locator("#online").getByRole("combobox").click(); await page.getByRole("option",{name:"Online only",exact:true}).click(); await expect(count(page)).toHaveText("120");
  await page.getByRole("button",{name:"Load nested example",exact:true}).click(); await expect(count(page)).toHaveText("80");
  await page.evaluate(()=>{const {table}=(globalThis as any).filterDemo;table.view={...table.view,filters:{platform:{op:"eq",field:"platform",value:"Linux"}}};});
  await expect(count(page)).toHaveText("40");
@@ -106,8 +106,8 @@ test("expression survives table/tiles, external sort changes and reconnect witho
  await open(page); await page.getByRole("button",{name:"Load nested example",exact:true}).click(); await expect(count(page)).toHaveText("160");
  await page.evaluate(()=>{const {collection}=(globalThis as any).filterDemo;collection.setQuery({...collection.query,orderBy:[{field:"name",descending:true}]});});
  await expect(count(page)).toHaveText("160");
- await page.getByRole("combobox",{name:"View",exact:true}).selectOption("tiles"); await expect(page.getByRole("grid",{name:"Device tiles"})).toBeVisible();
- await page.getByRole("combobox",{name:"View",exact:true}).selectOption("table"); await expect(count(page)).toHaveText("160");
+ await page.locator("#view").getByRole("combobox").click(); await page.getByRole("option",{name:"Tiles",exact:true}).click(); await expect(page.getByRole("grid",{name:"Device tiles"})).toBeVisible();
+ await page.locator("#view").getByRole("combobox").click(); await page.getByRole("option",{name:"Table",exact:true}).click(); await expect(count(page)).toHaveText("160");
  await edit(page); await dialog(page).getByRole("button",{name:"Clear expression",exact:true}).click(); await dialog(page).getByRole("button",{name:"Apply filter",exact:true}).click(); await expect(count(page)).toHaveText("240");
 });
 
@@ -148,7 +148,7 @@ test("saved advanced views restore on reload and new external membership replace
  await open(page); await page.getByRole("button",{name:"Load nested example",exact:true}).click(); await expect(count(page)).toHaveText("160");
  await page.reload(); await expect(count(page)).toHaveText("160");
  await expect(page.locator(".aster-grid-expression")).toContainText(" OR ");
- await page.getByRole("checkbox",{name:"Online only"}).check(); await expect(count(page)).toHaveText("120");
+ await page.locator("#online").getByRole("combobox").click(); await page.getByRole("option",{name:"Online only",exact:true}).click(); await expect(count(page)).toHaveText("120");
  expect(await page.evaluate(()=>(globalThis as any).filterDemo.table.view.criteria??null)).toBeNull();
 });
 
@@ -205,7 +205,7 @@ test("typed lists and custom relative offsets use labeled controls and preserve 
 });
 
 
-test("platform membership uses the infomodel multi-choice control and keeps its selections across editing", async ({ page }) => {
+test("platform membership uses the multi-choice control and keeps its selections across editing", async ({ page }) => {
   await open(page); await edit(page);
   await dialog(page).getByRole("button", { name: "Add condition to Advanced filter", exact: true }).click();
   await choose(page, /condition 1: field$/, "platform");

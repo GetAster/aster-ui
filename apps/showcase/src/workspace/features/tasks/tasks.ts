@@ -96,15 +96,12 @@ export class TasksPage extends AsterElement {
     return this.querySelector<Grid>("aster-grid");
   }
 
-  #controls = (row: RowState): RowControl[] => {
+  #controls = (row: RowState): RowControl[] | undefined => {
     const grid = () => this.#grid()!;
     if (row.expanded) {
       return this.#locked.value
         ? [{ label: "Close", icon: icons.cancel, run: () => void grid().collapse(row.key) }]
-        : [
-            { label: "Save", icon: icons.save, run: () => void grid().collapse(row.key, "save") },
-            { label: "Cancel", icon: icons.cancel, run: () => void grid().collapse(row.key, "discard") },
-          ];
+        : undefined;
     }
     const open: RowControl = this.#locked.value
       ? { label: "View", icon: icons.view, run: () => grid().expand(row.key) }
@@ -255,16 +252,15 @@ export class TasksPage extends AsterElement {
       </div>`;
     }
     if (asking.kind === "add") {
-      return html`<form class="tasks-dialog-body" @submit=${(e: SubmitEvent) => (e.preventDefault(), void this.#add(asking))}>
+      return html`<div class="tasks-dialog-body">
         <h2 id="tasks-dialog-title">Add a subtask to ${String(asking.parent.title)}</h2>
-        <aster-field .model=${asking.edit} .field=${"title"} .labelled=${true}></aster-field>
-        <aster-picker .model=${asking.edit} .field=${"assigneeId"} .options=${this.#people} .labelled=${true}></aster-picker>
-        <aster-date .model=${asking.edit} .field=${"due"} .labelled=${true}></aster-date>
+        <aster-form .model=${asking.edit} .sections=${[{ columns: 1, items: ["title", { field: "assigneeId", options: this.#people }, "due"] }]} .saveOnEnter=${true}
+          @form-submit=${(e: Event) => (e.preventDefault(), void this.#add(asking))}></aster-form>
         <div class="tasks-dialog-actions">
           <aster-button .label=${"Cancel"} @click=${() => this.#dialog()?.close()}></aster-button>
-          <aster-button .label=${"Add subtask"} .variant=${"primary"} .type=${"submit"}></aster-button>
+          <aster-button .label=${"Add subtask"} .variant=${"primary"} @click=${() => void this.#add(asking)}></aster-button>
         </div>
-      </form>`;
+      </div>`;
     }
     const under = asking.under;
     return html`<div class="tasks-dialog-body">
@@ -319,13 +315,13 @@ export class TasksPage extends AsterElement {
       return html`<div class="head"><h1>Tasks</h1></div><div></div>${this.#phone()}`;
     }
     return html`<div class="head"><h1>Tasks</h1>
-        <button type="button" class="tasks-lock" aria-pressed=${locked ? "true" : "false"} @click=${() => (this.#locked.value = !locked)}>
-          ${icons.lock}<span>${locked ? "Editing locked" : "Lock editing"}</span></button></div><div></div>
+        <aster-button .tone=${"quiet"} .icon=${icons.lock} .label=${"Lock editing"} .pressed=${locked}
+          @click=${() => (this.#locked.value = !locked)}></aster-button></div><div></div>
       <aster-grid class="tasks-grid" .ctx=${this.#setup.ctx} .set=${"Tasks"} .tree=${TREE} .view=${VIEW} .lookups=${LOOKUPS}
         .label=${"Tasks"} .publish=${"tasks"} .persist=${"tasks"} .editable=${!locked} .empty=${"No tasks match."}
         .rowControls=${this.#controls} .expansion=${this.#expansion}
         @moved=${(e: CustomEvent<{ key: KeyText; from: KeyText | undefined; to: KeyText | undefined }>) => this.#moved(e.detail)}></aster-grid>
-      <aster-dialog class="tasks-dialog" .labelledBy=${"tasks-dialog-title"} .content=${this.#dialogContent()}
+      <aster-dialog class="tasks-dialog" .labelledBy=${"tasks-dialog-title"} .bodyLayout=${"edge-to-edge"} .content=${this.#dialogContent()}
         @close=${() => {
           const asking = this.#asking.peek();
           if (asking?.kind === "add") asking.edit.dispose();

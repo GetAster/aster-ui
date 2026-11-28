@@ -1,7 +1,7 @@
 {
   "generator_base_commit": "d31e4bb0cb470c1fd890a789e70c5a8548da70d8",
   "generator_candidate_version": "0.1.246",
-  "note": "Generated from this directory by the server integration test on the handoff branch; candidate 0.1.246 was not published. The containing Git commit identifies fixture/test changes. Hashes identify exact output independently of release numbering.",
+  "note": "Generated from this directory by the server integration test. The containing Git commit identifies fixture/test changes. Hashes identify exact output independently of release numbering.",
   "sha256": {
     "metadata.json": "c61ddaecca1371a46038a5556949e915f3f333755b9122cf86cc4f0e4ebe7060",
     "vocabulary.json": "4c0e7ff3cec4682b8cb218efde1c47db78548c0c2fdd63ea5b605f1d5d31734a"

@@ -2,12 +2,16 @@ import { signal } from "@preact/signals-core";
 import { keyFromText, keyText, type Field as FieldMeta, type KeyText, type Tree, type TreeRow, type Value } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { actionIcons } from "../action-icons.ts";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
-import { anchorStyle, openWhen, placeStyle } from "../overlay/anchor.ts";
+import { fieldActionButton, fieldActions, validateFieldActions, type FieldAction } from "../field/actions.ts";
+import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
+import { styles } from "../base/styles.ts";
 import { TreeChoices } from "./tree-choices.ts";
 
 const SEARCH_DELAY = 200;
+const CHEVRON = html`<svg class="aster-picker-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>`;
 
 /**
  * A combobox whose popup is a tree (APG editable combobox, `aria-haspopup`
@@ -26,6 +30,8 @@ const SEARCH_DELAY = 200;
 export class TreePicker extends BoundField {
   readonly #options = this.prop<TreeChoices | undefined>(undefined);
   readonly #placeholder = this.prop("");
+  readonly #clearable = this.prop(false);
+  readonly #actions = this.prop<readonly FieldAction[]>([]);
   readonly #open = this.prop(false);
   readonly #query = this.prop<string | undefined>(undefined);
   readonly #active = this.prop<KeyText | undefined>(undefined);
@@ -47,6 +53,19 @@ export class TreePicker extends BoundField {
   }
   set placeholder(v: string) {
     this.#placeholder.value = v;
+  }
+  get clearable(): boolean {
+    return this.#clearable.value;
+  }
+  set clearable(v: boolean) {
+    this.#clearable.value = v;
+  }
+  get actions(): readonly FieldAction[] {
+    return this.#actions.value;
+  }
+  set actions(v: readonly FieldAction[]) {
+    validateFieldActions(v);
+    this.#actions.value = v;
   }
 
   override focus(options?: FocusOptions): void {
@@ -72,7 +91,9 @@ export class TreePicker extends BoundField {
   protected control(c: ControlContext): View {
     const source = this.#options.value;
     const disabled = !c.state.enabled;
-    const open = this.#open.value && !c.state.readOnly && !disabled;
+    const editable = !disabled && !c.state.readOnly;
+    const open = this.#open.value && editable;
+    const canClear = this.#clearable.value && editable && c.meta?.nullable === true && c.value != null;
     const query = this.#query.value;
     const current = source?.record(c.value ?? null)?.value;
     const label = current && source ? source.text(current) : c.value === null || c.value === undefined ? "" : String(c.value);
@@ -122,7 +143,7 @@ export class TreePicker extends BoundField {
             : "";
 
     return html`<div class="aster-picker aster-tree-picker">
-      <label class="aster-field" data-ring-owner style=${anchorStyle(c.id)}>
+      <div class="aster-field aster-tree-picker-field" data-ring-owner ${styles(anchorName(c.id))}>
         <input id=${c.id} role="combobox" .value=${live(query ?? label)}
           aria-label=${this.labelled ? nothing : c.label}
           placeholder=${this.#placeholder.value || (c.meta?.nullable ? "None" : "Choose…")}
@@ -132,7 +153,7 @@ export class TreePicker extends BoundField {
           aria-invalid=${c.invalid ? "true" : nothing}
           aria-describedby=${describedBy ?? nothing}
           ?readonly=${c.state.readOnly} ?disabled=${disabled}
-          autocomplete="off" spellcheck="false"
+          autocomplete="off" data-op-ignore spellcheck="false"
           @input=${(e: InputEvent) => {
             if (!disabled) this.#type((e.target as HTMLInputElement).value);
           }}
@@ -143,10 +164,9 @@ export class TreePicker extends BoundField {
             (e.target as HTMLInputElement).select();
           }}
           @focus=${(e: FocusEvent) => (e.target as HTMLInputElement).select()}
-          @blur=${(e: FocusEvent) => {
-            if (this.contains(e.relatedTarget as Node)) return;
-            this.#close();
-          }}
+          @blur=${() => queueMicrotask(() => {
+            if (!this.contains(this.ownerDocument.activeElement)) this.#close();
+          })}
           @keydown=${(e: KeyboardEvent) => {
             if (c.state.readOnly || disabled) return;
             const isOpen = this.#open.peek();
@@ -184,14 +204,35 @@ export class TreePicker extends BoundField {
                 return this.#close();
             }
           }}>
-        <svg class="aster-picker-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>
-      </label>
+        ${fieldActions(this.#actions.value, disabled, (opener) => ({
+          value: this.model?.values.peek()[this.field],
+          text: this.querySelector("input")?.value ?? "",
+          opener,
+        }))}
+        ${canClear ? fieldActionButton({
+          label: `Clear ${c.label}`, icon: actionIcons.cancel,
+          run: () => {
+            this.#close();
+            this.write(null);
+            this.focus();
+          },
+        }) : nothing}
+        ${fieldActionButton({
+          label: `${open ? "Close" : "Open"} ${c.label}`, icon: CHEVRON, tabIndex: -1,
+          controls: treeId, expanded: open, disabled: !editable || !source,
+          run: () => {
+            this.focus();
+            if (this.#open.peek()) this.#close();
+            else this.#show();
+          },
+        })}
+      </div>
       ${trail.length
         ? html`<p class="aster-tree-picker-trail" id=${trailId}><span class="aster-sr-only">In </span>${trail.map(
             (name, i) => html`${i ? html`<span aria-hidden="true"> › </span><span class="aster-sr-only">, </span>` : nothing}${name}`,
           )}</p>`
         : nothing}
-      <div class="aster-picker-list aster-popover aster-tree-picker-list" popover="manual" ${openWhen(open)} style=${placeStyle(c.id)}
+      <div class="aster-picker-list aster-popover aster-tree-picker-list" popover="manual" ${openWhen(open)} ${styles(anchorPlace(c.id))}
         id=${treeId} role="tree" aria-label=${c.label} aria-busy=${status === "Searching…" ? "true" : nothing}>
         ${rows.map((row, i) => this.#row(row, i === active, c.value, typed, rowId, choose))}
         ${status || (tree && rows.length === 0) ? html`<div class="aster-picker-empty" role="none">${status || "No choices."}</div>` : nothing}
@@ -203,11 +244,11 @@ export class TreePicker extends BoundField {
   #row(row: TreeRow, active: boolean, chosen: Value | undefined, typed: string, rowId: (key: KeyText) => string, choose: (row: TreeRow) => void): View {
     const source = this.#options.peek()!;
     const tree = this.#tree.peek()!;
-    const indent = `--level: ${row.level}`;
+    const indent = styles({ "--level": row.level });
     if (!row.key) {
       // A row not loaded yet: ask for its page.
       queueMicrotask(() => void row.collection.ensure(row.index, row.index + row.collection.pageSize).catch(() => {}));
-      return html`<div class="aster-tree-option" role="none" style=${indent}><span class="aster-tree-option-twisty"></span>Loading…</div>`;
+      return html`<div class="aster-tree-option" role="none" ${indent}><span class="aster-tree-option-twisty"></span>Loading…</div>`;
     }
     const key = row.key;
     const entity = tree.entity(key);
@@ -217,7 +258,7 @@ export class TreePicker extends BoundField {
       e.stopPropagation();
       void tree.toggle(key);
     };
-    return html`<div class="aster-tree-option" role="treeitem" id=${rowId(key)} style=${indent}
+    return html`<div class="aster-tree-option" role="treeitem" id=${rowId(key)} ${indent}
       aria-level=${row.level} aria-posinset=${row.position} aria-setsize=${row.siblings}
       aria-expanded=${row.folder === false || (row.folder === undefined && can) ? nothing : row.open ? "true" : "false"}
       aria-selected=${selected ? "true" : "false"}

@@ -5,6 +5,12 @@ import { ConversationSession } from "@getaster/elements-preview";
 
 const $ = id => document.getElementById(id);
 const reader = $('reader');
+const configuration = $('configuration');
+configuration.label = 'Configuration';
+configuration.options = [{ value: 'chat', label: 'Team chat' }, { value: 'email', label: 'Email exchange' }, { value: 'ticket', label: 'Support ticket' }, { value: 'topic', label: 'Named topic' }];
+configuration.value = 'chat';
+for (const [id, label] of [['passages', 'Discuss passages'], ['auto-history', 'Load history on scroll']]) Object.assign($(id), { label, labelled: true, labelPosition: 'end', checked: true });
+$('arrival').label = '＋ Incoming message'; $('failure').label = 'Fail next history request';
 const database = new Map(), sessions = new Map(), readerCommands = new Map();
 let active = 'chat', failNext = false, counter = 1000;
 const authors = ['Maya Chen', 'Oliver Reed', 'Amira Lewis'];
@@ -35,20 +41,18 @@ function options(scope,title){return {scope,title,adapter,maxEntries:80};}
 function getSession(scope){if(!sessions.has(scope)){const session=new ConversationSession(options(scope,titles[scope]));sessions.set(scope,session);void session.open();}return sessions.get(scope);}
 reader.contextProvider=(entry,scope)=>{
   const key=database.has(entry.discussion)?entry.discussion:scope+'/'+entry.discussion;
-  if(!database.has(key))database.set(key,Array.from({length:6},(_,i)=>({id:key+'-'+i,cursor:String(i),order:String(i).padStart(6,'0'),author:authors[i%3],time:'Earlier today',text:i===0?entry.text:lines[(i+1)%lines.length],discussion:i===2?'details':undefined,kind:entry.kind==='note'?'note':'message'})));
+  if(!database.has(key))database.set(key,Array.from({length:60},(_,i)=>({id:key+'-'+i,cursor:String(i),order:String(i).padStart(6,'0'),author:authors[i%3],time:'Earlier today',text:i===0?entry.text:lines[(i+1)%lines.length],discussion:i===42?'details':undefined,kind:entry.kind==='note'?'note':'message'})));
   return options(key,key.startsWith('internal-')?'Internal · passage discussion':key.startsWith('passage-')?'Passage discussion':'Discussion · keeping your place');
 };
 function passageProvider(passage,signal){return new Promise(resolve=>{
   const dialog=$('passage-dialog');
   if(dialog.open||signal.aborted){resolve(undefined);return;}
-  $('passage-author').textContent='Quoted from '+passage.entry.author;
-  $('passage-quote').value=passage.exact;$('passage-title').value='';$('passage-comment').value='';$('passage-error').hidden=true;
-  $('passage-audience').textContent=passage.entry.kind==='note'?'Internal discussion · support team only. Audience inherited from the source.':'Same audience as the source conversation. No original content is moved.';
+  const note=passage.entry.kind==='note'?'Internal discussion · support team only. Audience inherited from the source.':'Same audience as the source conversation. No original content is moved.';
   const close=()=>{cleanup();resolve(undefined);};
   const abort=()=>dialog.close();
-  const cleanup=()=>{dialog.removeEventListener('close',close);signal.removeEventListener('abort',abort);$('passage-form').removeEventListener('submit',submit);};
-  const submit=event=>{
-    event.preventDefault();const quote=$('passage-quote').value,title=$('passage-title').value.trim(),offset=passage.entry.text.indexOf(quote);
+  const cleanup=()=>{dialog.removeEventListener('close',close);signal.removeEventListener('abort',abort);};
+  const submit=()=>{
+    const quote=$('passage-quote').value,title=$('passage-title').value.trim(),offset=passage.entry.text.indexOf(quote);
     if(!title||!quote.trim()||offset<0||(quote!==passage.exact&&passage.entry.text.indexOf(quote,offset+1)>=0)){$('passage-error').textContent='Enter a title and an exact, unambiguous passage from the message.';$('passage-error').hidden=false;return;}
     const key=(passage.entry.kind==='note'?'internal-':'passage-')+uid("thread");
     const items=[{id:key+'-quote',cursor:'0',order:'000000',author:passage.entry.author,time:'Source revision '+(passage.entry.revision||'unknown'),text:quote,kind:passage.entry.kind==='note'?'note':'message',data:{sourceScope:passage.scope,sourceId:passage.entry.id,revision:passage.entry.revision,exact:quote,start:quote===passage.exact?passage.start:offset}}];
@@ -58,9 +62,17 @@ function passageProvider(passage,signal){return new Promise(resolve=>{
     if(index>=0){rows[index]={...rows[index],contexts:[...(rows[index].contexts||[]),{id:key,label:title}]};reader.receive(passage.scope,rows[index]);}
     cleanup();dialog.close();getSelection()?.removeAllRanges();resolve(options(key,(passage.entry.kind==='note'?'Internal · ':'')+title));
   };
-  dialog.addEventListener('close',close);signal.addEventListener('abort',abort,{once:true});$('passage-form').addEventListener('submit',submit);dialog.showModal();$('passage-title').focus();
+  dialog.title='Discuss this passage';
+  dialog.content=html`<div class="passage-form"><p class="eyebrow">New discussion</p><p>The original message stays in place. The new discussion quotes this passage and links back to its source.</p><p>Quoted from ${passage.entry.author}</p>
+    <aster-field id="passage-quote" .label=${'Passage'} .labelled=${true} .hint=${'Keep the exact wording; shorten it if needed.'} .multiline=${true} .value=${passage.exact}></aster-field>
+    <aster-field id="passage-title" .label=${'Discussion title'} .labelled=${true} @keydown=${event=>{if(event.key==='Enter'){event.preventDefault();submit();}}}></aster-field>
+    <aster-field id="passage-comment" .label=${'First reply (optional)'} .labelled=${true} .multiline=${true}></aster-field>
+    <p class="audience" id="passage-audience">${note}</p><p id="passage-error" role="alert" hidden></p></div>`;
+  dialog.footer=html`<aster-button .label=${'Cancel'} @click=${()=>dialog.close()}></aster-button><aster-button .label=${'Create discussion ↗'} .variant=${'primary'} @click=${submit}></aster-button>`;
+  dialog.initialFocus=()=>$('passage-title');
+  dialog.addEventListener('close',close);signal.addEventListener('abort',abort,{once:true});
+  queueMicrotask(()=>{if(signal.aborted)close();else dialog.show();});
 });}
-$('cancel-passage').addEventListener('click',()=>$('passage-dialog').close());
 reader.readerActions=session=>{
   if(!readerCommands.has(session.scope))readerCommands.set(session.scope,[
     new Command({label:'Copy loaded messages',run:()=>navigator.clipboard.writeText(session.entries.peek().map(entry=>entry.author+' · '+entry.time+'\n'+entry.text).join('\n\n'))}),
@@ -70,14 +82,14 @@ reader.readerActions=session=>{
 };
 function configure(){
   reader.session=getSession(active);
-  reader.entryRenderer=active==='email'?entry=>html`<div class="ac-email"><p class="demo-email-meta">To: you, Maya Chen, Oliver Reed</p><p>${entry.text}</p><div class="demo-attachment">Review notes.pdf · simulated attachment</div><details><summary>Show quoted history</summary><blockquote><p>Earlier feedback: preserve reading position when content expands.</p><div class="demo-resize">Expanded context</div></blockquote></details></div>`:undefined;
+  reader.entryRenderer=active==='email'?entry=>html`<div class="ac-email"><p class="demo-email-meta">To: you, Maya Chen, Oliver Reed</p><p>${entry.text}</p><div class="demo-attachment">Review notes.pdf · simulated attachment</div><aster-disclosure .label=${'Show quoted history'} .body=${html`<blockquote><p>Earlier feedback: preserve reading position when content expands.</p><div class="demo-resize">Expanded context</div></blockquote>`}></aster-disclosure></div>`:undefined;
   reader.passageProvider=$('passages').checked&&active!=='email'?passageProvider:undefined;
-  $('passages').disabled=active==='email';
+  $('passages').hostDisabled=active==='email';
   $('demo-note').textContent=active==='email'?'Email uses a custom renderer. Passage selection is disabled until it provides a canonical text mapper. Expand a quote to test reading anchors.':'Simulated delivery and visibility. No server writes or read receipts. At most 80 entries per window; focused/selected messages are protected.';
 }
-$('configuration').addEventListener('change',()=>{active=$('configuration').value;configure();});
+$('configuration').addEventListener('change',event=>{active=event.detail;configure();});
 $('passages').addEventListener('change',configure);
-$('auto-history').addEventListener('change',()=>{reader.autoLoadHistory=$('auto-history').checked;});
+$('auto-history').addEventListener('change',event=>{reader.autoLoadHistory=event.currentTarget.checked;});
 $('failure').addEventListener('click',()=>{failNext=true;$('demo-status').textContent='The next older-history request will fail. Loaded content will remain available.';});
 $('arrival').addEventListener('click',()=>{const rows=database.get(active),n=++counter,entry={id:active+'-arrival-'+n,cursor:String(n),order:String(n).padStart(6,'0'),author:'Maya Chen',time:'Just now',text:'A new message arrived while you were reading. Your position should stay unchanged.',revision:'1'};rows.push(entry);reader.receive(active,entry);});
 configure();

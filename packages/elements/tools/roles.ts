@@ -2,6 +2,7 @@
 export const ROLES: Readonly<Record<string, string>> = {
   "font-ui": "Typeface for everything but figures.",
   "font-figure": "Typeface for figures (amounts, counts) and page titles.",
+  "font-mono": "Typeface for code, identifiers and formulas.",
   "font-size": "Body text size; other sizes are set relative to the layout, not to this.",
   line: "Body line height.",
   weight: "Body text weight.",

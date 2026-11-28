@@ -44,6 +44,8 @@ class ShowcaseGallery extends AsterElement {
 
 function preview(kind: typeof examples[number]["id"]): View {
   switch (kind) {
+    case "formatting":
+      return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>e341e8fd</strong><span>Copy full commit</span></div><div><strong>Ada Example</strong><span>ada@example.com</span></div><footer>Shared grid and form display</footer></div>`;
     case "foundations":
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Project finances</strong><span>£42,000.59</span></div><div><span>Notes</span><strong>Draft retained</strong></div><footer><span>Related fields</span><strong>Revert group</strong></footer></div>`;
     case "mail":

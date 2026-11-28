@@ -1,4 +1,4 @@
-// M4 acceptance 6: the theme menu, and Harbour (a theme made from the guide
+// The theme menu, and Harbour (a theme made from the guide
 // alone) working across the demo, axe-clean in both schemes.
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
@@ -77,7 +77,7 @@ test("Harbour dim: the Tasks page with a row expanded and the move dialog, axe-c
   await r.dblclick();
   await expect(r.locator("aster-form")).toBeVisible();
   expect(await axe(page)).toEqual([]);
-  await r.locator(".aster-grid-controls button[aria-label='Cancel']").click();
+  await r.locator(".aster-grid-controls button[aria-label='Close details']").click();
   await r.hover();
   await r.locator(".aster-grid-controls button[aria-label='Move to…']").click();
   await expect(page.getByRole("dialog").locator(".aster-drill-row").first()).toBeVisible();

@@ -1,0 +1,68 @@
+@layer aster.elements {
+  aster-account-menu { display: inline-flex; min-inline-size: 0; vertical-align: middle; }
+  .aster-account-trigger {
+    display: inline-flex;
+    min-inline-size: 0;
+    min-block-size: 42px;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 10px 4px 5px;
+    border: 1px solid transparent;
+    border-radius: var(--aster-r-ctl);
+    background: transparent;
+    color: var(--aster-text);
+    font: inherit;
+    text-align: start;
+  }
+  button.aster-account-trigger { cursor: pointer; }
+  button.aster-account-trigger:hover,
+  button.aster-account-trigger[aria-expanded="true"] {
+    background: var(--aster-sunk);
+    border-color: var(--aster-rule);
+  }
+  button.aster-account-trigger:focus-visible {
+    outline: 2px solid var(--aster-focus);
+    outline-offset: var(--aster-focus-offset);
+  }
+  .aster-account-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    flex: none;
+    inline-size: 32px;
+    block-size: 32px;
+    overflow: hidden;
+    border-radius: 50%;
+    background: var(--aster-accent-soft);
+    color: var(--aster-text);
+    font-size: .8em;
+    font-weight: var(--aster-weight-strong);
+  }
+  .aster-account-avatar img {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+  }
+  .aster-account-identity { display: grid; gap: 2px; min-inline-size: 0; }
+  .aster-account-name,
+  .aster-account-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aster-account-name { font-weight: var(--aster-weight-strong); }
+  .aster-account-context { color: var(--aster-text-2); font-size: .8em; }
+  .aster-account-caret {
+    flex: none;
+    inline-size: 7px;
+    block-size: 7px;
+    margin: -3px 2px 0;
+    border: solid currentColor;
+    border-width: 0 1.5px 1.5px 0;
+    rotate: 45deg;
+  }
+  aster-account-menu .aster-menu[data-depth="0"][data-anchored] {
+    position-area: bottom span-left;
+  }
+  aster-account-menu:dir(rtl) .aster-menu[data-depth="0"][data-anchored] {
+    position-area: bottom span-right;
+  }
+}

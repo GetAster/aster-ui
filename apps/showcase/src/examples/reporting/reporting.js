@@ -50,6 +50,22 @@ let grid = grouped.persist ? grouped : table;
 const active = signal(grid);
 document.querySelector("#out").append(grid);
 const status = document.querySelector("#status");
+for (const [id, label] of [["change", "Change first device cost"], ["fail", "Fail next summary"], ["export", "Download CSV"], ["cancel", "Cancel export"], ["fail-export", "Fail next export"]]) document.querySelector(`#${id}`).label = label;
+const onlineControl = document.querySelector("#online");
+onlineControl.label = "Online only";
+onlineControl.labelled = true;
+onlineControl.labelPosition = "end";
+const scopeControl = document.querySelector("#scope");
+scopeControl.label = "Export rows";
+scopeControl.options = [{ value: "query", label: "Filtered result" }, { value: "selection", label: "Selected, in pick order" }];
+scopeControl.value = "query";
+const limitControl = document.querySelector("#limit");
+limitControl.label = "Maximum rows";
+limitControl.labelled = true;
+limitControl.min = 0;
+limitControl.max = 100000;
+limitControl.value = "1000";
+document.querySelector("#cancel").disabled = true;
 const groupingControl = document.querySelector("#levels");
 groupingControl.label = "Grouping levels";
 const groupingOptions = [
@@ -67,8 +83,8 @@ function syncGrouping(fields = fieldsOf(grid)) {
   groupingControl.options = groupingOptions.some(option => option.value === value) ? groupingOptions
     : [...groupingOptions, { value, label: `Custom: ${fields.join(" → ")}` }];
   groupingControl.value = value;
-  document.querySelector("#scope").disabled = fields.length > 0;
-  if (fields.length) document.querySelector("#scope").value = "query";
+  scopeControl.disabled = fields.length > 0;
+  if (fields.length) scopeControl.value = "query";
 }
 function showGrid(next) {
   if (next === grid) return;
@@ -110,8 +126,8 @@ groupingControl.addEventListener("change", async (e) => {
   syncGrouping();
   status.textContent = value ? `Grouped by ${groupingControl.options.find(option => option.value === value)?.label ?? value}.` : "Grouping removed.";
 });
-document.querySelector("#online").addEventListener("change", (e) => {
-  const filter = e.target.checked ? { op: "eq", field: "online", value: true } : undefined;
+onlineControl.addEventListener("change", (e) => {
+  const filter = e.currentTarget.checked ? { op: "eq", field: "online", value: true } : undefined;
   const { filter: previous, ...query } = collection.query;
   collection.setQuery({ ...query, ...(filter ? { filter } : {}) });
   grouped.base = filter;
@@ -137,7 +153,7 @@ document.querySelector("#export").addEventListener("click", async () => {
   status.textContent = "Preparing CSV…";
   exporting = true;
   try {
-    const csv = await grid.exportCsv({ scope: document.querySelector("#scope").value, maxRows: Number(document.querySelector("#limit").value),
+    const csv = await grid.exportCsv({ scope: scopeControl.value, maxRows: Number(limitControl.value),
       pageSize: 40, signal: controller.signal, onProgress: (n) => { status.textContent = `Exporting ${n} rows…`; } });
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");

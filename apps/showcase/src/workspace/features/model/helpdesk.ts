@@ -1,6 +1,6 @@
-import { signal } from "@preact/signals-core";
-import { DataContext, type Entity } from "@getaster/data";
-import { AsterElement, define, type BreadcrumbItem, type FieldPresentation, type Expansion, type ExpansionEditor, type Grid, type GridView, type RowControl, type RowState, type SectionChrome, type View } from "@getaster/elements";
+import { effect, signal } from "@preact/signals-core";
+import { DataContext, Selection, keyFromText, keyText, type Collection, type Entity } from "@getaster/data";
+import { AsterElement, define, type BreadcrumbItem, type FieldPresentation, type Expansion, type ExpansionEditor, type Grid, type GridView, type RowControl, type RowState, type SectionChrome, type View, styles } from "@getaster/elements";
 import { createMockService } from "@getaster/mock";
 import { html, nothing, svg } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
@@ -8,9 +8,9 @@ import { repeat } from "lit-html/directives/repeat.js";
 import { icons } from "../../icons.ts";
 import doc from "./helpdesk-model.json";
 
-// The spike model, rendered read-only so the authored vocabulary can be looked
+// The helpdesk model, rendered read-only so the authored vocabulary can be looked
 // at as a screen rather than a spec. The JSON beside this file is the compiled
-// form of the spike YAML (the browser loads no YAML parser); re-compile it when
+// form of the model's YAML (the browser loads no YAML parser); re-compile it when
 // the model changes.
 
 type Value = unknown;
@@ -203,7 +203,7 @@ function typeOrder(model: HelpdeskModel): { name: string; depth: number }[] {
 // ── the model as rows, served by a page-local mock OData service ──
 //
 // The showcase ships a compiled form of the model as a JSON document; the
-// grids below read it through aster-grid's own data layer, so the spike
+// grids below read it through aster-grid's own data layer, so this page
 // renders the model the way the product would serve it, and every reload
 // regenerates the rows from the compiled YAML.
 
@@ -233,11 +233,30 @@ function relationshipsOf(t: TypeDef, model: HelpdeskModel): { label: string; tar
   ];
 }
 
-/** One display set: every type's fields (declared then derived). */
-function hdmRows(model: HelpdeskModel): { Fields: HdmFieldRow[] } {
+/** One row per type, in family order, for the type list. */
+interface HdmTypeRow {
+  id: string;
+  position: number;
+  depth: number;
+  meta: string;
+  fieldCount: number;
+}
+
+/** The display sets: every type, and every type's fields (declared then derived). */
+function hdmRows(model: HelpdeskModel): { Types: HdmTypeRow[]; Fields: HdmFieldRow[] } {
   const fields: HdmFieldRow[] = [];
-  for (const { name } of typeOrder(model)) {
+  const types: HdmTypeRow[] = [];
+  for (const { name, depth } of typeOrder(model)) {
     const t = model.types[name]!;
+    types.push({
+      id: name,
+      position: types.length,
+      depth,
+      meta: [t.inherits !== undefined ? `extends ${t.inherits}` : undefined, ...(t.mixins ?? []).map((x) => `+ ${x}`), ...(t.behaviours ?? [])]
+        .filter((x): x is string => x !== undefined)
+        .join(" · "),
+      fieldCount: declaredFields(t, model).length + computedFields(t, model).length,
+    });
     let fpos = 0;
     for (const { name: fname, def, from } of declaredFields(t, model)) {
       fields.push({
@@ -275,14 +294,23 @@ function hdmRows(model: HelpdeskModel): { Fields: HdmFieldRow[] } {
       });
     }
   }
-  return { Fields: fields };
+  return { Types: types, Fields: fields };
 }
 
-/** Minimal CSDL for the fields set. */
+/** Minimal CSDL for the types and fields sets. */
 const HDM_METADATA = {
   $Version: "4.01",
   $EntityContainer: "Hdm.Container",
   Hdm: {
+    Type: {
+      $Kind: "EntityType",
+      $Key: ["id"],
+      id: { $Type: "Edm.String" },
+      position: { $Type: "Edm.Int32" },
+      depth: { $Type: "Edm.Int32" },
+      meta: { $Type: "Edm.String" },
+      fieldCount: { $Type: "Edm.Int32" },
+    },
     Field: {
       $Kind: "EntityType",
       $Key: ["id"],
@@ -302,6 +330,7 @@ const HDM_METADATA = {
     },
     Container: {
       $Kind: "EntityContainer",
+      Types: { $Collection: true, $Type: "Hdm.Type" },
       Fields: { $Collection: true, $Type: "Hdm.Field" },
     },
   },
@@ -694,7 +723,7 @@ function layoutHood(model: HelpdeskModel, stack: readonly string[], expanded: Re
       // Parent above the hub, child in a column: out the parent's side, down
       // the inner corridor, and into the child's row gap. If the child sits in
       // the right column and the hub is expanded past the child's row gap the
-      // horizontal can clip the hub — rare, and the spike accepts it.
+      // horizontal can clip the hub — rare, and accepted.
       const lx = lane(zone(n) === "R" ? "laneR" : "laneL");
       const gy = win(n).y - 12;
       const cx = win(n).x + WIN_W / 2;
@@ -848,16 +877,36 @@ function criterionRoots(): Map<string, Set<string>> {
 
 // ── the page ──
 
-/** A read-only look at the authored model, beside the CAVR information model page. */
+/** A read-only look at the authored model, beside the Model page. */
 export class HelpdeskPage extends AsterElement {
   readonly #view = signal<HdmView>("overview");
   readonly #type = signal("Ticket");
   readonly #crit = signal<string | undefined>(undefined);
   readonly #ctx = signal<DataContext | undefined>(undefined);
 
+  /** The type list's rows, and the selected type: one selection that `#type` follows and drives. */
+  #types: Collection | undefined;
+  #typeSelection: Selection | undefined;
+
   override connectedCallback(): void {
     super.connectedCallback();
-    void hdmCtx().then((ctx) => (this.#ctx.value = ctx));
+    void hdmCtx().then((ctx) => {
+      const types = ctx.collection({ set: "Types", orderBy: [{ field: "position" }] }, { pageSize: 1000 });
+      const selection = new Selection(ctx.store, types);
+      this.#types = types;
+      this.#typeSelection = selection;
+      this.onDisconnect(effect(() => {
+        const key = keyText([this.#type.value]);
+        if (selection.key.peek() !== key) selection.select(key);
+      }));
+      this.onDisconnect(effect(() => {
+        const key = selection.key.value;
+        if (key !== undefined) this.#type.value = String(keyFromText(key)[0]);
+      }));
+      this.onDisconnect(() => types.dispose());
+      void types.loadAll();
+      this.#ctx.value = ctx;
+    });
   }
 
   #goCrit(name: string): void {
@@ -1141,7 +1190,7 @@ export class HelpdeskPage extends AsterElement {
       ...(t.behaviours ?? []).map((b) => `behaviour ${b}`),
       ...(t.mixins ?? []).map((x) => `mixin ${x}`),
     ].join(" · ");
-    return html`<aster-section class="hdm-win" style=${`left:${p.x}px;top:${p.y}px`}
+    return html`<aster-section class="hdm-win" ${styles({ left: `${p.x}px`, top: `${p.y}px` })}
       data-sel=${sel ? "" : nothing} data-ring=${ringed ? "" : nothing}
       data-entering=${entering ? "" : nothing} data-leaving=${leaving ? "" : nothing}
       .heading=${name} .open=${open} .summary=${count} .chrome=${WIN_CHROME}
@@ -1177,7 +1226,7 @@ export class HelpdeskPage extends AsterElement {
           ? "Dashed edges are relationships, solid edges inheritance. Select more types to widen the neighbourhood; a breadcrumb or Escape steps back."
           : "Each window is a type in the family tree — children inherit their parent's fields. Click a type with relationships to see its neighbourhood; open a window's fields with the chevron."}</p>
       </div>
-      <div class="hdm-canvas" style=${`width:${lay.width}px;height:${lay.height}px`}
+      <div class="hdm-canvas" ${styles({ width: `${lay.width}px`, height: `${lay.height}px` })}
         @click=${(e: Event) =>
           e.target === e.currentTarget && ring !== undefined ? (this.#ring.value = undefined) : nothing}>
         ${this.#lines(lay, hood)}
@@ -1199,23 +1248,12 @@ export class HelpdeskPage extends AsterElement {
     if (!m) return quiet("No model.");
     const t = m.types[this.#type.value];
     return html`<div class="hdm-types">
-      <ul class="hdm-types-list" role="list">
-        ${typeOrder(m).map(({ name, depth }) => {
-          const def = m.types[name];
-          if (def === undefined) return nothing;
-          const meta = [
-            def.inherits !== undefined ? `extends ${def.inherits}` : undefined,
-            ...(def.mixins ?? []).map((x) => `+ ${x}`),
-            ...(def.behaviours ?? []),
-          ].filter((x): x is string => x !== undefined);
-          const n = declaredFields(def, m).length + computedFields(def, m).length;
-          const label = `${name}${meta.length ? ` · ${meta.join(" · ")}` : ""} · ${n} fields`;
-          return html`<li><button type="button" class="hdm-type" style=${`--depth: ${depth}`} aria-current=${this.#type.value === name ? "true" : "false"}
-            aria-label=${label} @click=${() => (this.#type.value = name)}>
-            <strong>${name}</strong>${meta.length ? html`<span class="hdm-type-meta">${meta.join(" · ")}</span>` : nothing}
-            <span class="hdm-type-count">${n} fields</span></button></li>`;
-        })}
-      </ul>
+      ${this.#ctx.value === undefined || this.#typeSelection === undefined
+        ? nothing
+        : html`<aster-listbox class="hdm-types-list" .label=${"Types"} .selection=${this.#typeSelection}
+            .renderRow=${(e: Entity) => html`<div class="hdm-type" ${styles({ "--depth": Number(e.depth) })}>
+              <strong>${String(e.id)}</strong>${e.meta ? html`<span class="hdm-type-meta">${String(e.meta)}</span>` : nothing}
+              <span class="hdm-type-count">${Number(e.fieldCount)} fields</span></div>`}></aster-listbox>`}
       ${t === undefined
         ? nothing
         : html`<section class="hdm-detail">
@@ -1283,6 +1321,7 @@ export class HelpdeskPage extends AsterElement {
     return html`<p class="hdm-note">Closed by default: a type with no row for a role is denied. Row criteria generate RLS
       policies and read as the actor — a contact sees a ticket when the requester is them, an agent when it is
       assigned to them, in their team, or unassigned.</p>
+      <!-- aster-allow native-table: a type-by-role matrix whose columns are the model's roles and whose cells hold clickable criteria sentences; aster-grid draws a Collection of records with fixed fields -->
       <table class="hdm-table hdm-security">
         <thead><tr><th>Type</th>${roles.map((r) => html`<th>${r}</th>`)}</tr></thead>
         <tbody>${typeOrder(m).map(({ name: type }) => {
@@ -1340,7 +1379,7 @@ export class HelpdeskPage extends AsterElement {
   protected render(): View {
     const view = this.#view.value;
     return html`<div class="head"><h1>Helpdesk model</h1>
-        <span class="hdm-sub">${m ? `${m.name} v${m.version} · model ${m.id} · spike render (read-only)` : "no model"}</span></div>
+        <span class="hdm-sub">${m ? `${m.name} v${m.version} · model ${m.id} · read-only` : "no model"}</span></div>
       <aster-tabs class="hdm-views" .label=${"Helpdesk model views"} .controls=${"hdm-view"}
         .items=${TABS.map((t) => ({ value: t.value, label: t.label }))}
         .value=${view} @change=${(e: CustomEvent<HdmView>) => (this.#view.value = e.detail)}></aster-tabs>

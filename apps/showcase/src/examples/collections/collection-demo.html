@@ -8,19 +8,19 @@
  <div class="control"><span>Presentation</span><aster-choice id="view"></aster-choice></div>
  <div class="control"><span>Sort</span><aster-choice id="sort"></aster-choice></div>
  <div class="control"><span>Selection</span><aster-choice id="selection-mode"></aster-choice></div>
- <label class="control search-control">Find by name<input type="search" id="query" placeholder="Try ‘Studio’…" maxlength="80"></label>
+ <div class="search-control"><span>Find by name</span><aster-field id="query"></aster-field></div>
  <div class="control" id="platform-control"><span>Platform</span><aster-choice id="platform"></aster-choice></div>
- <label class="online-control"><input id="online" type="checkbox"> Online only</label>
+ <div class="online-control"><aster-check id="online"></aster-check></div>
  <div class="control" id="size-control"><span>Tile size</span><aster-choice id="size"></aster-choice></div>
 </div>
 <p class="demo-hint">Choose items, switch presentation, then edit a selected record. Both views use the same collection and selection.</p>
 <div class="demo-stage"><section class="collection-area" aria-label="Collection preview"><div id="out"><p role="status">Starting the local OData service…</p></div></section>
 <aside class="record-editor" aria-labelledby="editor-title"><p class="demo-eyebrow">Shared record</p><h2 id="editor-title">Make a change</h2>
 <p id="selected-summary" role="status">No items selected.</p>
-<div class="demo-actions"><button type="button" class="aster-button" id="edit" disabled>Edit first selected</button><button type="button" class="aster-button" id="clear" disabled>Clear selection</button></div>
+<div class="demo-actions"><aster-button id="edit"></aster-button><aster-button id="clear"></aster-button></div>
 <div id="editor-out"></div>
-<div class="demo-actions" id="save-actions" hidden><button type="button" class="aster-button" data-variant="primary" id="save">Save changes</button><button type="button" class="aster-button" id="cancel">Discard draft</button></div>
-<button type="button" class="aster-button" id="simulate" disabled>Toggle selected status</button>
+<div class="demo-actions" id="save-actions" hidden><aster-button id="save"></aster-button><aster-button id="cancel"></aster-button></div>
+<aster-button id="simulate"></aster-button>
 <p class="demo-hint">Mock data in this page only. Reloading restores the sample. Drafts stay open when you change presentation.</p></aside></div>
 <p id="status" class="demo-status" role="status" aria-live="polite"></p>
 </main><script type="module" src="./collection-demo.js"></script></body></html>

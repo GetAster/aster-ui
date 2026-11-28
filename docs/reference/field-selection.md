@@ -1,8 +1,14 @@
 # Field selection
 
-`aster-field-selection` shows a searchable checkbox tree with explicit relationship expansion. It promotes the Grid columns panel's
-selection and ordering actions into a reusable control. It reads in-memory
-metadata and never requests records.
+`aster-field-selection` shows a searchable checkbox tree with explicit
+relationship expansion. Ticked fields stay where they are in the tree and carry
+a grab handle at the start of the row for reordering. The Grid's Columns panel
+and the Data Navigator's field chooser are both this control. It reads
+in-memory metadata and never requests records.
+
+Before 0.5 there was a separate "Selected fields" list with Move up, Move
+down and Remove buttons, and `chrome: { selected: false }` hid it. Both are
+gone: reorder in the tree, and remove `selected` from `chrome`.
 
 ## class:FieldSelection
 
@@ -34,7 +40,15 @@ chooser.addEventListener("value-change", (event) => {
 | `search` | `""` | Case-insensitive label and full-path search of available expanded branches. |
 | `maxDepth` | `8` | Positive integer bounding interactive navigation depth. |
 | `policy` | `{}` | Path to `{ select?, hide?, move? }` refusal reasons. |
+| `relationships` | `"rows"` | `"rows"` lists each top-level relationship as its own row; `"foreign-keys"` opens it from the field that holds its single foreign key. |
+| `offered` | `undefined` | JavaScript only. `(path, { branch, collection }) => boolean` decides which fields and relationships are offered. |
+| `chrome` | `{}` | `{ search?, filter? }`; `false` hides the search box or the All / Direct / Related choice. |
 | `model` | New local model | Optional shared `FieldSelectionModel`; the other selection properties delegate to it. |
+
+A schema source may also list the top level in `root`, as `{ path, label? }`
+options in the order to show them. The Grid passes its view's columns this
+way; a root option may name a path the schema does not describe when it has a
+label. Without `root`, every field of the entity type is offered.
 
 Paths use slash separators, such as `meetings/instructor/email`, relative to
 the source entity type. Every intermediate segment must be a navigation and
@@ -44,14 +58,26 @@ the field's metadata title. They do not identify a navigator occurrence. The
 navigator host maps the selection at its currently selected occurrence into its
 own occurrence tree and queries.
 
-The selected list always shows all chosen fields, with Move up, Move down and
-Remove actions. Choosing another field appends it. All / Direct / Related,
-search, branch collapse and depth changes preserve the entire ordered value.
+Each level lists its fields in their natural order: metadata order, or the
+`root` order at the top. The ticked fields fill their own places in that list
+in selection order, so ticking or clearing a field never moves a row. A newly
+ticked field joins the selection at the position its row implies. A
+relationship row shows how many of its fields are ticked, including those
+hidden by collapse or search. All / Direct / Related, search, branch collapse
+and depth changes preserve the entire ordered value.
+
+Ticked fields reorder within their own relationship, or among the top-level
+fields. Drag the grab handle at the start of the row, or press Alt+Up or
+Alt+Down on the active row. A move swaps the field with the ticked field
+before or after it, so the two exchange places. With `relationships:
+"foreign-keys"`, moving a top-level field carries the ticked fields of its
+relationship with it. Each move is announced.
+
 Search never opens a branch implicitly. A self-referencing schema therefore
 does not recursively enumerate itself. At the configured limit, the branch
 shows a disabled expansion action with a visible reason; raise `maxDepth` to
-explore deeper. Restoring a valid selected path deeper than the limit preserves
-it in the selected list.
+explore deeper. Restoring a valid selected path deeper than the limit keeps it
+in the value, and its relationship row counts it.
 
 `value-change` is a bubbling, noncancelable notification after a user selection,
 removal or move. Detail is `{ value: readonly string[], fields: readonly
@@ -70,17 +96,16 @@ chooser.policy = {
 ```
 
 A reason disables the corresponding user action and appears visibly beside
-the affected field, with `aria-describedby` on the disabled control. `move`
+the affected field, and the row's `aria-describedby` includes it. A `move`
+reason dims the grab handle and refuses Alt+Up and Alt+Down. `move`
 refuses moving that field directly; another field may move across it, as in
 Grid's existing columns panel. A host setting `value` can restore authored
 state; policy guards user actions. Hosts remain responsible for applying their
 own query and presentation restrictions.
 
-Tab follows native controls. Space toggles a checkbox; Enter or Space activates
-a branch or ordering button. Keyed rows retain focus during updates. If a
-selected-field action removes or disables the focused control, focus returns
-to search. `focus()` also focuses search. There is no custom tree keyboard
-mode or record-selection behavior.
+The tree is one tab stop; the keyboard section below lists its keys. A click
+on a row keeps focus on the tree. `focus()` focuses search, or the tree when
+search is hidden. There is no record-selection behavior.
 
 ## class:FieldSelectionModel
 
@@ -90,8 +115,10 @@ getters make the element follow changes to a borrowed model. `rows` contains
 the currently available field/branch rows; `selected` contains all selected
 labelled paths; `change` produces the notification detail.
 
-`select(path, selected)`, `move(path, -1 | 1)` and `toggle(navigationPath)` return
-whether they changed state. Refused or redundant actions return `false`;
+`select(path, selected)`, `move(path, -1 | 1)`, `moveTo(path, index)` and
+`toggle(navigationPath)` return whether they changed state. `group(path)` gives
+the ticked fields that reorder together with `path`, in selection order, and
+`moveTo` takes an index in that group. Refused or redundant actions return `false`;
 unknown paths throw. `selectionReason(path)` and `moveReason(path, direction)`
 give the current refusal. Expanding visits one metadata level. The model has
 no network resource or disposal lifecycle.
@@ -105,21 +132,20 @@ executable metadata access. Flat options and policy reasons are plain data.
 Register the component in the application's composition allowlist.
 
 Import `styles/field-selection.css` after the shared base and identity styles.
-Stable hooks are `.aster-field-selection`, `-tools`, `-selected`, `-available`,
-`-name`, `-actions`, `-branch` and `-hint` (each suffix follows the full
-`aster-field-selection` prefix). The shared theme and density tokens own
+Stable hooks are `.aster-field-selection`, `-tools`, `-available`, `-name`,
+`-handle`, `-chevron`, `-expand`, `-count`, `-branch` and `-hint` (each suffix
+follows the full `aster-field-selection` prefix). The shared theme and density tokens own
 colours, spacing, control heights and typography. The per-row
 `--aster-field-depth` value is an indentation intent; CSS owns geometry.
 Native checkbox states and the shared base focus ring remain active, with
 forced-colour borders and disabled text supplied by the component stylesheet.
 
-### Single hierarchy chrome
+### Chrome
 
-Set `chooser.chrome = { selected: false }` for one searchable checkbox hierarchy.
-Checked fields are shown; clearing a checkbox hides its field. The default
-`{ selected: true }` also shows the ordered selected list and its move/remove
-actions. `validateFieldSelectionChrome` accepts only the optional boolean
-`selected` key. YAML composition uses `chrome: { selected: false }`.
+`chrome` hides parts of the control. `{ search: false }` removes the search box
+and its hint, and `{ filter: false }` removes the All / Direct / Related choice;
+the Grid's Columns panel sets both. `validateFieldSelectionChrome` accepts only
+these optional booleans, in JavaScript and in YAML composition.
 
 Navigator headers use the internal `aster-navigator-fields` control with
 `model`, `occurrence` and `label` properties. Its Choose fields button opens an
@@ -132,7 +158,8 @@ appear only at their authored occurrence. Invalid choices report a local error.
 The available tree has one keyboard tab stop. Up/Down move between visible
 rows, Home/End move to the first/last row, Right expands a relationship or
 enters its first child, and Left collapses it or moves to its parent. Space
-toggles a scalar field; Enter toggles a relationship. Escape bubbles to a
+toggles a scalar field; Enter toggles a relationship, including one opened
+from a foreign-key field. Alt+Up and Alt+Down move a ticked field. Escape bubbles to a
 containing popup. Disabled actions remain discoverable with their refusal
 reason. Search and filtering reconcile the active row to a visible ancestor
 or the first visible row.

@@ -24,9 +24,9 @@ for (const theme of ["lamplight", "harbour"]) {
       await expect(platform).toBeFocused();
       expect(await platform.evaluate(element => getComputedStyle(element).outlineStyle)).toBe("none");
       expect(await platform.evaluate(element => getComputedStyle(element.closest("[data-ring-owner]")!).outlineWidth)).toBe("2px");
-      const search = page.getByRole("searchbox", { name: "Find by name", exact: true });
+      const search = page.getByRole("textbox", { name: "Find by name", exact: true });
       await search.focus();
-      expect(await search.evaluate(element => getComputedStyle(element).outlineWidth)).toBe("2px");
+      expect(await search.evaluate(element => getComputedStyle(element.closest("[data-ring-owner]")!).outlineWidth)).toBe("2px");
     });
   }
 }
