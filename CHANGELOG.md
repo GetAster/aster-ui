@@ -4,6 +4,18 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.3
+
+### Added
+
+- `Menu.replaceItems(items, label?)` replaces the items of an open menu
+  without reopening it. Focus stays on the item that had it when the same item
+  object is among the new items, and otherwise moves to the menu itself, so a
+  menu whose items arrive late no longer jumps to its first item. Open
+  submenus stay open while their item remains, and a closed menu is left
+  closed. The [Menu reference](docs/reference/overlays.md) shows the pattern
+  for items that load after the menu opens.
+
 ## 0.5.0
 
 Aster UI 0.5 is ready for phones, installed apps and strict security

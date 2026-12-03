@@ -357,6 +357,72 @@ test("menu icons, shortcuts, submenu direction, autoDismiss and emptyMessage", a
   await expect(page.locator("#probe-menu .aster-menu-empty")).toHaveCount(0);
 });
 
+test("replaceItems keeps focus on an item that remains, else on the menu, and never reopens a closed menu", async ({ page }) => {
+  await mount(page);
+  await page.evaluate(() => {
+    const anchor = document.createElement("button");
+    anchor.id = "async-anchor";
+    anchor.textContent = "Connect";
+    const menu = document.createElement("aster-menu") as HTMLElement & Record<string, any>;
+    menu.id = "async-menu";
+    document.body.append(anchor, menu);
+    const ran: string[] = [];
+    const item = (label: string, disabled?: string) => ({ label, disabled, run: () => ran.push(label) });
+    const cancel = item("Cancel");
+    const loading = item("Loading sources", "Sources are loading");
+    const more = { kind: "submenu", label: "More", items: [item("Settings")] };
+    Object.assign(window as any, { asyncMenu: menu, ran, cancel, loading, more, item });
+    anchor.focus();
+    menu.openFrom(anchor, [item("Open desktop"), loading, more, cancel], "Connect");
+  });
+  const menu = page.getByRole("menu", { name: "Connect" });
+  await expect(menu.getByRole("menuitem", { name: "Open desktop" })).toBeFocused();
+  await page.keyboard.press("End");
+  await expect(menu.getByRole("menuitem", { name: "Cancel" })).toBeFocused();
+
+  // The focused item survives at a new position, and its element is a different one.
+  await page.evaluate(() => {
+    const w = window as any;
+    w.asyncMenu.replaceItems([w.item("Open desktop"), w.item("Laptop"), w.item("Studio"), w.more, { kind: "separator" }, w.cancel]);
+  });
+  await expect(menu.getByRole("menuitem", { name: "Studio" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Cancel" })).toBeFocused();
+
+  // The focused item goes away: focus moves to the menu, and Enter chooses nothing.
+  await page.keyboard.press("Home");
+  await page.evaluate(() => {
+    const w = window as any;
+    w.asyncMenu.replaceItems([w.loading, w.more, w.cancel], "Connect again");
+  });
+  const renamed = page.getByRole("menu", { name: "Connect again" });
+  await expect(renamed).toBeFocused();
+  await page.keyboard.press("Enter");
+  expect(await page.evaluate(() => (window as any).ran)).toEqual([]);
+  await expect(renamed).toBeVisible();
+  await page.keyboard.press("ArrowDown");
+  await expect(renamed.getByRole("menuitem", { name: "Loading sources" })).toBeFocused();
+
+  // An open submenu stays open, with its focus, while its item remains.
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeFocused();
+  await page.evaluate(() => {
+    const w = window as any;
+    w.asyncMenu.replaceItems([w.cancel, w.more]);
+  });
+  await expect(page.getByRole("menuitem", { name: "Settings" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "More" })).toHaveAttribute("aria-expanded", "true");
+
+  // Results that arrive after the menu closed don't reopen it.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator("#async-anchor")).toBeFocused();
+  await page.evaluate(() => (window as any).asyncMenu.replaceItems([(window as any).cancel]));
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(page.locator("#async-anchor")).toBeFocused();
+});
+
 test("a button's popup and expanded render aria attributes, and a menu's opened signal drives expanded", async ({ page }) => {
   await mount(page);
   await page.evaluate(async () => {

@@ -117,7 +117,7 @@ async function archive(): Promise<void> {
 - Menus, windows and dialogs need Popover API, `<dialog>` and CSS anchor
   positioning support from the browser, and have no fallbacks.
 - One menu element holds one open menu. Opening it again replaces the menu that
-  was open.
+  was open; [[method:Menu.replaceItems]] changes its items in place.
 - A toaster shows up to [[attr:Toaster.maxVisible]] toasts and queues the rest. A
   toast that times out does so after a fixed time (see [[class:Toaster]]). Don't put
   anything the person must read or act on only in a toast; an error toast stays.
@@ -194,6 +194,51 @@ Opens the menu against an element, below it and flipping at the viewport's edges
 - `opener`: the element to give focus back to on close. Default `anchor`.
 
 Returns nothing. If a menu is already open it is replaced.
+
+## method:Menu.replaceItems
+
+Replaces the items of the open menu without reopening it, for a menu whose
+items arrive after it opens.
+
+- `items`: the new [[type:MenuItem]]s.
+- `label`: the menu's new accessible name. Default: the current one.
+
+Focus stays on the item that had it if the same item object is among the new
+items, even at a different position. Otherwise focus moves to the menu itself,
+from where Down, Up, Home and End reach the items. A submenu stays open while
+its item is among the new items. Check and radio marks changed since opening
+are kept.
+
+Returns nothing. Does nothing when the menu is closed, so results that arrive
+after the person has closed the menu don't reopen it. Calling
+[[method:Menu.openAt]] or [[method:Menu.openFrom]] again instead would reopen
+the menu with its first item focused, so a person pressing Enter could choose
+an item they never moved to.
+
+### Items that load after the menu opens
+
+Open the menu at once with the items you have, a disabled item that says what
+is loading, and the items that don't depend on the result. Keep each item that
+stays in a constant, so it is the same object in both lists, then replace the
+items when the result arrives.
+
+```ts
+const menu = document.querySelector<Menu>("aster-menu")!;
+const cancel: MenuItem = { label: "Cancel", run: () => {} };
+const loading: MenuItem = { label: "Loading sources", run: () => {}, disabled: "Sources are loading" };
+
+menu.openFrom(button, [loading, cancel], "Connect");
+const sources = await loadSources();
+menu.replaceItems([
+  ...sources.map((s): MenuItem => ({ label: s.name, run: () => connect(s) })),
+  { kind: "separator" },
+  cancel,
+]);
+```
+
+If the person moved to Cancel while the sources loaded, Cancel stays focused.
+If they were on the loading item, focus moves to the menu, and nothing is
+chosen until they move to an item.
 
 ## attr:Menu.opened
 

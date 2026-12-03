@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "8c1a3d56a97fd9f3ef270801524156f122d0eadbc424d8804756ebdacdb9e5e2"
+      "sha256": "fa389a3a50c977d2daa47badb0a5f93d79c33f1f84aba754a657843d74e2be7f"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "83827e298f6246667fae49c3dbf75b165dd52970b7098984cd422357ad48b6e4"
+      "sha256": "03745c79a1cc746f8f86f8d986e8f92f2271ebc42840e571c910980bbcd06844"
     },
     {
       "path": "LICENSE",
@@ -995,7 +995,7 @@
     },
     {
       "path": "docs/reference/overlays.md",
-      "sha256": "ba940c04dc54cd50bf1c09db7ed82bc67ac8fd484470bc33d8c23d79cf1deabe"
+      "sha256": "d665b4156747e3e12a7964461df466f9227e2a9c53fbc6630a167f73aefbe47e"
     },
     {
       "path": "docs/reference/page-rules.md",
@@ -1911,7 +1911,7 @@
     },
     {
       "path": "packages/elements/src/menu/menu.ts",
-      "sha256": "344ed900f2e8224960b0f65fe1153c3eea940e626cb3f7b0e56320c32d419630"
+      "sha256": "aa32eeec4a70e596b7d5dfc0d56d4215b4f0fb15c6e693aaddc4db8c07289d16"
     },
     {
       "path": "packages/elements/src/meter/config.ts",
@@ -2683,11 +2683,11 @@
     },
     {
       "path": "scripts/cloudflare/package-lock.json",
-      "sha256": "06b335398cd8431c3c47b5a65871fe7c8478268e5fd086ff32b4079a8a0d9d80"
+      "sha256": "08ad0ae8a930cd538291df7af43b752dc1a87e3beaf1b62fdec1a4e5311aa875"
     },
     {
       "path": "scripts/cloudflare/package.json",
-      "sha256": "b26dee5643b256f7933704f747c36744856c70d63f3d5cdac999d0f88fc03fd2"
+      "sha256": "ee9f2549084217f97230f86f9ac825d5e04703c311746da47dab7b770896929f"
     },
     {
       "path": "scripts/composite-yaml-plugin.ts",
@@ -3355,7 +3355,7 @@
     },
     {
       "path": "tests/e2e/overlays-nav.spec.ts",
-      "sha256": "35e7a7e2fe178f9dfbf05fe1a2ff0fb704004ff7b08c22338d599a15e1e2ba5e"
+      "sha256": "041fee43eb0114900dcb8d0514ad35559a54a1efeb60fd6e9d9d4414b7052208"
     },
     {
       "path": "tests/e2e/overlays.spec.ts",

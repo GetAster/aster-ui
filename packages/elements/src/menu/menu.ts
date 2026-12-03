@@ -93,6 +93,41 @@ export class Menu extends AsterElement {
     this.#show(items, label, opener, name);
   }
 
+  /**
+   * Replaces the items of the open menu, and its label if given, without
+   * reopening it. Focus stays on the item that had it when the same item
+   * object is in the new items, and otherwise moves to the menu itself. Open
+   * submenus stay open while their item remains. Does nothing when closed.
+   */
+  replaceItems(items: readonly MenuItem[], label: string = this.#label.peek()): void {
+    if (!this.#open.peek()) return;
+    if (items === this.#items.peek() && label === this.#label.peek()) return;
+    const oldPath = this.#path.peek();
+    const oldLevels = levelsOf(this.#items.peek(), oldPath);
+    const active = document.activeElement as HTMLElement | null;
+    let focused: { readonly depth: number; readonly item: Focusable | undefined } | undefined;
+    if (active && this.contains(active)) {
+      const depth = Number(active.closest<HTMLElement>(".aster-menu[data-depth]")?.dataset.depth ?? 0);
+      focused = { depth, item: oldLevels[depth]?.[this.#level(depth).indexOf(active)] };
+    }
+    const path: number[] = [];
+    for (const [depth, index] of oldPath.entries()) {
+      const parent = oldLevels[depth]?.[index];
+      const at = parent ? levelsOf(items, path).at(-1)!.indexOf(parent) : -1;
+      if (at < 0) break;
+      path.push(at);
+    }
+    this.#items.value = items;
+    this.#label.value = label;
+    this.#path.value = path;
+    if (focused) {
+      // Rendering reuses item elements by position, so focus is always placed again.
+      const depth = Math.min(focused.depth, path.length);
+      const index = depth === focused.depth && focused.item ? levelsOf(items, path)[depth]!.indexOf(focused.item) : -1;
+      this.#focusNext = { depth, index };
+    }
+  }
+
   close(): void {
     if (!this.#open.peek()) return;
     this.#open.value = false;
@@ -347,6 +382,17 @@ function siblings(items: readonly MenuItem[], item: MenuItem): readonly MenuItem
     }
   }
   return undefined;
+}
+
+/** The focusable items of each open level: the top level, then each submenu on `path`. */
+function levelsOf(items: readonly MenuItem[], path: readonly number[]): Focusable[][] {
+  const levels = [focusables(items)];
+  for (const index of path) {
+    const parent = levels.at(-1)![index];
+    if (parent?.kind !== "submenu") break;
+    levels.push(focusables(parent.items));
+  }
+  return levels;
 }
 
 function focusables(items: readonly MenuItem[]): Focusable[] {
