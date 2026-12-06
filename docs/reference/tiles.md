@@ -66,7 +66,8 @@ plain click toggle a pick, shows its one-based rank and adds Move earlier/later
 buttons. Alt+Up/Down reorders a selected tile. An over-limit range/addition is
 rejected in full and announced. Multiple mode also supplies a visible Select/
 Deselect button for touch and pointer use without modifiers. Enter,
-double-click or the visible Open button emits `tile-open`; selection alone does
+double-click or the visible Open button emits `tile-open` when
+[[attr:TileGridPolicy.openable]] is enabled; selection alone does
 not activate a record. There is no select-all command in this increment.
 
 F2 enters controls within the current tile. Tab moves between those controls,
@@ -144,8 +145,8 @@ as empty; the store has already removed hidden values.
 
 Optional `(entity, state) => readonly MenuItem[]`, passed to the existing
 [[class:Menu]]. Default `undefined`, showing no menu button. Disabled reasons,
-submenus and focus return follow that component's contract. The visible Open
-action remains available regardless of menu entries.
+submenus and focus return follow that component's contract. Menu entries and
+[[attr:TileGridPolicy.openable]] are configured independently.
 
 ## attr:TileGrid.empty
 
@@ -189,6 +190,26 @@ keyboard path; Escape returns to navigation. The action footer remains visible.
 Use a sufficiently generous height for rich cards.
 The full default name remains available through the accessible tile name. Content
 mode is the alternative for naturally expanding bounded cards.
+
+The virtual viewport defaults to `--aster-tile-grid-overscroll: contain`, which
+keeps scrolling inside the viewport when it reaches an edge. For a grid
+embedded in a scrolling page, set `--aster-tile-grid-overscroll: auto` on the
+`aster-tile-grid` to let scrolling continue into the parent at either edge
+while keeping virtual paging:
+
+```css
+.contacts-grid {
+  --aster-tile-grid-overscroll: auto;
+}
+```
+
+This variable uses CSS `overscroll-behavior` values. With `auto`, native browser
+gestures such as pull-to-refresh may also reach the page. An invalid value
+resolves to the CSS initial behaviour, `auto`.
+
+For a short list that should scroll entirely with the page, keep
+`virtualized` off and load the records in the owner with
+[[method:Collection.loadAll]].
 
 CSS still owns tracks and height; observed row geometry maps scroll position to
 collection indices. Very tall logical grids use a compressed, browser-safe scroll
@@ -244,6 +265,7 @@ can be retried from the visible retry button. Prefer this for an unloaded positi
 
 Bubbling, cancelable event for Enter, double-click and the Open button. Its detail
 is [[object:TileOpenDetail]]. The host implements navigation or record opening.
+Disable these routes with [[attr:TileGridPolicy.openable]].
 
 ## object:TileOpenDetail
 
@@ -335,10 +357,38 @@ should publish under a given scope key. Sorting preserves selected membership
 and pick order; filter changes retain the usual membership-checking semantics.
 
 
-## attr:TileGrid.selectable
+## attr:TileGrid.policy
+
+A [[object:TileGridPolicy]], default `{}`. Set it as a JavaScript property
+or under TileGrid props in YAML composition. Assigning it replaces the
+previous policy. Omitted fields use their defaults.
+
+```ts
+tileGrid.policy = { selectable: false, openable: false };
+```
+
+## object:TileGridPolicy
+
+The tile interactions the host allows. Selection and opening can be enabled
+independently.
+
+## attr:TileGridPolicy.selectable
 
 Default `true`. Whether this view allows user selection changes. Set `false` to
 remove selection actions and prevent pointer/keyboard selection changes while
 continuing to reflect the borrowed Selection's picks. Navigation and other record
 actions remain available. Disabling a view never clears the shared selection or
 changes its single/multiple/ordered policy.
+
+## attr:TileGridPolicy.openable
+
+Default `true`. Set `false` for tiles that have no Open action, such as contact
+cards with their own links. This removes the Open button and its keyboard
+instruction, and Enter and double-click on the tile stop emitting
+[[event:TileGrid.tile-open]]. Links and other controls in the tile keep their
+own activation. The Content action and the actions menu are independent.
+
+## attr:TileGrid.selectable
+
+Shorthand for [[attr:TileGridPolicy.selectable]]. Setting it writes only the
+selection field of the current policy.

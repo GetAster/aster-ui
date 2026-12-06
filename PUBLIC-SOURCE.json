@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "c5baa2977d74c91e4549e1b0f0be331761c8b4eb910feb9dfb6f91bbc53fa174"
+      "sha256": "397ed9ce86afaf9e127cd9cceddf99eb12c6b98a3e02df1e8f5c21e15ab324ad"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "fbe6cdd096fe40b6065cab0991d85a14783559138719b95fb927d497c052b9e0"
+      "sha256": "04d17cf4f5785a333fc6dbd5ec47e0b9802c023e9afa64fb377e3886ac80bc7e"
     },
     {
       "path": "LICENSE",
@@ -947,7 +947,7 @@
     },
     {
       "path": "docs/reference/elements.md",
-      "sha256": "50b4c10d24eea09f25b64895515fdf25f816c532158dc8c2180ca2490ac158ce"
+      "sha256": "7716ee12ef449ad0f17033c6994efad2f375cad534a36f8fe74956ebd504b5b3"
     },
     {
       "path": "docs/reference/field-selection.md",
@@ -971,7 +971,7 @@
     },
     {
       "path": "docs/reference/grid.md",
-      "sha256": "30b7813f0a5308594ded9898423fda822e59cd295927ec6133f96ab86dca9730"
+      "sha256": "4b6fdc74113aa535d92657aa64778e2438abb7dba17b06ff63d7bcc18462492f"
     },
     {
       "path": "docs/reference/grouping.md",
@@ -1019,7 +1019,7 @@
     },
     {
       "path": "docs/reference/tiles.md",
-      "sha256": "a744570c5707b15f1f27e59fb6a8168ccee245617ec20e6c365750a80c2bb50b"
+      "sha256": "42db13019cea326c118ffa449a51f2674c9e8f30427b68455420fb4c411f060f"
     },
     {
       "path": "docs/reference/title-bar.md",
@@ -1683,7 +1683,7 @@
     },
     {
       "path": "packages/elements/src/composition/builtins.ts",
-      "sha256": "358c9b618ab72a60924057d6440ded3794d749b56a52da74f8d7c7a86f63a581"
+      "sha256": "c1045611155ed5e6a0202a391799407f4cdf1eec44ea62cef060932dc3c1337a"
     },
     {
       "path": "packages/elements/src/composition/command-bar.ts",
@@ -1895,7 +1895,7 @@
     },
     {
       "path": "packages/elements/src/index.ts",
-      "sha256": "2ac03807ef61a375ed1f430f95b6c4e380a0cad1af1fde090b73aa255fbabbbc"
+      "sha256": "0d08c3602f89a766d08cfbebf5a34079a771a76495ccd52648798636c82ff6b1"
     },
     {
       "path": "packages/elements/src/layout/stack.ts",
@@ -2031,15 +2031,15 @@
     },
     {
       "path": "packages/elements/src/styles/base.css",
-      "sha256": "7eb409d43763aa2896e031045eec5d23bc5aa34145da26f4e5e13d3c7d59fa30"
+      "sha256": "656ccc1855fd18f509b8f8e126a85a0896ee5be3847f9deddb9440402b95d8e9"
     },
     {
       "path": "packages/elements/src/styles/contract.ts",
-      "sha256": "a4b57940afa0b6908e09dd8dc9dffcc67337a248d7e36c7b0e1730d8a2253f5e"
+      "sha256": "ff679efd965f36253c6833981d5ff0a5eb2c0c3225788e8236e263b868db2672"
     },
     {
       "path": "packages/elements/src/styles/elements.css",
-      "sha256": "00c8ad73560f2f6bfbf3740d5402f2432ae13af1b2eaddb0de158e54218cb992"
+      "sha256": "257b02463e66e1db1a3d3f2656c1803cb3f70230912335f713a908db46ab7fae"
     },
     {
       "path": "packages/elements/src/styles/field-selection.css",
@@ -2095,7 +2095,7 @@
     },
     {
       "path": "packages/elements/src/tile-grid/tile-grid.ts",
-      "sha256": "aedffc936567350b65393c77c39d5219f64aec6d2f114d04c76891c9692b8a62"
+      "sha256": "043e804644f07707d7e1e0f79bf01cf1890d001baa19f1c561b37fd587f89b57"
     },
     {
       "path": "packages/elements/src/toast/config.ts",
@@ -2887,7 +2887,7 @@
     },
     {
       "path": "tests/e2e/appearance.spec.ts",
-      "sha256": "b2f1afbdfc2820b7a1831f181070cfb875153994b801b1228eaec47234eff063"
+      "sha256": "c74d317c0642bc7540827d06eafa2d43e4d1c39a8bad45da9a0b37562c6385f2"
     },
     {
       "path": "tests/e2e/appearance.ts",
@@ -2915,7 +2915,7 @@
     },
     {
       "path": "tests/e2e/composition-controls.spec.ts",
-      "sha256": "073d513bb3d2a3374120194e4f26028c4ef9f27d6cdf61debddbbb363dded145"
+      "sha256": "3dc0bb9583819fc2ed533ea371a4e2f71fc2ff76ec92dd1ffaa348368fed8429"
     },
     {
       "path": "tests/e2e/composition.spec.ts",
@@ -3455,11 +3455,11 @@
     },
     {
       "path": "tests/e2e/tiles-paging.spec.ts",
-      "sha256": "13b1865f8f163641a182be25084081195953c93ff38f75f790461c2182e939b8"
+      "sha256": "1b85b29ea469159fcf3243df6fa25f98e420cf5f273dfa84330a9f52e913391d"
     },
     {
       "path": "tests/e2e/tiles.spec.ts",
-      "sha256": "eee13cdd22d6d4538d303b46bc42b0434bdf40bcb3b6f79286de781dde0d77cc"
+      "sha256": "62314d4dc0a96914e6dbe9f0db44c0a824bf98f30a00647a0506c9ccabb13695"
     },
     {
       "path": "tests/e2e/title-bar.spec.ts",

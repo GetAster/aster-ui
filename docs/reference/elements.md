@@ -184,10 +184,10 @@ It sets `-webkit-text-size-adjust: 100%`, so mobile browsers do not inflate
 text after rotation, and `-webkit-touch-callout: none`, which suppresses the
 long-press callout on links and images. Text inputs, textareas,
 `contenteditable` elements and elements marked `data-copyable` keep the
-callout. It also sets `overscroll-behavior: contain` on the grid scroller, split
-panes, window bodies and portlet bodies, so a scroll that reaches their end
-does not scroll or refresh the page behind them. It sets no overscroll
-behaviour on the document, and leaves the browser's context menu alone.
+callout. It also contains overscroll in grids, split panes, window bodies and
+portlet bodies, so a scroll that reaches their end stays in the container.
+Placements can override a grid's default with `--aster-grid-overscroll`.
+The document keeps its browser overscroll and context menu behaviour.
 
 ### Writing your own element
 
@@ -724,11 +724,9 @@ Every name in [[constant:DENSITY]] as a full custom property name, such as
 
 ## constant:COMPONENT_VARS
 
-Component geometry intents, grouped by component. Unlike [[constant:TOKENS]],
+Component styling options, grouped by component. Unlike [[constant:TOKENS]],
 an identity need not define them: `base.css` gives each a default, and an app
-may set one on a placement to tune that component. Component stylesheets use
-them only for geometry CSS owns; there are no matching JavaScript size
-properties.
+may set one on a placement to tune that component.
 
 | Component | Variable | Default | Sets |
 |---|---|---|---|
@@ -738,6 +736,8 @@ properties.
 | Grid | `--aster-grid-row-min-height` | `auto` | Record cell minimum height; a floor, not a fixed height |
 | Grid | `--aster-grid-tree-indent` | `18px` | Indent per tree level |
 | Grid | `--aster-grid-summary-height` | `auto` | Summary bar minimum height |
+| Grid | `--aster-grid-overscroll` | `contain` inside `.aster-app`, otherwise `auto` | Scroll chaining at the Grid viewport edges |
+| TileGrid | `--aster-tile-grid-overscroll` | `contain` | Scroll chaining at the virtual viewport edges. See [[attr:TileGrid.virtualized]]. |
 | Listbox | `--aster-listbox-selected-fill` | `var(--aster-accent-soft)` | Background of the selected row |
 | Menu | `--aster-menu-cell-height` | `auto` | Menu item minimum height |
 | Menu | `--aster-menu-icon-size` | `14px` | Menu icon size; the icon cell adds 2px |
@@ -750,11 +750,10 @@ properties.
 | Dialog | `--aster-dialog-max-width` | `100%` | Panel maximum width, also bounded by the viewport |
 | Scrollbar | `--aster-scrollbar-clearance` | `16px` | Space controls at a scroller's inline end keep clear of an overlay scrollbar, which takes pointer events over that strip while it shows after a scroll |
 
-The defaults follow density through the referenced variables. `auto` means
-the component keeps its content-driven size, so an unconfigured component is
-unchanged; setting the variable imposes a floor (row and menu heights) or a
-cap (dialog width). A page may scope a value to one placement, such as a
-compact window grid:
+Size defaults can follow density through the referenced variables. A size of
+`auto` follows the content. Setting a length can impose a floor on row and menu
+heights or a cap on dialog width. A page may scope a value to one placement,
+such as a compact window grid:
 
 ```css
 .helpdesk-grid {

@@ -3,6 +3,7 @@
 // variables. Mounted on the composition playground like the other
 // configuration increments.
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { settle } from "./fixtures.ts";
 
 const FIXTURE = {
   metadata: {
@@ -95,6 +96,52 @@ async function mount(page: Page, groupAutoOpen = 0): Promise<void> {
 function record(page: Page, name: string): Locator {
   return rows(page).filter({ hasText: name });
 }
+
+test("Grid scroll chaining respects the app default and the host override", async ({ page, browserName }) => {
+  await mount(page);
+  const host = grid(page);
+  const viewport = host.locator(".aster-grid-scroll");
+  await host.evaluate(el => {
+    document.documentElement.classList.remove("aster-app");
+    document.body.classList.remove("aster-app");
+    const parent = document.createElement("div");
+    const spacer = document.createElement("div");
+    parent.id = "scrolling-grid-parent";
+    parent.style.cssText = "height:240px; overflow:auto;";
+    spacer.style.height = "200px";
+    el.style.height = "120px";
+    document.body.append(parent);
+    parent.append(spacer, el, spacer.cloneNode());
+    parent.scrollTop = 160;
+  });
+  const parent = page.locator("#scrolling-grid-parent");
+  await expect(record(page, "Spring launch")).toBeVisible();
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await host.evaluate(el => el.style.setProperty("--aster-grid-overscroll", "contain"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+  await host.evaluate(el => el.style.removeProperty("--aster-grid-overscroll"));
+
+  await parent.evaluate(el => el.classList.add("aster-app"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+  await viewport.hover();
+  const scrollTop = () => parent.evaluate(el => el.scrollTop);
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  // Firefox's test wheel can reach the parent even when the viewport computes to contain.
+  if (browserName !== "firefox") {
+    await page.mouse.wheel(0, -100);
+    await settle(page);
+    expect(await scrollTop()).toBe(before);
+  }
+
+  await host.evaluate(el => el.style.setProperty("--aster-grid-overscroll", "invalid"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await host.evaluate(el => el.style.setProperty("--aster-grid-overscroll", "contain auto"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-x", "contain");
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await page.mouse.wheel(0, -100);
+  await expect.poll(scrollTop).toBeLessThan(before);
+});
 
 test("the group feature opens just the first group when the grid loads", async ({ page }) => {
   await mount(page, 1);

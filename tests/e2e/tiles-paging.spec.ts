@@ -13,6 +13,46 @@ async function open(page: Page): Promise<void> {
   await expect(grid(page)).toHaveAttribute("aria-busy", "false");
 }
 
+test("a virtual viewport can pass wheel scrolling to a parent at its edge", async ({ page, browserName }) => {
+  await open(page);
+  const viewport = grid(page);
+  const parent = page.locator("#fleet-out");
+  await parent.scrollIntoViewIfNeeded();
+  await parent.evaluate(el => {
+    const host = el.querySelector<HTMLElement>("aster-tile-grid")!;
+    el.style.height = "240px";
+    el.style.overflow = "auto";
+    const spacer = document.createElement("div");
+    spacer.style.height = "200px";
+    el.prepend(spacer);
+    el.append(spacer.cloneNode());
+    host.style.setProperty("--tile-viewport-height", "140px");
+    el.scrollTop = 160;
+  });
+  await expect(viewport).toHaveAttribute("data-virtual", "true");
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+  const host = page.locator("#fleet");
+  const scrollTop = () => parent.evaluate(el => el.scrollTop);
+  await viewport.hover();
+  const before = await scrollTop();
+  expect(before).toBeGreaterThan(0);
+  // Firefox's test wheel scrolls the parent even when the viewport computes to contain.
+  if (browserName !== "firefox") {
+    await page.mouse.wheel(0, -100);
+    await settle(page);
+    expect(await scrollTop()).toBe(before);
+  }
+
+  await host.evaluate(el => el.style.setProperty("--aster-tile-grid-overscroll", "auto"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await parent.evaluate(el => el.classList.add("aster-app"));
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await page.mouse.wheel(0, -100);
+  await expect.poll(scrollTop).toBeLessThan(before);
+  await expect(viewport).toHaveAttribute("data-virtual", "true");
+  await expect(tile(page, 1)).toBeVisible();
+});
+
 test("100k devices: bounded DOM/pages, logical indices and focused row retention", async ({ page }) => {
   await open(page);
   await tile(page, 1).focus();

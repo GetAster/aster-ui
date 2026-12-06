@@ -76,6 +76,50 @@ test("actions have a keyboard path, do not activate the tile, and restore focus"
   await expect(page.getByRole("button", { name: "Clear device selection" })).toBeFocused();
 });
 
+test("static cards can disable tile opening and keep their own controls", async ({ page }) => {
+  await open(page);
+  const grid = page.getByRole("grid", { name: "Your devices" });
+  const host = grid.locator("..");
+  const mac = grid.getByRole("gridcell", { name: "Work MacBook", exact: true });
+  await mac.focus();
+  await mac.press("F2");
+  const openButton = mac.getByRole("button", { name: "Open Work MacBook" });
+  await expect(openButton).toBeFocused();
+  await host.evaluate(el => {
+    (el as HTMLElement & { policy: { openable: boolean } }).policy = { openable: false };
+  });
+  await expect(mac).toBeFocused();
+  await expect(openButton).toHaveCount(0);
+  await expect(grid).not.toHaveAccessibleDescription(/Enter opens/);
+  const selected = await mac.getAttribute("aria-selected");
+  await mac.press("Enter");
+  expect(await mac.getAttribute("aria-selected")).toBe(selected);
+  await mac.dblclick();
+  await expect(page.locator("#opened")).toBeEmpty();
+
+  await mac.press("F2");
+  const actions = mac.getByRole("button", { name: "Actions for Work MacBook" });
+  await expect(actions).toBeFocused();
+  await actions.press("Enter");
+  await expect(page.getByRole("menu", { name: "Actions for Work MacBook" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await actions.press("Escape");
+
+  await host.evaluate(async el => {
+    const { html } = await import("/lib/aster-ui.js" as string);
+    Object.assign(el, {
+      actions: undefined,
+      selectable: false,
+      renderTile: () => html`<a href="mailto:contact@example.com">Email contact</a>`,
+    });
+  });
+  expect(await host.evaluate(el => (el as HTMLElement & { policy: object }).policy))
+    .toEqual({ selectable: false, openable: false });
+  await expect(grid.locator(".aster-tile-actions")).toHaveCount(0);
+  await mac.press("F2");
+  await expect(mac.getByRole("link", { name: "Email contact" })).toBeFocused();
+});
+
 test("device status follows the store and details; removal recovers focus", async ({ page }) => {
   await open(page);
   const grid = page.getByRole("grid", { name: "Your devices" });

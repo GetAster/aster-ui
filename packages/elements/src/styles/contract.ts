@@ -41,13 +41,14 @@ export const DENSITIES = ["compact", "standard", "comfortable"] as const;
 export const DENSITY_NAMES: readonly string[] = DENSITY.map((t) => `--aster-${t}`);
 
 /**
- * Component geometry intents, by component. Unlike [[TOKENS]] an identity
- * need not define these: each has a default in `base.css`, and a component
- * uses it for geometry CSS owns. An app may set one on a placement.
+ * Component styling options, by component. Unlike [[TOKENS]] an identity
+ * need not define these: each has a default in `base.css`. An app may set
+ * one on a placement.
  */
 export const COMPONENT_VARS = {
   form: ["label-width"],
-  grid: ["header-height", "toolbar-height", "row-min-height", "tree-indent", "summary-height"],
+  grid: ["header-height", "toolbar-height", "row-min-height", "tree-indent", "summary-height", "overscroll"],
+  "tile-grid": ["overscroll"],
   listbox: ["selected-fill"],
   menu: ["cell-height", "icon-size"],
   window: ["header-height", "title-size", "control-size", "inset", "body-padding-block", "body-padding-inline"],

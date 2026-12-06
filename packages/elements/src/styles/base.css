@@ -17,8 +17,7 @@
   @media (pointer: coarse) {
     :root:not([data-density]) { --aster-ctl: 38px; --aster-ctl-tight: 32px; --aster-pad-y: 12px; --aster-row-y: 9px; --aster-pad: 16px; --aster-gap: 18px; }
   }
-  /* Component geometry intents: defaults an identity or an app may override.
-     `auto` follows the content; lengths are floors a placement may raise. */
+  /* Component defaults an identity or an app may override. */
   :root {
     --aster-form-label-width: 9rem;
     --aster-grid-header-height: calc(var(--aster-pad-y) * 2 + 16.8px);
@@ -26,6 +25,7 @@
     --aster-grid-row-min-height: auto;
     --aster-grid-tree-indent: 18px;
     --aster-grid-summary-height: auto;
+    --aster-tile-grid-overscroll: contain;
     --aster-listbox-selected-fill: var(--aster-accent-soft);
     --aster-menu-cell-height: auto;
     --aster-menu-icon-size: 14px;
@@ -154,9 +154,9 @@
 /* An application document: no text inflation, no long-press callout outside
    text, and contained overscroll in the library's own scrollers. */
 @layer aster.base {
-  .aster-app { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; }
+  .aster-app { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; --aster-grid-overscroll: contain; }
   .aster-app input, .aster-app textarea, .aster-app [contenteditable], .aster-app [data-copyable] { -webkit-touch-callout: default; }
-  .aster-app .aster-grid-scroll, .aster-app .aster-split-pane, .aster-app .aster-window-body, .aster-app .aster-portlet-body { overscroll-behavior: contain; }
+  .aster-app .aster-split-pane, .aster-app .aster-window-body, .aster-app .aster-portlet-body { overscroll-behavior: contain; }
 }
 
 /* No transition at all: even a 1 ms one shows its end state a frame late. */

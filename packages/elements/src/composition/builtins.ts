@@ -442,6 +442,7 @@ export const asterComponents = Object.freeze({
     collection: t.optional(t.instance(Collection)),
     selection: t.optional(t.instance(Selection)),
     selectable: t.boolean,
+    policy: t.object({ selectable: t.optional(t.boolean), openable: t.optional(t.boolean) }),
     label: t.string,
     publish: t.string,
     presentTile: checked<TileGrid["presentTile"]>("TileGrid.presentTile", v => v === undefined || fn(v)),

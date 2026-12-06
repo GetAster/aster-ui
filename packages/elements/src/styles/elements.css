@@ -1307,7 +1307,11 @@
     .aster-grid-sort-panel li button[aria-pressed="true"] { outline: 1px solid Highlight; outline-offset: -1px; }
   }
   /* One scroll container both ways; the header and frozen cells stick inside it. */
-  .aster-grid-scroll { --grid-tree-step: var(--aster-grid-tree-indent); height: 100%; overflow: auto; overflow-anchor: none; scrollbar-gutter: stable; outline: none; }
+  .aster-grid-scroll {
+    --grid-tree-step: var(--aster-grid-tree-indent); height: 100%; overflow: auto;
+    overscroll-behavior: var(--aster-grid-overscroll, auto);
+    overflow-anchor: none; scrollbar-gutter: stable; outline: none;
+  }
   .aster-grid-scroll[data-fixed-columns] { width: fit-content; max-width: 100%; min-width: 0; }
   .aster-grid-scroll:focus-visible .aster-grid-cell[data-active] { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   .aster-grid-table { display: grid; grid-template-columns: var(--grid-columns); min-width: 100%; width: fit-content; }
@@ -1566,7 +1570,8 @@
   .aster-tile[aria-selected="true"] { background: var(--aster-accent-soft); border-color: var(--aster-accent); }
   .aster-tile-grid[data-layout="content"] { grid-auto-rows: auto; }
   .aster-tile-grid[data-virtual="true"] {
-    display: block; height: var(--tile-viewport-height, 34rem); overflow: auto; overscroll-behavior: contain;
+    display: block; height: var(--tile-viewport-height, 34rem); overflow: auto;
+    overscroll-behavior: var(--aster-tile-grid-overscroll, contain);
     overflow-anchor: none; grid-auto-rows: auto; scrollbar-gutter: stable;
   }
   .aster-tile-canvas { display: contents; }

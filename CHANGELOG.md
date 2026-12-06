@@ -4,6 +4,27 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.29
+
+Grid and TileGrid can pass scrolling to the surrounding page at the edge of
+their viewports. TileGrid can also render static cards without an Open action.
+
+### Added
+
+- Set `TileGrid.policy.openable` to `false` to remove the Open button and its
+  keyboard instruction and disable Enter and double-click activation. Links,
+  selection and custom card actions stay independently configurable. Set
+  `policy` in JavaScript or YAML composition. The existing `selectable`
+  property remains shorthand for `policy.selectable`.
+
+### Fixed
+
+- Set `--aster-grid-overscroll: auto` on an embedded Grid or
+  `--aster-tile-grid-overscroll: auto` on a virtualized TileGrid to let
+  scrolling continue into the parent at the viewport edge. Regular Grids
+  default to `contain` within `.aster-app` and `auto` elsewhere. Virtualized
+  TileGrids default to `contain`.
+
 ## 0.5.25
 
 Grids preserve selection colours on white backgrounds and can open the first

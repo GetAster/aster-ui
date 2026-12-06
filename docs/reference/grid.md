@@ -415,6 +415,24 @@ set: `--grid-columns` (the column track list), `--frozen-N` (each frozen
 column's sticky offset), `--level` (a row's depth, zero-based) and
 `--stack-grow` (stack growth intent).
 
+The Grid viewport uses `--aster-grid-overscroll`, which defaults to `contain`
+inside `.aster-app` and to the browser's `auto` behaviour elsewhere. For a grid
+embedded in a scrolling page, set it to `auto` on the Grid to let scrolling
+continue into the parent at its edges.
+
+```css
+aster-grid.embedded-grid {
+  --aster-grid-overscroll: auto;
+}
+```
+
+The variable accepts CSS `overscroll-behavior` values, including two-value
+forms such as `contain auto` to keep horizontal scrolling within the Grid and
+allow vertical scrolling to continue. A parent pane that contains overscroll
+can still stop scrolling before it reaches the page. With `auto`, browser
+gestures such as pull-to-refresh may also reach the page. An invalid value
+resolves to the CSS initial behaviour, `auto`.
+
 ### Keyboard and ARIA
 
 The grid is one tab stop with `role="grid"` (or `treegrid` when grouped or a

@@ -29,6 +29,14 @@ export type TileRenderer = (entity: Entity, state: TileState) => View;
 export type TilePresenter = (entity: Entity, state: TileState) => TileContent;
 export interface TileOpenDetail { readonly key: KeyText; }
 
+/** Which tile interactions the host allows. */
+export interface TileGridPolicy {
+  /** Allows changes to selection. Borrowed selection remains visible. Default `true`. */
+  readonly selectable?: boolean;
+  /** Allows the Open button, Enter and double-click to emit `tile-open`. Default `true`. */
+  readonly openable?: boolean;
+}
+
 type Tile = { readonly entity: Entity; readonly state: TileState; readonly content: TileContent };
 const CONTROLS = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]';
 const NONE: ReadonlySet<string> = new Set();
@@ -37,7 +45,7 @@ const NONE: ReadonlySet<string> = new Set();
 export class TileGrid extends AsterElement {
   readonly #collection = this.prop<Collection | undefined>(undefined);
   readonly #selection = this.prop<Selection | undefined>(undefined);
-  readonly #selectable = this.prop(true);
+  readonly #policy = this.prop<TileGridPolicy>({});
   readonly #label = this.prop("");
   readonly #publish = this.prop("");
   readonly #present = this.prop<TilePresenter | undefined>(undefined);
@@ -81,12 +89,23 @@ export class TileGrid extends AsterElement {
   get collection(): Collection | undefined { return this.#collection.value ?? this.#selection.value?.collection; }
   set collection(v: Collection | undefined) { this.#collection.value = v; }
   get selection(): Selection | undefined { return this.#selection.value; }
-  /** Allows this view to change selection; borrowed selection state remains visible. */
-  get selectable(): boolean { return this.#selectable.value; }
+  /** Host restrictions for tile interactions. Default `{}`. */
+  get policy(): TileGridPolicy { return this.#policy.value; }
+  set policy(value: TileGridPolicy) {
+    const focused = document.activeElement;
+    const restore = focused instanceof Element && this.contains(focused)
+      && ((value.selectable === false && focused.closest("[data-selection-action]"))
+        || (value.openable === false && focused.matches("[data-tile-open]")));
+    this.#policy.value = { ...value };
+    if (restore) {
+      this.#inside.value = undefined;
+      this.focus({ preventScroll: true });
+    }
+  }
+  /** Shorthand for `policy.selectable`. Default `true`. */
+  get selectable(): boolean { return this.#policy.value.selectable ?? true; }
   set selectable(value: boolean) {
-    const restore = !value && document.activeElement instanceof Element && this.contains(document.activeElement) && !!document.activeElement.closest("[data-selection-action]");
-    this.#selectable.value = value;
-    if (restore) { this.#inside.value = undefined; queueMicrotask(() => this.focus({ preventScroll: true })); }
+    this.policy = { ...this.#policy.peek(), selectable: value };
   }
   set selection(v: Selection | undefined) {
     this.#selection.value = v;
@@ -255,7 +274,7 @@ export class TileGrid extends AsterElement {
     const status = collection.status.value;
     const exact = collection.counted.value && !collection.estimated.value;
     return html`<div class="aster-tile-grid" role="grid" aria-label=${this.#label.value}
-      aria-describedby=${`${this.#id}-help`} aria-multiselectable=${this.#selectable.value && this.#selection.value?.multiple ? "true" : nothing}
+      aria-describedby=${`${this.#id}-help`} aria-multiselectable=${this.selectable && this.#selection.value?.multiple ? "true" : nothing}
       aria-rowcount=${exact ? Math.max(1, rowCount) : -1} aria-colcount=${cols}
       tabindex=${tiles.length ? -1 : 0} data-layout=${this.#layout.value} data-shape=${this.#shape.value} data-virtual=${String(virtual)}
       aria-busy=${status === "loading" ? "true" : "false"}
@@ -284,8 +303,8 @@ export class TileGrid extends AsterElement {
         ${status === "loading" ? html`<p>Loading…</p>` : collection.count.value === 0 ? this.#empty.value : html`<p>No records loaded.</p>`}
       </div></div>` : nothing}
     </div>
-    <p class="aster-sr-only" id=${`${this.#id}-help`}>Arrow keys move between tiles. ${this.#selectable.value ? "Space selects." : "Selection is controlled by another view."} Enter opens. F2 enters actions; Escape returns to the tile.
-      ${this.#selectable.value && this.#selection.value?.ordered ? "Alt+Up and Alt+Down change selection order." : ""}</p>
+    <p class="aster-sr-only" id=${`${this.#id}-help`}>Arrow keys move between tiles. ${this.selectable ? "Space selects." : "Selection is controlled by another view."}${this.#policy.value.openable !== false ? " Enter opens." : ""} F2 enters actions; Escape returns to the tile.
+      ${this.selectable && this.#selection.value?.ordered ? "Alt+Up and Alt+Down change selection order." : ""}</p>
     <div class="aster-tile-status" role="status" aria-live="polite" aria-atomic="true">
       ${status === "error" ? html`<span>Could not load records.</span>` : collection.count.value === undefined ? "Loading…"
         : exact ? `${count} records` : "More records may be available."}
@@ -312,6 +331,10 @@ export class TileGrid extends AsterElement {
     const id = this.#tileId(state.key);
     const menu = this.#actions.value?.(t.entity, state) ?? [];
     const custom = this.#tile.value;
+    const contentAction = this.#windowed() && this.#contentAction.value;
+    const pickAction = this.selectable && this.#selection.value?.multiple;
+    const reorderActions = this.selectable && state.selectionOrder;
+    const openAction = this.#policy.value.openable !== false;
     return html`<div class="aster-tile" id=${id} role="gridcell" data-key=${state.key}
       aria-label=${content.title} aria-describedby=${content.description || state.selectionOrder ? `${id}-description` : nothing}
       aria-colindex=${col + 1} aria-selected=${this.#selection.value ? String(state.selected) : nothing}
@@ -331,22 +354,22 @@ export class TileGrid extends AsterElement {
       ${content.description || state.selectionOrder ? html`<span class="aster-sr-only" id=${`${id}-description`}>${content.description ?? ""}
         ${state.selectionOrder ? `Selection ${state.selectionOrder} of ${this.#selection.value!.count.value}.` : ""}</span>` : nothing}
       ${state.selectionOrder ? html`<span class="aster-tile-order" aria-hidden="true">${state.selectionOrder}</span>` : nothing}
-      <div class="aster-tile-actions">
-        ${this.#windowed() && this.#contentAction.value ? html`<button type="button" class="aster-button" tabindex="-1"
+      ${contentAction || pickAction || reorderActions || openAction || menu.length ? html`<div class="aster-tile-actions">
+        ${contentAction ? html`<button type="button" class="aster-button" tabindex="-1"
           aria-label=${`View content of ${content.title}`} @click=${() => this.#enter(state.key)}>Content</button>` : nothing}
-        ${this.#selectable.value && this.#selection.value?.multiple ? html`<button type="button" class="aster-button" tabindex="-1" data-selection-action
+        ${pickAction ? html`<button type="button" class="aster-button" tabindex="-1" data-selection-action
           aria-label=${`${state.selected ? "Deselect" : "Select"} ${content.title}`} aria-pressed=${String(state.selected)}
           @click=${() => this.#toggle(state.key)}><span class="aster-label-swap"><span ?data-off=${state.selected}>Select</span><span ?data-off=${!state.selected}>Deselect</span></span></button>` : nothing}
-        ${this.#selectable.value && state.selectionOrder ? html`
+        ${reorderActions ? html`
           <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${`Move ${content.title} earlier in selection`}
             ?disabled=${state.selectionOrder === 1} @click=${() => this.#move(state.key, -1)}>↑</button>
           <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${`Move ${content.title} later in selection`}
             ?disabled=${state.selectionOrder === this.#selection.value!.count.value} @click=${() => this.#move(state.key, 1)}>↓</button>` : nothing}
-        <button type="button" class="aster-button" tabindex="-1" aria-label=${`Open ${content.title}`}
-          @click=${() => this.emit<TileOpenDetail>("tile-open", { key: state.key })}>Open</button>
+        ${openAction ? html`<button type="button" class="aster-button" tabindex="-1" data-tile-open aria-label=${`Open ${content.title}`}
+          @click=${() => this.#openTile(state.key)}>Open</button>` : nothing}
         ${menu.length ? html`<button type="button" class="aster-button" tabindex="-1" aria-haspopup="menu" aria-label=${`Actions for ${content.title}`}
           @click=${(e: MouseEvent) => this.#openMenu(t, menu, e.currentTarget as HTMLElement)}>…</button>` : nothing}
-      </div>
+      </div>` : nothing}
     </div>`;
   }
 
@@ -526,7 +549,7 @@ export class TileGrid extends AsterElement {
     return !!tile && !!control && control !== tile;
   }
   #choose(key: KeyText, extend: boolean, toggle: boolean): void {
-    if (!this.#selectable.peek()) return;
+    if (this.#policy.peek().selectable === false) return;
     const selection = this.#selection.peek();
     if (!selection) return;
     if (extend && selection.multiple) {
@@ -549,12 +572,12 @@ export class TileGrid extends AsterElement {
     this.#notice.value = accepted ? "" : `Select at most ${this.#selection.peek()?.maxOrdered} ordered items. Deselect an item to add another.`;
   }
   #toggle(key: KeyText): void {
-    if (!this.#selectable.peek()) return;
+    if (this.#policy.peek().selectable === false) return;
     const selection = this.#selection.peek();
     if (selection) this.#selectionResult(selection.toggle(key));
   }
   #move(key: KeyText, delta: number): void {
-    if (!this.#selectable.peek()) return;
+    if (this.#policy.peek().selectable === false) return;
     const selection = this.#selection.peek();
     if (!selection) return;
     const index = selection.keys.peek().indexOf(key) + delta;
@@ -580,7 +603,12 @@ export class TileGrid extends AsterElement {
   #doubleClick(e: MouseEvent): void {
     if (this.#interactive(e)) return;
     const tile = this.#tileOf(e);
-    if (tile) this.emit<TileOpenDetail>("tile-open", { key: tile.dataset.key! });
+    if (tile) this.#openTile(tile.dataset.key!);
+  }
+  #openTile(key: KeyText): boolean {
+    if (this.#policy.peek().openable === false) return false;
+    this.emit<TileOpenDetail>("tile-open", { key });
+    return true;
   }
   #context(e: MouseEvent, tiles: readonly Tile[]): void {
     if (this.#interactive(e)) return;
@@ -639,7 +667,9 @@ export class TileGrid extends AsterElement {
       case "Home": next = e.ctrlKey || e.metaKey ? 0 : Math.floor(index / cols) * cols; break;
       case "End": next = e.ctrlKey || e.metaKey ? total - 1 : Math.min(total - 1, (Math.floor(index / cols) + 1) * cols - 1); break;
       case " ": this.#choose(key!, e.shiftKey, this.#selection.peek()?.multiple ?? false); break;
-      case "Enter": this.emit<TileOpenDetail>("tile-open", { key: key! }); break;
+      case "Enter":
+        if (!this.#openTile(key!)) return;
+        break;
       case "F2":
         this.#enter(key!);
         break;

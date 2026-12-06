@@ -18,7 +18,7 @@ export { CompositeRegistry, compositeElement, type CompositeResolver, type Compo
 export { compositeTypes, defineCompositeModel, describeCompositeContract, type CompositeType, type CompositeTypes, type CompositeContractValues, type TypedCompositeModel } from "./composition/contracts.ts";
 export { CaretGroup } from "./caret/caret-group.ts";
 export { Tabs, type TabItem } from "./tabs/tabs.ts";
-export { TileGrid, type TileContent, type TileState, type TileRenderer, type TilePresenter, type TileOpenDetail } from "./tile-grid/tile-grid.ts";
+export { TileGrid, type TileGridPolicy, type TileContent, type TileState, type TileRenderer, type TilePresenter, type TileOpenDetail } from "./tile-grid/tile-grid.ts";
 export { Listbox, type ListboxChrome, type RowMenuDetail, type RowRenderer } from "./listbox/listbox.ts";
 export { Button, type ButtonLayout, type ButtonPopup, type ButtonSize, type ButtonTone } from "./button/button.ts";
 export { Field } from "./field/field.ts";
