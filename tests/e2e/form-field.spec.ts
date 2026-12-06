@@ -145,6 +145,10 @@ test("a section without a title is a plain grid, and a text field takes a traili
   await expect(form(page).locator('[data-field="name"] .aster-field-row').getByRole("button", { name: "Invite" })).toBeVisible();
   await form(page).getByRole("textbox", { name: "Invite by name" }).press("Enter");
   expect(await page.evaluate(() => (globalThis as any).e2eSubmits)).toBe(1);
+  // A blank title draws no heading or disclosure button either.
+  await page.evaluate(() => { (document.querySelector("#e2e-form") as any).sections = [{ title: " ", items: ["name"] }]; });
+  await expect(form(page).locator(".aster-form-grid")).toHaveCount(1);
+  await expect(form(page).locator("aster-section")).toHaveCount(0);
   // A titled section still collapses.
   await page.evaluate(() => { (document.querySelector("#e2e-form") as any).sections = [{ title: "Basics", items: ["name"] }]; });
   await expect(form(page).locator("aster-section")).toHaveCount(1);
@@ -617,4 +621,84 @@ test("the composition validator accepts the data forms and rejects functions and
   });
   for (const diagnostics of result.valid) expect(diagnostics).toEqual([]);
   for (const diagnostics of result.invalid) expect(diagnostics).toHaveLength(1);
+});
+
+test("errors on fields the form doesn't show are still reported when saving is blocked", async ({ page }) => {
+  await dataPage(page);
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const edit = new lib.EditModel(ctx, "FormRecords", undefined, { name: "Spring launch", done: false, budget: "10.00", pin: false });
+    const element = document.createElement("aster-form") as HTMLElement & Record<string, any>;
+    element.id = "e2e-form";
+    element.model = edit;
+    element.sections = [{ title: "Basics", items: ["name"] }];
+    document.body.append(element);
+    (globalThis as any).e2e = { edit };
+    await edit.save();
+  });
+  // Absent from the layout: the local check blocks the save and says why, with no field to focus.
+  const summary = form(page).locator(".aster-form-summary");
+  await expect(summary).toContainText("Status is required.");
+  await expect(summary.getByRole("button")).toHaveCount(0);
+
+  // Hidden by a form rule: the local check skips it, so the server's refusal is what reports it.
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const edit = new lib.EditModel(ctx, "FormRecords", undefined, { name: "Spring launch", done: false, budget: "10.00", pin: false });
+    const scope = new lib.PageScope();
+    scope.publish("page", lib.valuesPublication({ on: lib.signal(true) }));
+    edit.applyRules(scope, "form", { status: { visible: { when: { op: "eq", field: "page.on", value: false } } } });
+    const element = document.querySelector("#e2e-form") as HTMLElement & Record<string, any>;
+    element.model = edit;
+    element.sections = [{ title: "Basics", items: ["name", "status"] }];
+    (globalThis as any).e2e = { edit, saved: await edit.save() };
+  });
+  expect(await page.evaluate(() => (globalThis as any).e2e.saved ?? null)).toBeNull();
+  await expect(form(page).locator('[data-field="status"]')).toHaveCount(0);
+  await expect(summary).toContainText(/status/i);
+});
+
+test("a titled dialog focuses its form's first field once the form has rendered", async ({ page }) => {
+  await dataPage(page);
+  const open = (move: "none" | "footer" | "close" | "listener" | "hidden" | "hidden-autofocus" | "fieldset" | "heading") => page.evaluate(async (move) => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    document.querySelector("#e2e-dialog")?.remove();
+    const edit = new lib.EditModel(ctx, "FormRecords");
+    const dialog = document.createElement("aster-dialog") as HTMLElement & Record<string, any>;
+    dialog.id = "e2e-dialog";
+    dialog.title = "New record";
+    dialog.showCloseButton = true;
+    dialog.footer = lib.html`<button type="button" id="e2e-cancel">Cancel</button><button type="button" id="e2e-save">Save</button>`;
+    document.body.append(dialog);
+    await new Promise(requestAnimationFrame);
+    // As an application does: the content arrives with the request to open.
+    const form = lib.html`<aster-form .model=${edit} .sections=${[{ items: ["name", "budget"] }]}></aster-form>`;
+    dialog.content = move === "hidden" ? lib.html`<input id="e2e-hidden" style="display:none">${form}`
+      : move === "hidden-autofocus" ? lib.html`<input id="e2e-hidden" style="display:none" autofocus>${form}`
+      : move === "fieldset" ? lib.html`<fieldset disabled><input id="e2e-locked" autofocus></fieldset>${form}`
+      : move === "heading" ? lib.html`<h3 id="e2e-heading" tabindex="-1" autofocus>Details</h3>${form}` : form;
+    if (move === "listener") dialog.addEventListener("open", () => document.querySelector<HTMLElement>("#e2e-save")!.focus());
+    dialog.show();
+    if (move === "footer") document.querySelector<HTMLElement>("#e2e-save")!.focus();
+    if (move === "close") dialog.close();
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    const active = document.activeElement as HTMLElement | null;
+    return active?.closest("[data-field]")?.getAttribute("data-field") ?? active?.id ?? active?.tagName ?? null;
+  }, move);
+
+  expect(await open("none")).toBe("name");
+  // Focus the person moved, and a dialog already closed, are left alone.
+  expect(await open("footer")).toBe("e2e-save");
+  expect(await open("close")).not.toBe("name");
+  // Focus an open listener placed stands; an element that isn't rendered is never the target.
+  expect(await open("listener")).toBe("e2e-save");
+  expect(await open("hidden")).toBe("name");
+  expect(await open("hidden-autofocus")).toBe("name");
+  expect(await open("fieldset")).toBe("name");
+  // A visible autofocus target is honoured even when only programmatically focusable.
+  expect(await open("heading")).toBe("e2e-heading");
 });

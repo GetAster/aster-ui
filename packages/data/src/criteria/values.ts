@@ -29,6 +29,20 @@ export function isFloatType(field: Field): boolean {
   return field.type === "Edm.Single" || field.type === "Edm.Double";
 }
 
+/**
+ * `value` in the form criteria compare and send: a safe-integer number for an
+ * Int64 field, or a finite number for a Decimal field, becomes its text so
+ * matching stays exact. Throws `CriteriaError` unless the result is a legal
+ * value for `field`'s Edm type.
+ */
+export function literal(value: Value, field: Field): Value {
+  if (typeof value === "number" && Number.isFinite(value) && (field.type === "Edm.Decimal" || (field.type === "Edm.Int64" && Number.isSafeInteger(value)))) {
+    value = Object.is(value, -0) ? "0" : String(value);
+  }
+  assertLiteral(value, field);
+  return value;
+}
+
 /** Throws `CriteriaError` unless `value` is a legal JS value for `field`'s Edm type. */
 export function assertLiteral(value: Value, field: Field): void {
   if (value === null) return;

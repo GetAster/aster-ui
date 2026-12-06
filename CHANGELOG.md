@@ -4,6 +4,32 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.22
+
+Applications can call server-defined OData actions through their existing data
+context. Grids display query-computed values, and the mock handles metadata
+defaults and included fields for offline development.
+
+### Added
+
+- `DataContext.action()` in `@getaster/data` invokes collection-bound and
+  entity-bound actions declared in metadata. It uses the context's
+  authenticated transport and returns the OData JSON response with typed HTTP
+  errors. Callers can cancel the request or supply an `If-Match` precondition.
+- `@getaster/mock` applies metadata defaults on create and can populate
+  included fields from related records with the `Aster.Mock.V1.Include`
+  annotation. Single-write responses carry the updated values and ETag.
+
+### Fixed
+
+- Grids display request-computed columns and respect the grid's filter policy
+  in the advanced filter. Narrow sorted headers keep their titles on one line.
+- New records start with metadata defaults. Forms surface validation errors
+  on fields they do not display, and dialogs can focus the first form control
+  when it renders just after opening.
+- Criteria accept safe integer numbers for Int64 fields and finite numbers
+  for Decimal fields. Exact values can still be supplied as strings.
+
 ## 0.5.3
 
 ### Added

@@ -136,6 +136,18 @@ describe("matching", () => {
     expect(await count(filters.query(entries).value)).toBe(TIME.filter((t) => Number(t.hours) >= 4).length);
   });
 
+  test("an integer filters an Int64 field as its text, unless it is beyond a safe integer", () => {
+    const m = structuredClone(metadata) as unknown as Record<string, Record<string, Record<string, unknown>>>;
+    m.AsterDemo!.TimeEntry!.seriesId = { $Type: "Edm.Int64", $Nullable: true };
+    const shared = new SharedFilters(parseCsdl(m));
+    shared.set({ by: "series", label: "Series", criteria: { op: "eq", field: "seriesId", value: -1 } });
+    expect(shared.consume("TimeEntries").value.criteria).toEqual({ op: "eq", field: "seriesId", value: "-1" });
+    shared.set({ by: "series", label: "Series", criteria: { op: "eq", field: "seriesId", value: 2 ** 53 } });
+    const time = shared.consume("TimeEntries").value;
+    expect(time.criteria).toBeUndefined();
+    expect(time.skipped.map((s) => s.by)).toEqual(["series"]);
+  });
+
   test("type compatibility: the same type, integers into any number, relative dates into dates and timestamps", () => {
     expect(compatible("Edm.String", "Edm.String")).toBe(true);
     expect(compatible("Edm.Int32", "Edm.Decimal")).toBe(true);

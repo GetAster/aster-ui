@@ -156,7 +156,10 @@ Construct it with `new EditModel(ctx, set, key?, defaults?, options?)`:
   already be in the store, or the constructor throws `Projects [2] isn't
   loaded`. Leave it out for a new record.
 - `defaults`: for a new record, the starting values, which are also its
-  baseline. Ignored when `key` is given.
+  baseline. They overlay each writable field's metadata `$DefaultValue`, so a
+  required field with a default passes validation without being on the form.
+  A create still leaves out a value equal to its default, for the server to
+  supply. Ignored when `key` is given.
 - `options`: [[object:EditOptions]], the application's validation rules.
 
 The model subscribes to the store when it's made; call `dispose()` when the

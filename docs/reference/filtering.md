@@ -57,6 +57,23 @@ map here.
 editor.operators = (field) => field?.name === "hours" ? ["gt", "ge"] : filterOperators(field);
 ```
 
+## attr:FilterBuilder.fields
+
+A function from a field, and the entity type it belongs to, to whether a
+condition may choose it; omitted, every non-binary field is offered. The type is
+the set's own type for top-level conditions and the target type inside a related
+condition. A restored clause keeps its field visible so it can be read and
+changed. When two offered fields share a title, each choice adds the field name,
+as in "Fund (fundId)". The grid's advanced filter offers only fields that are
+readable (not `UI.Hidden` or write-only) and, at the top level, allowed by
+[[attr:Grid.policy]] `filterable` and the service. A saved expression on any
+other field stays in the view but out of the query, with the grid's note saying
+why, and the dialog refuses to apply it until that condition is removed.
+
+```ts
+editor.fields = (field) => !["id", "version"].includes(field.name);
+```
+
 ## event:FilterBuilder.apply
 
 Bubbling, cancellable CustomEvent. `detail` is a validated Criteria expression,

@@ -83,6 +83,16 @@ callout outside inputs, textareas, editable content and elements marked
 panes, window bodies and portlet bodies, so reaching their end does not
 scroll or refresh the page behind them.
 
+This suits a grid that fills its region. A grid placed inside a page that
+scrolls also stops the mouse wheel at its top and bottom edges, and the page
+doesn't carry on scrolling. To hand the scroll on to the page, restore the
+default for that grid; Aster's rule sits in a cascade layer, so your own rule
+wins:
+
+```css
+.report .aster-grid-scroll { overscroll-behavior: auto; }
+```
+
 To stop the whole document from bouncing or refreshing on overscroll, set
 `overscroll-behavior: none` on `html` yourself.
 

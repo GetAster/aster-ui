@@ -287,7 +287,7 @@ export class Form extends AsterElement {
       const grid = html`<div class="aster-form-grid" ${styles({ "--columns": section.columns ?? formColumns(chrome) })}>
           ${section.items.map((item) => this.#item(model, item, timing, showErrors))}
         </div>`;
-      if (section.title === undefined) return grid;
+      if (!section.title?.trim()) return grid;
       const changed = section.items.filter(isField).filter((i) => model.pending(nameOf(i)).value).length;
       return html`<aster-section .heading=${section.title} .level=${this.#level.value} .open=${section.open ?? true}
         .summary=${changed ? `${changed} ${changed === 1 ? "change" : "changes"}` : nothing}
@@ -345,18 +345,25 @@ export class Form extends AsterElement {
     return labels;
   }
 
-  /** The errors above the sections, each a button that focuses its field. */
+  /**
+   * The errors above the sections, each a button that focuses its field. Errors on fields this
+   * form doesn't place or show have nowhere else to appear, so they are listed as text, with no
+   * focus target, even when the page leaves the summary off.
+   */
   #summary(model: EditModel, labels: ReadonlyMap<string, string>, fields: boolean): View {
-    const errors = fields ? Object.entries(model.errors.value).filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
+    const all = Object.entries(model.errors.value);
+    const errors = fields ? all.filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
+    const unplaced = all.filter(([name]) => !labels.has(name) || !model.state(name).value.visible);
     const formError = fields ? model.formError.value : undefined;
     const rules = model.recordErrors.value;
-    const problems = errors.length + rules.length;
+    const problems = errors.length + unplaced.length + rules.length;
     if (!problems && !formError) return nothing;
     return html`<div class="aster-form-summary" role="alert" tabindex="-1">
       ${problems ? html`<p class="aster-form-summary-title">${problems === 1 ? "There is 1 problem" : `There are ${problems} problems`}</p>` : nothing}
       ${formError ? html`<p class="aster-form-summary-form">${formError}</p>` : nothing}
       ${problems ? html`<ul>${errors.map(([name, messages]) => html`<li>${messages.map((message) =>
         html`<button type="button" @click=${() => this.#focusField(name)}>${labels.get(name)}: ${message}</button>`)}</li>`)}
+        ${unplaced.map(([, messages]) => html`<li>${messages.join(" ")}</li>`)}
         ${rules.map((rule) => html`<li>${rule.list
           ? html`<button type="button" @click=${() => this.#focusList(rule.list!)}>${rule.message}</button>`
           : rule.message}</li>`)}</ul>` : nothing}

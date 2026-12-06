@@ -52,6 +52,7 @@ export class Dialog extends AsterElement {
   #measureFrame = 0;
   /** The frame that starts the opening scroll. */
   #riseFrame = 0;
+  #focusFrame = 0;
   /** The frame of the scroll to the closed position in progress. */
   #slideFrame = 0;
   /** A finger or pointer is down on the scroller. */
@@ -189,8 +190,12 @@ export class Dialog extends AsterElement {
     this.#stopKeyboard = watchKeyboard(dialog);
     if (this.#presentation.peek() === "sheet") this.#rise();
     dialogOpened(dialog);
+    const opened = document.activeElement;
     this.emit("open", undefined, { cancelable: false });
-    this.#focusInitial(focus?.(), previous);
+    const explicit = focus?.();
+    // Focus an `open` listener placed stands, unless `show()` was given a target.
+    if (!explicit && document.activeElement !== opened && dialog.contains(document.activeElement)) return;
+    this.#focusInitial(explicit, previous);
   }
 
   /**
@@ -511,17 +516,31 @@ export class Dialog extends AsterElement {
     return this.#dialog()?.querySelector(":scope > .aster-sheet-scroller") ?? null;
   }
 
-  /** An explicit function wins, then a configured policy; otherwise the native focus steps stand. */
+  /**
+   * An explicit function wins, then the policy. Content such as a form renders a task after
+   * `show()`, so when "first" could only find a fallback (the Close button or the dialog), it looks
+   * once more on the next frame, unless focus has moved or the dialog has closed meanwhile.
+   */
   #focusInitial(explicit: HTMLElement | null | undefined, previous: HTMLElement | null): void {
     const dialog = this.#dialog();
-    if (!dialog || (!explicit && this.#policy() === undefined)) return;
+    if (!dialog) return;
+    cancelAnimationFrame(this.#focusFrame);
     const target = explicit ?? this.#policyTarget(dialog, previous);
     target?.focus();
+    if (explicit || this.#policy() !== "first" || !target || this.#inBody(dialog, target)) return;
+    this.#focusFrame = requestAnimationFrame(() => {
+      if (!dialog.open || document.activeElement !== target) return;
+      const ready = this.#policyTarget(dialog, previous);
+      if (ready && ready !== target && this.#inBody(dialog, ready)) ready.focus();
+    });
   }
 
-  /** A sheet defaults to the first control in its content, not the handle. */
-  #policy(): "first" | "dialog" | "none" | (() => HTMLElement | null) | undefined {
-    return this.#initialFocus.peek() ?? (this.#presentation.peek() === "sheet" ? "first" : undefined);
+  #inBody(dialog: HTMLDialogElement, element: HTMLElement): boolean {
+    return element.hasAttribute("autofocus") || !!dialog.querySelector(".aster-dialog-body")?.contains(element);
+  }
+
+  #policy(): "first" | "dialog" | "none" | (() => HTMLElement | null) {
+    return this.#initialFocus.peek() ?? "first";
   }
 
   #policyTarget(dialog: HTMLDialogElement, previous: HTMLElement | null): HTMLElement | undefined {
@@ -533,9 +552,12 @@ export class Dialog extends AsterElement {
         return this.#modal.peek() ? dialog : (previous?.isConnected && !dialog.contains(previous) ? previous : undefined);
       case "dialog":
         return dialog;
-      case "first":
-      case undefined:
-        return dialog.querySelector<HTMLElement>("[autofocus]") ?? [...dialog.querySelectorAll<HTMLElement>(FOCUSABLE)].find(el => isFocusable(el) && !el.classList.contains("aster-sheet-handle")) ?? dialog;
+      case "first": {
+        // The body's controls come before the heading's Close button; a sheet's handle is never the target.
+        const first = (root: Element | null | undefined) => [...root?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []].find(el => isFocusable(el) && !el.classList.contains("aster-sheet-handle"));
+        const autofocus = [...dialog.querySelectorAll<HTMLElement>("[autofocus]")].find(el => isRendered(el) && !isDisabled(el));
+        return autofocus ?? first(dialog.querySelector(".aster-dialog-body")) ?? first(dialog) ?? dialog;
+      }
     }
   }
 
@@ -548,6 +570,7 @@ export class Dialog extends AsterElement {
     cancelAnimationFrame(this.#slideFrame);
     this.#slideFrame = 0;
     cancelAnimationFrame(this.#riseFrame);
+    cancelAnimationFrame(this.#focusFrame);
     this.#closing = false;
     this.#pressing = false;
     this.#lastScroll = undefined;
@@ -567,7 +590,18 @@ export class Dialog extends AsterElement {
 }
 
 function isFocusable(element: HTMLElement): boolean {
-  return element.tabIndex >= 0 && !element.hasAttribute("disabled") && element.getAttribute("aria-disabled") !== "true";
+  return element.tabIndex >= 0 && !isDisabled(element) && element.getAttribute("aria-disabled") !== "true" && isRendered(element);
+}
+
+/** A control inside a disabled fieldset is disabled without the attribute; a custom element may carry the attribute alone. */
+function isDisabled(element: HTMLElement): boolean {
+  return element.hasAttribute("disabled") || element.matches(":disabled");
+}
+
+/** Drawn and visible, so focusing it has an effect. */
+function isRendered(element: HTMLElement): boolean {
+  return !(element instanceof HTMLInputElement && element.type === "hidden")
+    && (typeof element.checkVisibility === "function" ? element.checkVisibility({ visibilityProperty: true }) : element.getClientRects().length > 0);
 }
 
 define("aster-dialog", Dialog);

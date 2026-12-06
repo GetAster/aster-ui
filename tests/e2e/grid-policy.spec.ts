@@ -360,3 +360,145 @@ test("a shared grid drops filters and criteria the policy refuses from the share
   await table.evaluate((element) => { (element as HTMLElement & { policy: unknown }).policy = {}; });
   await expect.poll(sharedFilter).toEqual({ op: "and", args: [containsName, { op: "eq", field: "name", other: "owner" }] });
 });
+
+test("the advanced filter offers only the fields the grid may filter, with clashing titles told apart", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const mockLib = await import("/lib/aster-ui-mock.js" as string);
+    const fixture = {
+      metadata: {
+        $Version: "4.01",
+        $EntityContainer: "Test.Container",
+        Test: {
+          Holding: {
+            $Kind: "EntityType",
+            $Key: ["id"],
+            id: { $Type: "Edm.Int32", "@Core.Computed": true },
+            name: { "@Core.Description": "Name" },
+            version: { $Type: "Edm.Int32", "@Core.Description": "Version" },
+            secret: { "@Core.Description": "Secret", "@UI.Hidden": true },
+            fundId: { $Type: "Edm.Int32", "@Core.Description": "Fund" },
+            fundName: { "@Core.Description": "Fund" },
+          },
+          Container: { $Kind: "EntityContainer", Holdings: { $Collection: true, $Type: "Test.Holding" } },
+        },
+      },
+      data: { Holdings: [{ id: 1, name: "Alpha", version: 1, secret: "x", fundId: 1, fundName: "Growth" }, { id: 2, name: "Beta", version: 1, secret: "y", fundId: 1, fundName: "Growth" }] },
+    };
+    const mock = await mockLib.createMockService({ ...fixture, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await lib.DataContext.connect(mock.transport);
+    const element = document.createElement("aster-grid") as HTMLElement & Record<string, unknown>;
+    element.id = "holdings";
+    element.ctx = ctx;
+    element.set = "Holdings";
+    element.label = "Holdings";
+    element.view = lib.defaultView(ctx.schema.set("Holdings").type);
+    element.policy = { filterable: ["name", "secret", "fundId", "fundName"] };
+    element.style.height = "300px";
+    document.body.append(element);
+  });
+  const table = page.locator("#holdings");
+  await expect(table.locator(".aster-grid-row[data-key]").first()).toBeVisible();
+  await table.getByRole("button", { name: "Advanced filter", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /^Add condition to/ }).click();
+  await dialog.getByRole("combobox", { name: /condition 1: field$/ }).click();
+  await expect(page.getByRole("option")).toHaveText(["Name", "Fund (fundId)", "Fund (fundName)"]);
+  await page.keyboard.press("Escape");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // A saved expression on a field the page now refuses stays readable and removable, but doesn't apply.
+  await table.evaluate((element) => {
+    const el = element as HTMLElement & { view: { criteria?: unknown } };
+    el.view = { ...el.view, criteria: { op: "eq", field: "version", value: 1 } };
+  });
+  await table.getByRole("button", { name: "Advanced filter", exact: true }).click();
+  await expect(dialog.getByRole("combobox", { name: /field$/ }).first()).toHaveText(/Version/);
+  await dialog.getByRole("button", { name: "Apply filter", exact: true }).click();
+  await expect(dialog.locator(".aster-error")).toContainText("Version");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: /^Remove / }).first().click();
+  await expect(dialog.getByRole("combobox", { name: /field$/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // The same holds for a field the metadata hides, even when the page's policy lists it.
+  await table.evaluate((element) => {
+    const el = element as HTMLElement & { view: { criteria?: unknown } };
+    el.view = { ...el.view, criteria: { op: "eq", field: "secret", value: "x" } };
+  });
+  await expect(table.locator(".aster-grid-drift")).toContainText("Secret");
+  await expect(table.locator(".aster-grid-row[data-key]")).toHaveCount(2);
+  await table.getByRole("button", { name: "Advanced filter", exact: true }).click();
+  await dialog.getByRole("button", { name: "Apply filter", exact: true }).click();
+  await expect(dialog.locator(".aster-error")).toContainText("Secret");
+  await expect(dialog).toBeVisible();
+});
+
+test("a related condition on a field the target's metadata hides is refused like a top-level one", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const mockLib = await import("/lib/aster-ui-mock.js" as string);
+    const fixture = {
+      metadata: {
+        $Version: "4.01",
+        $EntityContainer: "Test.Container",
+        Test: {
+          Holding: {
+            $Kind: "EntityType",
+            $Key: ["id"],
+            id: { $Type: "Edm.Int32", "@Core.Computed": true },
+            name: { "@Core.Description": "Name" },
+            managerId: { $Type: "Edm.Int32", "@Core.Description": "Manager" },
+            manager: { $Kind: "NavigationProperty", $Type: "Test.Manager", $ReferentialConstraint: { managerId: "id" }, "@Core.Description": "Manager" },
+          },
+          Manager: {
+            $Kind: "EntityType",
+            $Key: ["id"],
+            id: { $Type: "Edm.Int32" },
+            name: { "@Core.Description": "Name" },
+            secret: { "@Core.Description": "Secret", "@UI.Hidden": true },
+          },
+          Container: {
+            $Kind: "EntityContainer",
+            Holdings: { $Collection: true, $Type: "Test.Holding", $NavigationPropertyBinding: { manager: "Managers" } },
+            Managers: { $Collection: true, $Type: "Test.Manager" },
+          },
+        },
+      },
+      data: {
+        Holdings: [{ id: 1, name: "Alpha", managerId: 1 }, { id: 2, name: "Beta", managerId: 2 }],
+        Managers: [{ id: 1, name: "Ada", secret: "x" }, { id: 2, name: "Ken", secret: "y" }],
+      },
+    };
+    const mock = await mockLib.createMockService({ ...fixture, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await lib.DataContext.connect(mock.transport);
+    const element = document.createElement("aster-grid") as HTMLElement & Record<string, unknown>;
+    element.id = "managed";
+    element.ctx = ctx;
+    element.set = "Holdings";
+    element.label = "Holdings";
+    const view = lib.defaultView(ctx.schema.set("Holdings").type);
+    element.view = { ...view, criteria: { op: "via", field: "manager", where: { op: "eq", field: "secret", value: "x" } } };
+    element.style.height = "300px";
+    document.body.append(element);
+  });
+  const table = page.locator("#managed");
+  await expect(table.locator(".aster-grid-drift")).toContainText("Secret");
+  await expect(table.locator(".aster-grid-row[data-key]")).toHaveCount(2);
+  await table.getByRole("button", { name: "Advanced filter", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Apply filter", exact: true }).click();
+  await expect(dialog.locator(".aster-error")).toContainText("Secret");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  // A malformed saved expression still gets the grid's own recovery message, not a broken grid.
+  await table.evaluate((element) => {
+    const el = element as HTMLElement & { view: { criteria?: unknown } };
+    el.view = { ...el.view, criteria: { op: "and", args: null } };
+  });
+  await expect(table).toContainText("Saved filter needs repair");
+  await expect(table.locator(".aster-grid-row[data-key]")).toHaveCount(0);
+});

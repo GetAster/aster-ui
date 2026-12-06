@@ -1416,6 +1416,8 @@
   .aster-grid-header[data-align="center"] .aster-grid-sort { flex: 0 1 auto; padding-inline: 26px 4px; }
   .aster-grid-header[data-align="center"] .aster-grid-header-menu { margin-inline-end: 0; }
   .aster-grid-sort:hover { color: var(--aster-text); }
+  /* The label gives way to the sort mark on one line; the button's title keeps the full name. */
+  .aster-grid-sort > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aster-grid-sort-mark { width: 10px; height: 10px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .aster-grid-sort small { font-size: 10px; color: var(--aster-text-3); }
   .aster-grid-group > .aster-grid-cell {

@@ -2,7 +2,7 @@ import { computed, effect, signal, type ReadonlySignal } from "@preact/signals-c
 import type { Criteria, Query } from "../criteria/ast.ts";
 import { toFilter } from "../criteria/compile.ts";
 import { isRelative, relatedOf, resolveRelative } from "../criteria/relative.ts";
-import { assertLiteral, CriteriaError } from "../criteria/values.ts";
+import { CriteriaError, literal } from "../criteria/values.ts";
 import type { EdmType, EntitySet, EntityType, Navigation, Schema, Value } from "../schema/model.ts";
 import { keyFromText } from "../store/keys.ts";
 import type { Selection } from "../selection/selection.ts";
@@ -323,10 +323,9 @@ function inferred(value: Value): EdmType | undefined {
   }
 }
 
-/** A number as the JSON form of a numeric field: text for Int64 and Decimal. */
+/** Text as a number for a floating or small integer field; Int64 and Decimal numbers are left to `literal`. */
 function converted(value: Value, to: EdmType): Value {
-  if (value === null || !NUMBERS.has(to)) return value;
-  if (TEXT_NUMBERS.has(to)) return typeof value === "number" ? String(value) : value;
+  if (value === null || !NUMBERS.has(to) || TEXT_NUMBERS.has(to)) return value;
   return typeof value === "string" ? Number(value) : value;
 }
 
@@ -346,9 +345,7 @@ function byName(c: Criteria, types: Readonly<Record<string, EdmType>>, target: E
     const from = isRelative(value) ? "relative" : (types[name] ?? inferred(value as Value));
     if (from !== undefined && !compatible(from, f.type)) throw new CriteriaError(`${target.name}.${name} is ${f.type}, not ${from}`);
     if (isRelative(value)) return value as unknown as Value;
-    const v = converted(value as Value, f.type);
-    assertLiteral(v, f);
-    return v;
+    return literal(converted(value as Value, f.type), f);
   };
   switch (c.op) {
     case "and":

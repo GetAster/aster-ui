@@ -56,6 +56,33 @@ Writes are pessimistic: the store changes only after the server accepts the
 write, and the answer, with its new ETag, is what's stored. There is no
 optimistic update and no rollback to manage.
 
+### Call a bound action
+
+Use [[method:DataContext.action]] for a collection-bound or entity-bound action that the
+service declares in `$metadata`. For example, a knowledge base can expose ranked
+search as an action on its article collection.
+
+```ts
+const result = await ctx.action("KbArticle", "search", {
+  q: "webcam is not detected",
+  maxResults: 20,
+}, { signal });
+```
+
+The context resolves the action from the entity set's type and its base types,
+then uses its existing transport. Supply the namespace or alias with the action
+name if several actions match the short name.
+Parameters are JSON values. Send exact Int64 and Decimal values as strings.
+
+The result is the OData JSON object, including its annotations, or `undefined`
+for HTTP 204. Int64 and Decimal come back as strings. Entity results can include
+`@AsterData.Hidden`, with the hidden fields set to `null`. HTTP errors use
+`ODataError`. An authentication wrapper applies its
+existing recovery and replay policy to the POST. Aborting the request stops the
+client from waiting for the response. The server may already have applied the
+action. When an action changes records, reload the affected records or refresh
+their collections as needed.
+
 ## What the client sends and reads
 
 | On the wire | What the data core does with it |
@@ -331,6 +358,22 @@ const saved = await ctx.create("Projects", { name: "Website refresh", state: "ac
 saved.key;                  // '[201]': the key the server assigned
 saved.record.entity.id;     // 201
 ```
+
+## method:DataContext.action
+
+- `set`: the entity set.
+- `name`: the action's short, namespace-qualified or alias-qualified name.
+- `parameters`: the action's JSON body, excluding the binding parameter.
+- `options.key`: the record's [[type:KeyText]] for an entity-bound action.
+  Omit it for an action bound to the collection.
+- `options.ifMatch`: the ETag to send as the `If-Match` precondition, when required
+  by the service or when the action should run only against a particular version.
+- `options.signal`: an optional `AbortSignal` for this request.
+
+Returns the response object or `undefined` for HTTP 204. The action uses the
+context's transport and health tracking. It does not change the record store
+automatically. Reload affected records or refresh their collections after a
+successful action that changes data.
 
 ## method:DataContext.update
 
@@ -1047,6 +1090,11 @@ Resolves to the record with its ETag and hidden fields. Rejects with an
 const record = await source.get("Projects", [3]);
 record.etag;   // W/"…"
 ```
+
+## method:ODataSource.action
+
+Calls the bound action using the same arguments as [[method:DataContext.action]],
+with the record key expressed as [[type:KeyValues]] instead of [[type:KeyText]].
 
 ## method:ODataSource.create
 

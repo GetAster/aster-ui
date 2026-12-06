@@ -62,6 +62,7 @@ import { CommandBar } from "../composition/command-bar.ts";
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(value));
 const fn = (value: unknown): boolean => typeof value === "function";
 const view = (value: unknown): boolean => value === nothing || object(value) && "_$litType$" in value;
+const viewOrText = (value: unknown): boolean => typeof value === "string" || view(value);
 /** A list editor cell: a field, its alignment and number format, an optional span of tracks and the state it shows in. */
 const listCell = (c: unknown): boolean => object(c) && typeof c.field === "string"
   && (c.presentation === undefined || presentationValid(c.presentation))
@@ -417,7 +418,7 @@ export const asterComponents = Object.freeze({
     selectionAppearance: literals("row", "cell"),
     selectionColumn: t.boolean,
     rules: checked<Grid["rules"]>("Grid.rules", object),
-    empty: checked<Grid["empty"]>("Grid.empty", view),
+    empty: checked<Grid["empty"]>("Grid.empty", viewOrText),
     loading: checked<Grid["loading"]>("Grid.loading", view),
     loadingMessage: t.string,
     error: checked<Grid["error"]>("Grid.error", v => v === undefined || fn(v)),
@@ -508,6 +509,7 @@ export const asterComponents = Object.freeze({
     label: t.string,
     readOnlyReason: t.optional(t.string),
     operators: checked<FilterBuilder["operators"]>("FilterBuilder.operators", v => v === undefined || fn(v)),
+    fields: checked<FilterBuilder["fields"]>("FilterBuilder.fields", v => v === undefined || fn(v)),
   }),
   TreeNavigator: element<TreeNavigator>()("aster-tree-navigator", {
     tree: t.optional(t.instance(Tree)),

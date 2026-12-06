@@ -36,6 +36,7 @@ import {
   type DataContext,
   type Entity,
   type Field,
+  type EntityType,
   type Grouping,
   type GroupingHeader,
   type Groups,
@@ -399,6 +400,10 @@ export class Grid extends AsterElement {
       const reason = this.#refusalReason(entry);
       out.push({ ...entry, reason: reason ?? labelText(this.#labels.value, "driftFallbackReason", { field: this.#title(entry.field) }) });
     }
+    const hidden = view.criteria ? this.#hiddenRelated(view.criteria) : undefined;
+    if (hidden && !out.some((entry) => entry.kind === "criteria")) {
+      out.push({ kind: "criteria", field: hidden, reason: this.#text("filterServiceRefused", { field: this.#title(hidden) }) });
+    }
     return out;
   });
   readonly #label = this.prop("");
@@ -414,7 +419,7 @@ export class Grid extends AsterElement {
   #summaryConfig: readonly GridSummary[] | undefined;
   #summaryCollection: Collection | undefined;
   #summaryContext: DataContext | undefined;
-  readonly #empty = this.prop<View>(nothing);
+  readonly #empty = this.prop<View | string>(nothing);
   readonly #loading = this.prop<View>(nothing);
   readonly #loadingMessage = this.prop("Loading…");
   readonly #errorView = this.prop<((error: unknown, retry: () => void) => View) | undefined>(undefined);
@@ -774,8 +779,7 @@ export class Grid extends AsterElement {
   }
 
   #entity(key: KeyText): Entity | undefined {
-    const set = this.#collection?.query.set;
-    return set ? this.#ctx.peek()?.store.get(set, key)?.entity : undefined;
+    return untracked(() => this.#collection?.record(key)?.entity);
   }
 
   #rowState(key: KeyText, entity: Entity, expanded: boolean): RowState {
@@ -853,9 +857,52 @@ export class Grid extends AsterElement {
   #filterRefusal(field: string): string | undefined {
     if (field.includes("/")) return "Filtering a related column is not available in this grid.";
     const title = this.#title(field);
-    if (this.#ctx.value?.schema.sets.get(this.set)?.nonFilterable.has(field)) return this.#text("filterServiceRefused", { field: title });
+    const set = this.#ctx.value?.schema.sets.get(this.set);
+    const declared = set?.type.field(field);
+    // A field the metadata hides from the UI (UI.Hidden, write-only) is refused like a non-filterable one.
+    if (set?.nonFilterable.has(field) || (declared && !readableColumn(declared))) return this.#text("filterServiceRefused", { field: title });
     if (!this.#policyAllows("filterable", field, true)) return this.#text("filterPolicyRefused", { field: title });
     return undefined;
+  }
+
+  /**
+   * The first field inside a related clause (`any`, `all`, `via`) that the target's metadata hides,
+   * as a `navigation/field` path. Top-level fields are #filterRefusal's.
+   */
+  #hiddenRelated(criteria: Criteria): string | undefined {
+    const schema = this.#ctx.value?.schema;
+    if (!schema) return undefined;
+    const walk = (c: Criteria, type: EntityType, path: string | undefined): string | undefined => {
+      if (!c || typeof c !== "object") return undefined;
+      switch (c.op) {
+        // A restored expression may be malformed; the criteria check reports that, so skip what can't be read.
+        case "and":
+        case "or":
+          if (!Array.isArray(c.args)) return undefined;
+          for (const arg of c.args) { const hit = walk(arg, type, path); if (hit) return hit; }
+          return undefined;
+        case "not":
+          return c.arg && typeof c.arg === "object" ? walk(c.arg, type, path) : undefined;
+        case "any":
+        case "all":
+        case "via": {
+          const nav = typeof c.field === "string" ? type.navigation(c.field) : undefined;
+          const target = nav ? schema.sets.get(nav.target)?.type : undefined;
+          return target && c.where && typeof c.where === "object" ? walk(c.where, target, path ? `${path}/${c.field}` : c.field) : undefined;
+        }
+        default: {
+          if (path === undefined) return undefined;
+          const node = c as { readonly field?: unknown; readonly other?: unknown };
+          for (const name of [node.field, node.other]) {
+            const field = typeof name === "string" ? type.field(name) : undefined;
+            if (field && !readableColumn(field)) return `${path}/${field.name}`;
+          }
+          return undefined;
+        }
+      }
+    };
+    const own = schema.sets.get(this.set)?.type;
+    return own ? walk(criteria, own, undefined) : undefined;
   }
 
   /** The operators a field may use: the metadata's, narrowed by the page's allowlist. */
@@ -891,7 +938,7 @@ export class Grid extends AsterElement {
 
   /** Why a draft condition uses an operator the page refuses; related-record fields are metadata-only. */
   #draftOperatorRefusal(model: FilterDraft): string | undefined {
-    const own = this.#collection?.type;
+    const own = model.schema.set(model.set).type;
     const walk = (node: FilterNode): string | undefined => {
       if (node.kind !== "condition") {
         for (const child of node.children) {
@@ -1344,11 +1391,11 @@ export class Grid extends AsterElement {
   get progressPolicy(): ProgressPolicy { return this.#progressPolicy.value; }
   set progressPolicy(value: ProgressPolicy) { progressPolicy(value); this.#progressPolicy.value = Object.freeze({ ...value }); }
 
-  /** Shown when the query matches nothing. */
-  get empty(): View {
+  /** Shown when the query matches nothing: a template, or plain text. */
+  get empty(): View | string {
     return this.#empty.value;
   }
-  set empty(v: View) {
+  set empty(v: View | string) {
     this.#empty.value = v;
   }
 
@@ -1489,7 +1536,7 @@ export class Grid extends AsterElement {
     if (this.#rootState()?.status.value === "error") return nothing;
     if (this.#busy(count) && layout.keys.length === 0) return this.#loadingView();
     if (count !== 0) return nothing;
-    const empty = this.#empty.value !== nothing ? this.#empty.value : this.#text("empty");
+    const empty = this.#empty.value !== nothing && this.#empty.value !== "" ? this.#empty.value : this.#text("empty");
     return html`<div class="aster-grid-empty">${empty || nothing}</div>`;
   }
 
@@ -1995,7 +2042,7 @@ export class Grid extends AsterElement {
             ({ i, item }) => {
               if (item.kind === "group") return this.#groupRow(item, i, i + (filters ? 3 : 2), totalColumns, view, activeCell.row === i);
               const key = item.key;
-              const stored = key === undefined ? undefined : ctx.store.record(collection.query.set, key).value;
+              const stored = key === undefined ? undefined : collection.record(key);
               const entity = stored?.entity;
               const editing = this.#editing.value;
               const edit = editing && key !== undefined && editing.key === key ? editing.edit : undefined;
@@ -2185,20 +2232,37 @@ export class Grid extends AsterElement {
     const model = this.#filterDraft.value;
     if (!model) return nothing;
     const stale = this.#filterStale();
+    // The grid's policy and allowlists name the set's own fields; a related condition's fields keep their metadata.
+    const root = model.schema.set(model.set).type;
+    const own = (field: Field) => root.field(field.name) === field;
     const reason = this.#filterBusy.value ? "Saving the current row before applying…" : stale ? "The grid query changed while you were editing. Reload its current expression before applying." : undefined;
     return html`<h2 id=${`${this.#id}-advanced-title`}>${this.#label.value}: advanced filter</h2>
       <p class="aster-hint">This expression combines with column filters and the page’s query constraints.</p>
       ${this.#filterNote.value ? html`<p class="aster-error" role="status">${this.#filterNote.value}</p>` : nothing}
       <aster-filter-builder .model=${model} .readOnlyReason=${reason}
-        .operators=${(field: Field | undefined) => (field ? this.#operators(field.name) : [])}
+        .operators=${(field: Field | undefined) => (!field ? [] : own(field) ? this.#operators(field.name) : metadataOperators(field))}
+        .fields=${(field: Field, type: EntityType) => (type === root ? this.#filterRefusal(field.name) === undefined : readableColumn(field))}
         @apply=${(e: CustomEvent<Criteria | undefined>) => { e.preventDefault(); void this.#applyAdvanced(model); }}
         @cancel=${() => this.querySelector<Dialog>(".aster-grid-advanced")?.close()}></aster-filter-builder>
       ${stale ? html`<button type="button" class="aster-button" @click=${() => this.#openAdvanced(this.#filterOpener!)}>Reload current expression</button>` : nothing}
       ${reason ? html`<button type="button" class="aster-button" @click=${() => this.querySelector<Dialog>(".aster-grid-advanced")?.close()}>Close</button>` : nothing}`;
   }
 
+  /** Why the page refuses the draft as it stands, or undefined. Checked before a row save and again after. */
+  #advancedRefusal(model: FilterDraft): string | undefined {
+    const operator = this.#draftOperatorRefusal(model);
+    if (operator) return `${operator} Change that condition to apply the filter.`;
+    const criteria = model.result.peek().criteria;
+    const hidden = criteria ? this.#hiddenRelated(criteria) : undefined;
+    const field = criteria ? [...new Set(criteriaFields(criteria))].map((name) => this.#filterRefusal(name)).find((reason) => reason !== undefined)
+      ?? (hidden ? this.#text("filterServiceRefused", { field: this.#title(hidden) }) : undefined) : undefined;
+    return field ? `${field} Remove that condition to apply the filter.` : undefined;
+  }
+
   async #applyAdvanced(model: FilterDraft): Promise<void> {
     if (this.#filterBusy.peek() || !model.result.peek().valid || this.#filterStale()) return;
+    const early = this.#advancedRefusal(model);
+    if (early) { this.#filterNote.value = early; return; }
     const generation = this.#filterGeneration;
     this.#filterBusy.value = true;
     const saved = !this.#editing.peek() || await this.#endEdit(true);
@@ -2206,21 +2270,13 @@ export class Grid extends AsterElement {
     this.#filterBusy.value = false;
     if (!saved) { this.#filterNote.value = "The current row could not be saved. Your filter draft is still available."; return; }
     if (this.#filterStale()) return;
-    const refusedOperator = this.#draftOperatorRefusal(model);
-    if (refusedOperator) {
-      this.#filterNote.value = `${refusedOperator} Change that condition to apply the filter.`;
-      return;
-    }
+    const refusal = this.#advancedRefusal(model);
+    if (refusal) { this.#filterNote.value = refusal; return; }
     if (!model.apply()) return;
     const view = this.#view.peek();
     if (!view) return;
     const { criteria: _, ...rest } = view;
     const criteria = model.applied.peek();
-    const refused = criteria ? [...new Set(criteriaFields(criteria))].map((field) => [field, this.#filterRefusal(field)] as const).find(([, reason]) => reason !== undefined) : undefined;
-    if (refused) {
-      this.#filterNote.value = `${refused[1]} Remove that condition to apply the filter.`;
-      return;
-    }
     this.#setView({ ...rest, ...(criteria ? { criteria } : {}) });
     this.querySelector<Dialog>(".aster-grid-advanced")?.close();
     announce(criteria ? this.#text("advancedApplied") : this.#text("advancedCleared"));
@@ -2228,7 +2284,9 @@ export class Grid extends AsterElement {
 
   #query(set: string, view: GridView, base?: Criteria, paths: Readonly<Record<string, string>> = {}): Query {
     const checked = this.#criteriaCheck.value;
-    const query = viewQuery(set, checked?.valid === false ? { ...view, criteria: { op: "or", args: [] } } : view, base, paths, this.#capabilities());
+    const { criteria: _, ...uncriteria } = view;
+    const effective = checked?.valid === false ? { ...view, criteria: { op: "or", args: [] } as Criteria } : view.criteria && this.#hiddenRelated(view.criteria) ? uncriteria : view;
+    const query = viewQuery(set, effective, base, paths, this.#capabilities());
     const nested = this.#visibleColumns(view).filter(column => column.field.includes("/")).map(column => column.field);
     const type = this.#ctx.value?.schema.set(set).type;
     const selected = this.#external()?.query.select?.filter(field => !field.includes("/"));
@@ -2669,7 +2727,7 @@ export class Grid extends AsterElement {
     if (!field) return;
     const title = this.#collection!.type.field(field)?.title ?? field;
     const key = item.kind === "row" ? item.key : undefined;
-    const entity = key === undefined ? undefined : this.#ctx.peek()?.store.get(this.#collection!.query.set, key)?.entity;
+    const entity = key === undefined ? undefined : untracked(() => this.#collection!.record(key)?.entity);
     const actions = key !== undefined && entity ? this.#rowMenu.peek()(entity, key) : [];
     const items: MenuItem[] = [
       ...actions,
@@ -3186,7 +3244,6 @@ export class Grid extends AsterElement {
     const ctx = this.#ctx.peek();
     const collection = this.#collection;
     if (!key || !scope || !ctx || !collection) return undefined;
-    const set = collection.query.set;
     const shared = this.#selection.value;
     const publication = shared ? selectionPublication(shared) : undefined;
     return scope.publish(key, {
@@ -3194,7 +3251,7 @@ export class Grid extends AsterElement {
         key: this.#selected,
         selected: computed(() => {
           const k = this.#selected.value;
-          return k === undefined ? undefined : ctx.store.record(set, k).value?.entity;
+          return k === undefined ? undefined : collection.record(k)?.entity;
         }),
         any: computed(() => this.#selected.value !== undefined),
         ...publication?.values,

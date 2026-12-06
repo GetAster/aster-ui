@@ -39,9 +39,12 @@ entity type `Project`.
 
 Values are in their JSON form ([[group:schema]]): `Decimal` and `Int64` as
 strings (`"10000.00"`, `"5"`), dates as `"2026-10-15"`, timestamps with an
-offset. A value that doesn't fit its field throws a [[class:CriteriaError]]:
-`Int64` takes a string, so `5` is rejected; `Edm.Binary` isn't allowed in
-criteria at all. `any` and `all` range over a to-many navigation and `via`
+offset. `Int64` also takes a safe-integer number and `Decimal` a finite
+number; each is converted to its text, so matching stays exact (`0.1` is the
+decimal `0.1`). A value that doesn't fit its field throws a
+[[class:CriteriaError]]: `Int64` rejects `1.5` and `2 ** 53`; `Edm.Binary` isn't
+allowed in criteria at all. On a collection the error rejects `ensure` and
+`view` and is reported through its `error` signal before any request. `any` and `all` range over a to-many navigation and `via`
 follows a single-valued one; in each, `where` names the properties of the
 related record. Lambdas can be nested (`x0`, `x1`, and so on).
 
@@ -442,7 +445,7 @@ quotes doubled; `duration'P1DT2H'` for a duration; `NaN`, `INF` and `-INF`, and
 `0` for `-0`, for floating-point fields; for the other types the value as
 written (`12.50`, `2026-10-15`, `true`). Throws a [[class:CriteriaError]] when
 the value doesn't fit the field's type, as `n: expected an integer string
-(Edm.Int64), got 5`.
+(Edm.Int64), got 1.5`.
 
 ```ts
 formatLiteral("it's", nameField);  // "'it''s'"

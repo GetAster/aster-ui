@@ -167,6 +167,10 @@ policy. Requiredness remains shared through metadata,
   field, opening a collapsed section first. It also shows
   [[attr:EditModel.formError]]. Element-level validation (a date outside its
   bounds, for example) stays under its field and is not in the summary.
+- **Fields the form doesn't show.** An error on a field that isn't in the
+  sections, or that a rule hides, is listed in the summary as plain text even
+  when `errorSummary` is `false`, since it has nowhere else to appear. It has
+  no button: there is no control to focus.
 - **Rules over the record.** A failing rule over the record and its owned rows
   ([[attr:EditModel.recordErrors]]) is listed in the summary even when
   `errorSummary` is `false`: it has no field to sit under. A rule that
@@ -271,8 +275,8 @@ writes. It never assigns or clears the borrowed model's policy.
 
 Each [[object:FormSection]] with a title becomes an `aster-section`: a heading (at
 `headingLevel`) with a button that collapses it, whose body is a grid of its
-items. A section without a title shows the grid directly, for example inside an
-expanded row. See [[class:Section]] for the heading, the collapsing and the ARIA.
+items. A section without a title, or with a blank one, shows the grid directly,
+for example inside an expanded row. See [[class:Section]] for the heading, the collapsing and the ARIA.
 Every control is drawn with its label above it, or beside it with
 [[attr:Form.titleOrientation]] `"start"`. A string item or
 [[object:FormField]] gets a bound control; a [[object:FormValue]] gets a

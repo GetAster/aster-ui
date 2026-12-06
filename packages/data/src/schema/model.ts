@@ -137,6 +137,7 @@ export interface RecordRule {
 export interface EntityType {
   readonly name: string;
   readonly qualifiedName: string;
+  readonly baseTypes?: readonly string[];
   /** Key property names, in key order. */
   readonly key: readonly string[];
   /** In declaration order. */
@@ -179,12 +180,22 @@ export interface Skipped {
   readonly reason: string;
 }
 
+/** A POST action declared for an entity type or a collection of that type. */
+export interface BoundAction {
+  readonly name: string;
+  readonly qualifiedName: string;
+  readonly aliasQualifiedName?: string;
+  readonly bindingType: string;
+  readonly collection: boolean;
+}
+
 export interface Schema {
   /** The namespace of the entity container. */
   readonly namespace: string;
   readonly sets: ReadonlyMap<string, EntitySet>;
   readonly types: ReadonlyMap<string, EntityType>;
   readonly skipped: readonly Skipped[];
+  readonly actions?: readonly BoundAction[];
   /** Throws if the set doesn't exist. */
   set(name: string): EntitySet;
 }

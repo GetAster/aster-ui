@@ -1,7 +1,7 @@
 import type { Entity, EntityType, Field, Value } from "../schema/model.ts";
 import type { Criteria, SortKey } from "./ast.ts";
 import { checkSortable, otherOf, withKeyTieBreakers } from "./compile.ts";
-import { assertLiteral, CriteriaError, isNaNValue, ordering, plain } from "./values.ts";
+import { CriteriaError, isNaNValue, literal, ordering, plain } from "./values.ts";
 
 /** SQL-style truth: `null` is unknown. Functions over null produce it, and so does any test of an unknown field. */
 type Truth = boolean | null;
@@ -76,8 +76,7 @@ function evalNode(c: Criteria, e: Entity, type: EntityType, related?: Related, u
       if ("other" in c) {
         right = e[otherOf(type, c.other, f).name] ?? null;
       } else {
-        right = plain(c.value);
-        assertLiteral(right, f);
+        right = literal(plain(c.value), f);
       }
       const v = e[c.field] ?? null;
       if (c.op === "eq" || c.op === "ne") {
@@ -95,10 +94,10 @@ function evalNode(c: Criteria, e: Entity, type: EntityType, related?: Related, u
       const f = fieldOf(type, c.field);
       if (unknownFields?.has(c.field)) return null;
       const v = e[c.field] ?? null;
-      for (const x of c.values) assertLiteral(x, f);
+      const values = c.values.map((x) => literal(x, f));
       // `in` is eq-based: a null needle matches a null member, and the result is never unknown.
-      if (v === null) return c.values.includes(null);
-      return c.values.some((x) => x !== null && ordering(v, x, f) === 0);
+      if (v === null) return values.includes(null);
+      return values.some((x) => x !== null && ordering(v, x, f) === 0);
     }
     case "contains":
     case "startswith":

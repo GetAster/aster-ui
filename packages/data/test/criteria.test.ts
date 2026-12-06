@@ -9,6 +9,8 @@ import {
 } from "../src/criteria/compile.ts";
 import { compareValues, matches, sortComparator } from "../src/criteria/evaluate.ts";
 import { relatedOf, resolveRelative } from "../src/criteria/relative.ts";
+import { DataContext } from "../src/context.ts";
+import { ODataSource } from "../src/odata/source.ts";
 import { parseCsdl } from "../src/schema/csdl.ts";
 import type { Entity, Value } from "../src/schema/model.ts";
 import { ALL_TYPES_CSDL, cmp, eq, not, rows } from "./truth-table.ts";
@@ -82,13 +84,28 @@ describe("toFilter", () => {
     expect(lit("s", null)).toBe("null");
   });
 
+  test("numbers for Int64 and Decimal fields compile and match as their exact text", () => {
+    expect(toFilter({ op: "eq", field: "l", value: -1 }, R)).toBe("l eq -1");
+    expect(toFilter({ op: "in", field: "l", values: [1, "2", null] }, R)).toBe("l in (1,2,null)");
+    expect(toFilter({ op: "ge", field: "d", value: 10.5 }, R)).toBe("d ge 10.5");
+    expect(matches({ op: "eq", field: "l", value: -1 }, E({ l: "-1" }), R)).toBe(true);
+    expect(matches({ op: "in", field: "l", values: [3, 9007199254740991] }, E({ l: "9007199254740991" }), R)).toBe(true);
+    // Exact: 0.1 must not round-trip through floating point against the stored text.
+    expect(matches({ op: "gt", field: "d", value: 0.1 }, E({ d: "0.10000000000000000000000001" }), R)).toBe(true);
+    expect(matches({ op: "eq", field: "d", value: 10.5 }, E({ d: "10.50" }), R)).toBe(true);
+    expect(() => matches({ op: "eq", field: "l", value: 2 ** 53 }, E({ l: "1" }), R)).toThrow(CriteriaError);
+  });
+
   test("errors", () => {
     const bad = (c: Criteria) => () => toFilter(c, R);
     expect(bad({ op: "eq", field: "zzz", value: 1 })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "i", value: "1" })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "i", value: 1.5 })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "i", value: 2 ** 31 })).toThrow(CriteriaError);
-    expect(bad({ op: "eq", field: "l", value: 5 })).toThrow(CriteriaError);
+    expect(bad({ op: "eq", field: "l", value: 2 ** 53 })).toThrow(CriteriaError);
+    expect(bad({ op: "eq", field: "l", value: 1.5 })).toThrow(CriteriaError);
+    expect(bad({ op: "eq", field: "d", value: Number.NaN })).toThrow(CriteriaError);
+    expect(bad({ op: "eq", field: "d", value: Infinity })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "l", value: "1.5" })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "d", value: "abc" })).toThrow(CriteriaError);
     expect(bad({ op: "eq", field: "s", value: 1 })).toThrow(CriteriaError);
@@ -246,5 +263,34 @@ describe("resolveRelative", () => {
       field: "tasks",
       where: { op: "any", field: "subtasks", where: { op: "le", field: "due", value: "2026-10-22" } },
     });
+  });
+});
+
+describe("criteria values on the query path", () => {
+  const context = () => {
+    const urls: string[] = [];
+    const ctx = new DataContext(new ODataSource(all, async (r) => {
+      urls.push(decodeURIComponent(r.url));
+      return { status: 200, headers: {}, body: JSON.stringify({ value: [{ id: 1, l: "-1" }], "@odata.count": 1 }) };
+    }));
+    return { ctx, urls };
+  };
+
+  test("a number for an Int64 field is sent and matched as its text", async () => {
+    const { ctx, urls } = context();
+    const c = ctx.collection({ set: "Rs", filter: { op: "in", field: "l", values: [-1, 2] } });
+    await c.ensure(0, 1);
+    expect(urls[0]).toContain("$filter=l in (-1,2)");
+    expect(c.items.value).toEqual([{ id: 1, l: "-1" }]);
+    expect(c.error.value).toBeUndefined();
+  });
+
+  test("a value that doesn't fit is reported on the collection before any request", async () => {
+    const { ctx, urls } = context();
+    const c = ctx.collection({ set: "Rs", filter: { op: "eq", field: "l", value: 1.5 } });
+    await expect(c.ensure(0, 1)).rejects.toBeInstanceOf(CriteriaError);
+    expect(c.error.value).toBeInstanceOf(CriteriaError);
+    expect(c.status.value).toBe("error");
+    expect(urls).toEqual([]);
   });
 });

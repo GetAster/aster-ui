@@ -1112,13 +1112,16 @@ no effect for a non-modal dialog, which has no backdrop. Reactive.
 ## attr:Dialog.initialFocus
 
 Where focus goes on open when [[method:Dialog.show]] is given no `focus`
-function: `"first"` (default) focuses the first focusable element, or the
-dialog when it has none; `"dialog"` focuses the dialog panel itself; `"none"`
-leaves focus where it is for a non-modal dialog, and focuses the panel for a
-modal one, which must contain focus; a function returns the element to focus.
-The first-focusable search honours an `[autofocus]` element first. JavaScript
-configuration only for the function form; the YAML catalog can carry the three
-strings. Reactive.
+function: `"first"` (default) focuses an `[autofocus]` element, else the first
+focusable control in the content, else the first elsewhere (such as Close or a
+footer button), else the dialog itself; `"dialog"` focuses the dialog panel
+itself; `"none"` leaves focus where it is for a non-modal dialog, and focuses
+the panel for a modal one, which must contain focus; a function returns the
+element to focus. Hidden and disabled elements are skipped, and focus that an
+`open` listener moves into the dialog stands. Content that renders after
+`show()`, such as a form, gets focus on the next frame when `"first"` could
+only find a fallback, unless focus has moved or the dialog has closed by then. JavaScript configuration only for
+the function form; the YAML catalog can carry the three strings. Reactive.
 
 ## event:Dialog.close
 
@@ -1248,8 +1251,16 @@ It bubbles. It doesn't fire when the page changes `value`, or when the chosen ta
 is the selected one. With automatic activation, a key press moves focus and
 fires it together. Manual activation waits for Enter or Space.
 
+With [[attr:Tabs.renderPanel]], the panels are inside the element, so a `change`
+from a control in a panel (an input, an `aster-choice`) bubbles through it too.
+Check `event.target === event.currentTarget` before treating a `change` (or
+`close`) as the tabs' own. Tabs doesn't stop those events, because forms and
+other ancestors rely on them.
+
 ```ts
-tabs.addEventListener("change", (e) => (tab.value = (e as CustomEvent<string>).detail));
+tabs.addEventListener("change", (e) => {
+  if (e.target === e.currentTarget) tab.value = (e as CustomEvent<string>).detail;
+});
 ```
 
 ## object:TabItem

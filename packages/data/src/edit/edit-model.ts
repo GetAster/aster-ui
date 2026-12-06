@@ -156,15 +156,19 @@ export class EditModel {
   /** Whether the current values would pass `validate()`, without showing errors. */
   readonly valid = computed(() => Object.keys(this.#check(this.#values.value)).length === 0);
 
-  /** Edits an existing record when `key` is given, otherwise a new one starting from `defaults`. */
+  /**
+   * Edits an existing record when `key` is given, otherwise a new one starting from the
+   * metadata's `$DefaultValue`s overlaid with `defaults`.
+   */
   constructor(ctx: DataContext, set: string, key?: KeyText, defaults: Entity = {}, options: EditOptions = {}) {
     this.#ctx = ctx;
     this.#rules = options.rules ?? [];
     this.entitySet = set;
     this.type = ctx.schema.set(set).type;
     if (key === undefined) {
-      this.#baseline.value = defaults;
-      this.#values.value = defaults;
+      const start = { ...schemaDefaults(this.type), ...defaults };
+      this.#baseline.value = start;
+      this.#values.value = start;
     } else {
       const stored = ctx.store.get(set, key);
       if (!stored) throw new Error(`${set} ${key} isn't loaded`);
@@ -196,6 +200,8 @@ export class EditModel {
   static replay(ctx: DataContext, set: string, before: Entity, after: Entity, forced: readonly string[] = []): EditModel {
     const m = new EditModel(ctx, set, undefined, before);
     m.#replay = true;
+    // The past change's own images: no metadata defaults.
+    m.#baseline.value = before;
     m.#values.value = after;
     m.#forced.value = new Set(forced);
     return m;
@@ -746,4 +752,11 @@ export class EditModel {
     if (!field) throw new Error(`${this.type.name} has no field ${name}`);
     return field;
   }
+}
+
+/** Each writable field's `$DefaultValue`: what the server stores when a create omits it. */
+function schemaDefaults(type: EntityType): Entity {
+  const out: Record<string, Value> = {};
+  for (const field of type.fields) if (field.defaultValue !== undefined && !field.computed) out[field.name] = field.defaultValue;
+  return out;
 }

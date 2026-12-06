@@ -15,7 +15,7 @@ export type { Method, ODataRequest, ODataResponse, Transport } from "./transport
 export { fetchTransport, NetworkError, type FetchTransportOptions, type NetworkFailure } from "./transport.ts";
 export { Authentication, AuthenticationError, type AuthenticationOptions, type AuthenticationChallenge, type AuthenticationRecovery, type AuthenticationFailure } from "./authentication.ts";
 export { ODataError, type ErrorDetail } from "./odata/errors.ts";
-export { ODataSource, type DeltaEntry, type Deltas, type Page, type ODataSourceOptions, type ServiceTransport } from "./odata/source.ts";
+export { ODataSource, type ActionParameters, type ActionResult, type ActionValue, type DeltaEntry, type Deltas, type Page, type ODataSourceOptions, type ServiceTransport } from "./odata/source.ts";
 export { serviceLinks, LinkBoundaryError, type ContinuationResolver } from "./odata/links.ts";
 export {
   DeltaExpiredError,

@@ -50,20 +50,32 @@ await mock.reset();                                                           //
 ## Computed values
 
 A real service often keeps a figure in a view or a computed column that no
-client writes: an account's balance, a line's amount. The mock computes three
+client writes: an account's balance, a line's amount. The mock computes four
 kinds, declared on the property in `$metadata` with an annotation in the
 `Aster.Mock.V1` namespace (a real service would not publish them) next to
 `Core.Computed`, which tells clients not to send the property. They are
 recomputed after every write that changes the data, and once when the service
 is created, so a seed may leave them out. A record whose computed value
 changed is reported to [[method:MockService.onChange]] as an update, and in a
-set with ETags its ETag changes.
+set with ETags its ETag changes. A create or update returns the stored ETag,
+and with the record its computed values as stored; a response inside `$batch`
+shows them as they were before the batch's computed values were updated, so
+read the record again.
 
 - `Aster.Mock.V1.Product`: `["quantity", "rate"]`. The product of two numeric
   properties of the same record, rounded to the property's scale.
 - `Aster.Mock.V1.Concat`: `["code", "name"]`. The named string properties of the same
   record joined with a space, skipping empty ones: a display label such as
   `1110 Bank account`.
+- `Aster.Mock.V1.Include`: `"fund/name"`. A property of a related record,
+  reached through one or more single-valued navigations, each by its foreign
+  key; null when a link is null or names no record. It follows changes at
+  either end. Aster WebData publishes an `includeFrom` field as a plain
+  computed property without its source, so add this annotation to your copy of
+  the metadata to see the field filled offline. The included property must
+  have the same type and facets as the one it comes from. It may include
+  another computed value, but no computed value may depend on itself, directly
+  or through others: the service refuses to start.
 - `Aster.Mock.V1.Rollup`: a tree roll-up of line amounts. A record's value is the
   debits less credits of the `Lines` set's records that refer to it (`Account`)
   or to any record below it (by `Parent`), on the side `Negate` leaves alone.
@@ -86,6 +98,11 @@ holds one of the values, so a credit-normal account reads positive. A name that
 isn't in the metadata makes the service refuse to start. The client has no
 change feed: reload the accounts an `onChange` listener reports, as the finance
 example does.
+
+## Defaults
+
+A create that leaves out a property with a `$DefaultValue` stores that value,
+as the service does, so a required property with a default may be omitted.
 
 ## Constraints over owned rows
 

@@ -1051,6 +1051,15 @@ for an unloaded or absent position. Reads that record's signal, so renderers and
 effects follow changes without constructing the whole `items` array. It starts
 no fetch; call `ensure` or `view` through the owning screen when needed.
 
+## method:Collection.record
+
+- `key`: the record's key text.
+
+Returns the stored record for `key` with this collection's computed values merged
+in, or `undefined` when the store doesn't hold it. Use it wherever a key, not a
+position, identifies the row. The shared store's own record never carries
+computed aliases. Reads that record's signal and starts no fetch.
+
 ## method:Collection.dispose
 
 Cancels pending reads and prevents late answers from entering the shared store.
@@ -1075,8 +1084,8 @@ const lines = context.collection(query);
 ```
 
 `Collection.type` and exported `queryType(type, compute)` expose read-only alias
-fields without changing the schema. Read computed values through `items` or
-`recordAt`; aliases never enter the canonical record store. Each collection keeps
+fields without changing the schema. Read computed values through `items`, `recordAt`
+or `record`; aliases never enter the canonical record store. Each collection keeps
 its own results even when another collection uses the same key and alias with a
 different expression. `StoredRecord.types` preserves dynamic property type
 annotations. Decimal and Int64 remain exact strings; null remains null. An

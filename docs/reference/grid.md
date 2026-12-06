@@ -847,6 +847,8 @@ grid.filterOperators = { hours: ["gt", "ge", "le"], note: ["startswith"] };
 ```
 
 [[attr:FilterBuilder.operators]] carries the same hook to a standalone dialog.
+The advanced filter lists only the fields the grid may filter; see
+[[attr:FilterBuilder.fields]].
 
 ## attr:Grid.columnMenu
 
@@ -1039,6 +1041,22 @@ grid.expansion = {
   noun: "task",
   limit: 3,
   content: (row) => taskEditor(ctx, row.key, row.entity),
+};
+```
+
+The content need not be an editor. A detail row, such as a fund's benchmarks
+in a nested grid, gives only `view`, and `dispose` to release what it made:
+
+```ts
+grid.expansion = {
+  noun: "fund",
+  content: (row) => {
+    const benchmarks = ctx.collection({ set: "Benchmarks", filter: { op: "eq", field: "fundId", value: row.entity.id } });
+    return {
+      view: html`<aster-grid .ctx=${ctx} .collection=${benchmarks} .label=${"Benchmarks"} .view=${benchmarkView}></aster-grid>`,
+      dispose: () => ctx.release(benchmarks),
+    };
+  },
 };
 ```
 
@@ -1357,12 +1375,13 @@ grid.rules = {
 
 ## attr:Grid.empty
 
-A template shown in place of the rows when the query matches nothing (the
-count is 0). Default: nothing. Say what the person can do, such as clearing a
-filter.
+A template or plain text shown in place of the rows when the query matches
+nothing (the count is 0). Default: nothing, which shows the `empty` label. Say
+what the person can do, such as clearing a filter. In YAML, give text.
 
 ```ts
-grid.empty = html`No time entries match. Clear the filters to see them all.`;
+grid.empty = html`No time entries match. <a href="#time">Clear the filters</a> to see them all.`;
+grid.empty = "No time entries match. Clear the filters to see them all.";
 ```
 
 ## attr:Grid.loading

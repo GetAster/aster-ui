@@ -110,7 +110,7 @@ export class Collection {
     this.#lambda = hasLambda(query.filter);
     this.#related = queryRelatedSets(query, this.type, store.schema);
     this.items = computed(() =>
-      this.#keys.value.map((k) => (k === undefined ? undefined : this.#record(k)?.entity)),
+      this.#keys.value.map((k) => (k === undefined ? undefined : this.record(k)?.entity)),
     );
   }
 
@@ -139,10 +139,11 @@ export class Collection {
   /** A loaded position, including its hidden fields. Reads only that record's signal. */
   recordAt(index: number): StoredRecord | undefined {
     const key = this.#keys.value[index];
-    return key === undefined ? undefined : this.#record(key);
+    return key === undefined ? undefined : this.record(key);
   }
 
-  #record(key: KeyText): StoredRecord | undefined {
+  /** A record by key with this query's computed values merged in. Reads only that record's signal. */
+  record(key: KeyText): StoredRecord | undefined {
     const canonical = this.#store.record(this.query.set, key).value;
     if (!canonical) return undefined;
     const local = this.#results.value.get(key);

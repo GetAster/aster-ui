@@ -25,6 +25,7 @@ export class FilterBuilder extends AsterElement {
   readonly #label = this.prop("Advanced filter");
   readonly #readOnly = this.prop<string | undefined>(undefined);
   readonly #operators = this.prop<((field: Field | undefined) => readonly string[]) | undefined>(undefined);
+  readonly #offered = this.prop<((field: Field, type: EntityType) => boolean) | undefined>(undefined);
   readonly #choices = new Map<string, ChoiceState>();
   readonly #lists = new Map<string, { text: string; encoded: string }>();
   readonly #customRelative = signal<ReadonlySet<string>>(new Set());
@@ -49,6 +50,12 @@ export class FilterBuilder extends AsterElement {
    */
   get operators(): ((field: Field | undefined) => readonly string[]) | undefined { return this.#operators.value; }
   set operators(value: ((field: Field | undefined) => readonly string[]) | undefined) { this.#operators.value = value; }
+  /**
+   * Which fields a condition may choose, given the field and the entity type it
+   * belongs to (the set's own type, or a related condition's target). Default: every non-binary field.
+   */
+  get fields(): ((field: Field, type: EntityType) => boolean) | undefined { return this.#offered.value; }
+  set fields(value: ((field: Field, type: EntityType) => boolean) | undefined) { this.#offered.value = value; }
 
   override focus(options?: FocusOptions): void { this.querySelector<HTMLElement>("[role=combobox], input, button")?.focus(options); }
 
@@ -97,7 +104,7 @@ export class FilterBuilder extends AsterElement {
       const operators = this.#operators.value ? this.#operators.value(field) : filterOperators(field);
       return html`<div class="aster-filter-condition" role="group" aria-label=${name} data-clause=${node.id}>
         <div class="aster-filter-condition-fields">
-          ${this.#choice(`${node.id}-field`, `${name}: field`, node.field, this.#fields(type), (field) => model.change(node.id, { field }), errorId)}
+          ${this.#choice(`${node.id}-field`, `${name}: field`, node.field, this.#fields(type, node.field), (field) => model.change(node.id, { field }), errorId)}
           ${node.field ? this.#choice(`${node.id}-op`, `${name}: test`, operators.includes(node.op) ? node.op : undefined, operators.map((op) => ({ value: op, label: filterOperatorLabel(op) })), (op) => model.change(node.id, { op }), errorId) : nothing}
           ${node.field ? this.#value(node, field, type, name, errorId) : html`<span class="aster-filter-start aster-hint">Choose a field to begin.</span>`}${remove}
         </div>${error}
@@ -125,7 +132,16 @@ export class FilterBuilder extends AsterElement {
     </div>`;
   }
 
-  #fields(type: EntityType | undefined): Option[] { return (type?.fields ?? []).filter((f) => f.type !== "Edm.Binary").map((f) => ({ value: f.name, label: f.title ?? f.name })); }
+  /** Offered fields, plus `current` so a restored clause stays readable. Labels that collide carry the field name. */
+  #fields(type: EntityType | undefined, current?: string): Option[] {
+    if (!type) return [];
+    const offered = this.#offered.value;
+    const fields = type.fields.filter((f) => f.type !== "Edm.Binary" && (f.name === current || !offered || offered(f, type)));
+    const label = (f: Field) => f.title ?? f.name;
+    const counts = new Map<string, number>();
+    for (const f of fields) counts.set(label(f), (counts.get(label(f)) ?? 0) + 1);
+    return fields.map((f) => ({ value: f.name, label: counts.get(label(f))! > 1 && f.title ? `${f.title} (${f.name})` : label(f) }));
+  }
   #field(type: EntityType | undefined, name: string): Field | undefined { return type?.field(name); }
 
   #value(node: FilterCondition, field: Field | undefined, type: EntityType | undefined, name: string, error?: string): View {
@@ -137,7 +153,7 @@ export class FilterBuilder extends AsterElement {
     const change = (text: string) => model.change(node.id, { text });
     let input: View;
     switch (node.mode) {
-      case "field": input = this.#choice(`${node.id}-other`, `${name}: comparison field`, node.other, this.#fields(type).filter((o) => this.#field(type, String(o.value))?.type === field?.type), (other) => model.change(node.id, { other }), error); break;
+      case "field": input = this.#choice(`${node.id}-other`, `${name}: comparison field`, node.other, this.#fields(type, node.other).filter((o) => this.#field(type, String(o.value))?.type === field?.type), (other) => model.change(node.id, { other }), error); break;
       case "relative": {
         const preset = !this.#customRelative.value.has(node.id) && RELATIVE.some((o) => o.value === node.text);
         input = html`${this.#choice(`${node.id}-relative`, `${name}: relative date`, preset ? node.text : "custom", RELATIVE, (v) => {

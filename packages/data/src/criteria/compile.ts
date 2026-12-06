@@ -1,13 +1,13 @@
 import type { EntitySet, EntityType, Field, Schema, Value } from "../schema/model.ts";
 import type { ComputeColumn, Criteria, Query, SortKey } from "./ast.ts";
-import { assertLiteral, CriteriaError, plain } from "./values.ts";
+import { CriteriaError, literal, plain } from "./values.ts";
 
 export { CriteriaError };
 
 /** The OData URL literal for `value` as a `field`-typed value. */
 export function formatLiteral(value: Value, field: Field): string {
   if (value === null) return "null";
-  assertLiteral(value, field);
+  value = literal(value, field);
   switch (field.type) {
     case "Edm.String":
       return `'${(value as string).replaceAll("'", "''")}'`;

@@ -1022,3 +1022,60 @@ test("Sort and Advanced filter icons retain names, tooltips and keyboard opening
   await page.keyboard.press("Escape");
   await expect(advanced).toBeFocused();
 });
+
+test("a grid's empty message may be plain text, from JavaScript or YAML", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  const diagnostics = await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const mockLib = await import("/lib/aster-ui-mock.js" as string);
+    const authoring = lib.defineCompositeRegistry({ models: { empty: lib.defineCompositeModel({ inputs: {}, exports: {}, create: () => ({ values: {} }) }) }, components: lib.asterComponents });
+    const check = (empty: unknown) => authoring.diagnostics({ version: 1, name: "Funds", model: { type: "empty" }, children: { view: { type: "Grid", props: { empty } } }, layout: { child: "view" } }).map((d: { path: string }) => d.path);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Fund: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, name: {} },
+      Container: { $Kind: "EntityContainer", Funds: { $Collection: true, $Type: "Test.Fund" } },
+    } };
+    const mock = await mockLib.createMockService({ metadata, data: { Funds: [] }, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await lib.DataContext.connect(mock.transport);
+    const element = document.createElement("aster-grid") as HTMLElement & Record<string, unknown>;
+    element.id = "funds";
+    element.ctx = ctx;
+    element.set = "Funds";
+    element.label = "Funds";
+    element.view = lib.defaultView(ctx.schema.set("Funds").type);
+    element.empty = "No funds match these filters.";
+    element.style.height = "200px";
+    document.body.append(element);
+    return { text: check("No funds match these filters."), number: check(42) };
+  });
+  expect(diagnostics).toEqual({ text: [], number: ["definition.children.view.props.empty"] });
+  await expect(page.locator("#funds .aster-grid-empty")).toHaveText("No funds match these filters.");
+});
+
+test("a narrow sorted header keeps its label on one line", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const mockLib = await import("/lib/aster-ui-mock.js" as string);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Fund: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, rating: { "@Core.Description": "Analyst rating" } },
+      Container: { $Kind: "EntityContainer", Funds: { $Collection: true, $Type: "Test.Fund" } },
+    } };
+    const mock = await mockLib.createMockService({ metadata, data: { Funds: [{ id: 1, rating: "A" }] }, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await lib.DataContext.connect(mock.transport);
+    const element = document.createElement("aster-grid") as HTMLElement & Record<string, unknown>;
+    element.id = "narrow";
+    element.ctx = ctx;
+    element.set = "Funds";
+    element.label = "Funds";
+    const view = lib.defaultView(ctx.schema.set("Funds").type);
+    element.view = { ...view, columns: view.columns.map((c: { field: string }) => (c.field === "rating" ? { ...c, width: 96 } : c)), sort: [{ field: "rating" }] };
+    element.style.cssText = "display:block; height:200px; width:400px;";
+    document.body.append(element);
+  });
+  const header = page.locator('#narrow .aster-grid-header[data-field="rating"]');
+  await expect(header).toHaveAttribute("aria-sort", "ascending");
+  const label = header.locator(".aster-grid-sort > span");
+  const lines = await label.evaluate((span) => Math.round(span.getBoundingClientRect().height / parseFloat(getComputedStyle(span).lineHeight)));
+  expect(lines).toBe(1);
+  await expect(header.locator(".aster-grid-sort-mark")).toBeVisible();
+});

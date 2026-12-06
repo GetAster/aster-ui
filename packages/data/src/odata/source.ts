@@ -33,6 +33,11 @@ export interface Page {
   readonly estimated?: boolean;
 }
 
+/** An action argument in its JSON wire representation. Use strings for exact Int64 and Decimal values. */
+export type ActionValue = Value | readonly ActionValue[] | { readonly [name: string]: ActionValue | undefined };
+export type ActionParameters = Readonly<Record<string, ActionValue | undefined>>;
+export type ActionResult = Readonly<Record<string, unknown>>;
+
 /** Instance annotation aster-odata writes (`Aster.Data.V1`, alias `AsterData`). */
 const COUNT_ESTIMATED = ["@AsterData.CountEstimated", "@Aster.Data.V1.CountEstimated"];
 
@@ -232,6 +237,39 @@ export class ODataSource {
 
   async get(set: string, key: KeyValues): Promise<StoredRecord> {
     return toRecord(await this.#json("GET", this.#entityUrl(set, key)));
+  }
+
+  /** Calls a declared POST action and returns its JSON envelope, or undefined for HTTP 204. */
+  async action(
+    set: string,
+    name: string,
+    parameters: ActionParameters = {},
+    options: { key?: KeyValues; ifMatch?: string; signal?: AbortSignal } = {},
+  ): Promise<ActionResult | undefined> {
+    options.signal?.throwIfAborted();
+    const type = this.schema.set(set).type;
+    const collection = options.key === undefined;
+    const matches = this.schema.actions?.filter((action) =>
+      (action.bindingType === type.qualifiedName || type.baseTypes?.includes(action.bindingType)) &&
+      action.collection === collection &&
+      (action.name === name || action.qualifiedName === name || action.aliasQualifiedName === name),
+    ) ?? [];
+    const qualifiedNames = new Set(matches.map((action) => action.qualifiedName));
+    if (qualifiedNames.size !== 1) {
+      throw new TypeError(qualifiedNames.size ? `Ambiguous action ${set}/${name}; use its qualified name` : `Unknown action ${set}/${name}`);
+    }
+    const path = options.key === undefined ? encodeURIComponent(set) : this.#entityUrl(set, options.key);
+    const res = await this.#send(
+      "POST", `${path}/${encodeURIComponent(matches[0]!.qualifiedName)}`,
+      JSON.stringify(parameters), { "odata-maxversion": "4.01", ...ifMatch(options.ifMatch) }, options.signal,
+    );
+    if (res.status === 204) return undefined;
+    if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag);
+    const result: unknown = JSON.parse(res.body);
+    if (typeof result !== "object" || result === null || Array.isArray(result)) {
+      throw new TypeError(`Invalid action response for ${set}/${name}; expected a JSON object`);
+    }
+    return result as ActionResult;
   }
 
   async create(set: string, values: Entity): Promise<StoredRecord> {

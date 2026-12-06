@@ -7,7 +7,7 @@ import { Grouping, type GroupingOptions } from "./collection/grouping.ts";
 import { sameQuery, type Aggregate } from "./criteria/compile.ts";
 import type { Query } from "./criteria/ast.ts";
 import { ODataError } from "./odata/errors.ts";
-import { ODataSource, type Deltas, type ODataSourceOptions } from "./odata/source.ts";
+import { ODataSource, type ActionParameters, type ActionResult, type Deltas, type ODataSourceOptions } from "./odata/source.ts";
 import { TrackedQuery, type TrackedQueryDefinition, type TrackOptions } from "./tracked/tracked-query.ts";
 import type { Entity, Schema, Value } from "./schema/model.ts";
 import { keyFromText, keyOf, keyText, keyValues, type KeyText } from "./store/keys.ts";
@@ -52,6 +52,7 @@ export class DataContext {
   readonly #tracked = new Set<TrackedQuery>();
   readonly #reachability = signal<Reachability>("unknown");
   readonly #unsubscribe: (() => void)[] = [];
+  readonly #actionLifetime = new AbortController();
   #disposed = false;
 
   /**
@@ -111,12 +112,13 @@ export class DataContext {
   get liveTracked(): number { return this.#tracked.size; }
 
   /**
-   * Ends this context's service: tracked queries stop, cancel what is in
-   * flight and clear their rows and checkpoints at once. Hosts call it on
+   * Ends this context's service: tracked queries stop and clear their rows and
+   * checkpoints, and in-flight tracked requests and actions are aborted. Hosts call it on
    * logout or account switch; collections are released with `release`.
    */
   dispose(): void {
     this.#disposed = true;
+    this.#actionLifetime.abort();
     for (const stop of this.#unsubscribe.splice(0)) stop();
     for (const t of [...this.#tracked]) t.dispose();
   }
@@ -206,6 +208,21 @@ export class DataContext {
     const record = await this.source.create(set, sent);
     const key = this.store.put(set, record, save(by));
     return { key, record, change: { kind: "create", set, values: sent } };
+  }
+
+  /** Calls a bound action through this context's transport. Pass a key for an entity-bound action. */
+  async action(
+    set: string,
+    name: string,
+    parameters: ActionParameters = {},
+    options: { key?: KeyText; ifMatch?: string; signal?: AbortSignal } = {},
+  ): Promise<ActionResult | undefined> {
+    const lifetime = this.#actionLifetime.signal;
+    return this.source.action(set, name, parameters, {
+      ...(options.key === undefined ? {} : { key: keyFromText(options.key) }),
+      ...(options.ifMatch === undefined ? {} : { ifMatch: options.ifMatch }),
+      signal: options.signal === undefined ? lifetime : AbortSignal.any([lifetime, options.signal]),
+    });
   }
 
   /**

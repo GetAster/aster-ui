@@ -1,6 +1,7 @@
 import type {
   AllowedValue,
   Annotations,
+  BoundAction,
   EdmType,
   EntitySet,
   EntityType,
@@ -91,7 +92,7 @@ function isObject(v: unknown): v is Json {
 }
 
 /** An action or function: CSDL JSON writes it as an array of its overloads. */
-function isOperation(v: unknown): boolean {
+function isOperation(v: unknown): v is Json[] {
   return (
     Array.isArray(v) &&
     v.length > 0 &&
@@ -271,12 +272,35 @@ export function parseCsdl(json: unknown): Schema {
   const typeDrafts = new Map<string, TypeDraft>();
   /** Primitive type definitions by qualified name. */
   const typeDefinitions = new Map<string, Json>();
+  const actions: BoundAction[] = [];
   let containerJson: Json | undefined;
   for (const ns of namespaces) {
-    for (const [name, member] of Object.entries(obj(root[ns], `/${ns}`))) {
+    const members = obj(root[ns], `/${ns}`);
+    const alias = str(members["$Alias"]);
+    for (const [name, member] of Object.entries(members)) {
       if (name.startsWith("$") || name.startsWith("@")) continue;
       const p = `/${ns}/${name}`;
-      if (isOperation(member)) continue;
+      if (isOperation(member)) {
+        for (const overload of member) {
+          if (overload["$Kind"] !== "Action" || overload["$IsBound"] !== true) continue;
+          const parameters = overload["$Parameter"];
+          const binding = Array.isArray(parameters) ? parameters[0] : undefined;
+          if (!isObject(binding)) continue;
+          const type = str(binding["$Type"]);
+          if (type === undefined) continue;
+          const dot = type.lastIndexOf(".");
+          const bindingNamespace = byAlias.get(type.slice(0, dot));
+          if (dot < 0 || bindingNamespace === undefined) continue;
+          actions.push(Object.freeze({
+            name,
+            qualifiedName: `${ns}.${name}`,
+            ...(alias === undefined ? {} : { aliasQualifiedName: `${alias}.${name}` }),
+            bindingType: `${bindingNamespace}.${type.slice(dot + 1)}`,
+            collection: binding["$Collection"] === true,
+          }));
+        }
+        continue;
+      }
       const o = obj(member, p);
       if (o["$Kind"] === "TypeDefinition") typeDefinitions.set(`${ns}.${name}`, o);
       else if (o["$Kind"] === "EntityType") typeDrafts.set(`${ns}.${name}`, { qualified: `${ns}.${name}`, name, namespace: ns, path: p, json: o });
@@ -304,6 +328,7 @@ export function parseCsdl(json: unknown): Schema {
   };
 
   const fieldsByType = new Map<string, Field[]>();
+  const baseTypesByType = new Map<string, readonly string[]>();
   const keysByType = new Map<string, readonly string[]>();
   const navsDraftByType = new Map<string, NavDraft[]>();
   const typeAnnotations = new Map<string, Record<string, unknown>>();
@@ -314,7 +339,11 @@ export function parseCsdl(json: unknown): Schema {
     let rawKey: unknown;
     let keyPath = "";
     const annotations: Record<string, unknown> = {};
-    for (const d of chain(draft).reverse()) {
+    const hierarchy = chain(draft);
+    if (hierarchy.length > 1) {
+      baseTypesByType.set(qualified, Object.freeze(hierarchy.slice(1).map((base) => base.qualified)));
+    }
+    for (const d of hierarchy.reverse()) {
       Object.assign(annotations, annotationsOf(d.json, resolve));
       if (d.json["$Key"] !== undefined) [rawKey, keyPath] = [d.json["$Key"], `${d.path}/$Key`];
       for (const [name, member] of Object.entries(d.json)) {
@@ -465,6 +494,7 @@ export function parseCsdl(json: unknown): Schema {
   const types = new FrozenMap<string, EntityType>();
   const ruleDrafts: { readonly type: EntityType; readonly rules: RecordRule[] }[] = [];
   for (const [qualified, draft] of typeDrafts) {
+    const baseTypes = baseTypesByType.get(qualified);
     const fields = Object.freeze(fieldsByType.get(qualified)!);
     const navigations = Object.freeze(navsByType.get(qualified)!);
     const fieldMap = new Map(fields.map((f) => [f.name, f]));
@@ -477,6 +507,7 @@ export function parseCsdl(json: unknown): Schema {
     const type: EntityType = {
       name: draft.name,
       qualifiedName: qualified,
+      ...(baseTypes === undefined ? {} : { baseTypes }),
       key: Object.freeze([...keysByType.get(qualified)!]),
       fields,
       navigations,
@@ -526,6 +557,7 @@ export function parseCsdl(json: unknown): Schema {
     sets,
     types,
     skipped: Object.freeze(skipped),
+    actions: Object.freeze(actions),
     set(name: string): EntitySet {
       const s = sets.get(name);
       if (!s) throw new SchemaError(`no entity set '${name}'`, `/${containerName}`);
