@@ -4,6 +4,33 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.25
+
+Grids preserve selection colours on white backgrounds and can open the first
+few groups on load. Single-selection tree grids show row highlighting without
+adding pick buttons by default.
+
+### Added
+
+- In `@getaster/elements`, set `features: [{ kind: "group", autoOpen: 2 }]` to
+  open the first two top-level groups. Nested groups start collapsed and a
+  refresh preserves manual collapses. Direct users of `@getaster/data` can set
+  `autoOpen` in `GroupingOptions`.
+
+### Changed
+
+- Tree grids with a shared single `Selection` previously showed in-cell pick
+  buttons when the checkbox column was off. They now show the selected row
+  without those buttons. Set `chrome: { selectionPicks: true }` to keep the
+  previous controls.
+
+### Fixed
+
+- Selected rows, cells, and responsive cards keep their theme colours on
+  white backgrounds. The active cell highlight is visible in cell-selection
+  mode, and forced colours show an outline around the selection.
+
+
 ## 0.5.22
 
 Applications can call server-defined OData actions through their existing data

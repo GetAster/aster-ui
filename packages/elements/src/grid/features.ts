@@ -7,6 +7,7 @@ export type GridFeature =
   | { readonly kind: "sort"; readonly multi?: boolean }
   | { readonly kind: "edit"; readonly mode?: "row" | "cell" }
   | { readonly kind: "select"; readonly appearance?: "row" | "cell"; readonly column?: boolean; readonly deselectOnRepeat?: boolean }
+  | { readonly kind: "group"; readonly autoOpen?: number }
   | { readonly kind: "page" };
 
 
@@ -61,7 +62,7 @@ export function validateFeatures(value: unknown): asserts value is readonly Grid
   for (const entry of value) {
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new TypeError("each feature must be a plain object");
     const kind = (entry as { kind?: unknown }).kind;
-    if (kind !== "sort" && kind !== "edit" && kind !== "select" && kind !== "page") throw new TypeError(`unknown feature kind: ${String(kind)}`);
+    if (kind !== "sort" && kind !== "edit" && kind !== "select" && kind !== "group" && kind !== "page") throw new TypeError(`unknown feature kind: ${String(kind)}`);
     if (seen.has(kind)) throw new TypeError(`feature "${kind}" appears more than once`);
     seen.add(kind);
     switch (kind) {
@@ -80,6 +81,11 @@ export function validateFeatures(value: unknown): asserts value is readonly Grid
         if (appearance !== undefined && appearance !== "row" && appearance !== "cell") throw new TypeError('select.appearance must be "row" or "cell"');
         if (column !== undefined && typeof column !== "boolean") throw new TypeError("select.column must be a boolean");
         if (deselectOnRepeat !== undefined && typeof deselectOnRepeat !== "boolean") throw new TypeError("select.deselectOnRepeat must be a boolean");
+        break;
+      }
+      case "group": {
+        const autoOpen = (entry as { autoOpen?: unknown }).autoOpen;
+        if (autoOpen !== undefined && (typeof autoOpen !== "number" || !Number.isSafeInteger(autoOpen) || autoOpen < 0)) throw new TypeError("group.autoOpen must be a non-negative integer");
         break;
       }
       case "page":

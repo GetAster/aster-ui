@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "66fe4de52be33dc3f07cde3c4e748512bd4c7b0b15c61df24f4e1fbdd9100196"
+      "sha256": "c5baa2977d74c91e4549e1b0f0be331761c8b4eb910feb9dfb6f91bbc53fa174"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "b936caa9c4fa77f92dc386ac96e1fde7582f094027fdf8a40429f47f83cec0c3"
+      "sha256": "fbe6cdd096fe40b6065cab0991d85a14783559138719b95fb927d497c052b9e0"
     },
     {
       "path": "LICENSE",
@@ -971,11 +971,11 @@
     },
     {
       "path": "docs/reference/grid.md",
-      "sha256": "6d07a8cd776fe717b53fbd70b36ef8e0ec69588671d6595e4899334d12f2bc3f"
+      "sha256": "30b7813f0a5308594ded9898423fda822e59cd295927ec6133f96ab86dca9730"
     },
     {
       "path": "docs/reference/grouping.md",
-      "sha256": "9fabfcd9f1f3d888c2b0cb5b7b48bcbeb763f9e9dd16c5a34ab277105cbd2baf"
+      "sha256": "d45b34b914b3c2de9f2c4c4478f1d69c97f322d3adb8c03e0ea7f4139839200b"
     },
     {
       "path": "docs/reference/layout.md",
@@ -1119,7 +1119,7 @@
     },
     {
       "path": "packages/data/src/collection/grouping.ts",
-      "sha256": "e7b7718627cd81be2ae86ce1f23ab523a16fd551cc420647cf5ea0a5246ebe2d"
+      "sha256": "6463ff938e0bcd35882f59f713cbdeebb32d8c217f0cb760fde4a91f2e7e3d9c"
     },
     {
       "path": "packages/data/src/collection/groups.ts",
@@ -1683,7 +1683,7 @@
     },
     {
       "path": "packages/elements/src/composition/builtins.ts",
-      "sha256": "8bfda5d99de603242fbd9d34b025eb291bd0aa24b6187e33e72e8dc68d6fa5a4"
+      "sha256": "358c9b618ab72a60924057d6440ded3794d749b56a52da74f8d7c7a86f63a581"
     },
     {
       "path": "packages/elements/src/composition/command-bar.ts",
@@ -1863,7 +1863,7 @@
     },
     {
       "path": "packages/elements/src/grid/features.ts",
-      "sha256": "6aecfc027f13b2a4e8e660cdb8529f206d3d4dede9db423dadf98dcf4ed66a8f"
+      "sha256": "93dff26b0ca8ff2eeba0c3fb60c5bc2c0cffaeda491eea4359f787779623e36d"
     },
     {
       "path": "packages/elements/src/grid/filters.ts",
@@ -1871,7 +1871,7 @@
     },
     {
       "path": "packages/elements/src/grid/grid.ts",
-      "sha256": "8093b97906ed8f70274a3f002f984090d0876a51e2db934e5f2cff37c98d86ed"
+      "sha256": "8bf8e4620c9e8851c0d4ee6fd64d5d7545db30d423867f88c2c3787cf7dea6b0"
     },
     {
       "path": "packages/elements/src/grid/header.ts",
@@ -2039,7 +2039,7 @@
     },
     {
       "path": "packages/elements/src/styles/elements.css",
-      "sha256": "d9f7f705973e938c055e57f682e5ed447889768cfef3a0ce6073edf20269d8e2"
+      "sha256": "00c8ad73560f2f6bfbf3740d5402f2432ae13af1b2eaddb0de158e54218cb992"
     },
     {
       "path": "packages/elements/src/styles/field-selection.css",
@@ -2167,7 +2167,7 @@
     },
     {
       "path": "packages/elements/test/features.test.ts",
-      "sha256": "aefacd9206829070f0ae55dae2726563885d154b91b177f486ed427cf1364310"
+      "sha256": "f73ec827eaf433b2df96baced0380b207ed7dbe7813d0655aa8367b2d945c95c"
     },
     {
       "path": "packages/elements/test/field-selection.test.ts",
@@ -2887,7 +2887,7 @@
     },
     {
       "path": "tests/e2e/appearance.spec.ts",
-      "sha256": "a54da9b1aae82c7a445c21f881f3d18cdd7d342109deb7b1589c03e1a7d5ea22"
+      "sha256": "b2f1afbdfc2820b7a1831f181070cfb875153994b801b1228eaec47234eff063"
     },
     {
       "path": "tests/e2e/appearance.ts",
@@ -2915,7 +2915,7 @@
     },
     {
       "path": "tests/e2e/composition-controls.spec.ts",
-      "sha256": "d20b475b1ad358efacf73dd2b18b63d5be794066ee3741e9cc82a42365e80335"
+      "sha256": "073d513bb3d2a3374120194e4f26028c4ef9f27d6cdf61debddbbb363dded145"
     },
     {
       "path": "tests/e2e/composition.spec.ts",
@@ -3287,7 +3287,7 @@
     },
     {
       "path": "tests/e2e/grid-p1.spec.ts",
-      "sha256": "4d1175d8339f4d791034db7323dd031ded37e7796c18c8cbe5b4a0496827ce99"
+      "sha256": "7b3dcc27b7d0558f55f994f1c25c53be59561b582ec3cb53b1c682c6954c91d6"
     },
     {
       "path": "tests/e2e/grid-policy.spec.ts",
@@ -3711,7 +3711,7 @@
     },
     {
       "path": "tests/integration/grouping.test.ts",
-      "sha256": "b73f647c112ecaa6ef69bf6524cb0b34cddacfe0cd6542da860af8017bd1f99e"
+      "sha256": "39b8048638d7d3dceb9c3091b98d2d528005b8c83dd9832a6c9fe9957c27f695"
     },
     {
       "path": "tests/integration/markers.test.ts",

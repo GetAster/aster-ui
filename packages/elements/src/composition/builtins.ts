@@ -137,6 +137,7 @@ const gridChrome = t.object({
   filterRow: t.optional(checked<"auto" | boolean>('true, false or "auto"', v => v === "auto" || typeof v === "boolean")),
   headerMenu: t.optional(t.boolean),
   pagingBar: t.optional(t.boolean),
+  selectionPicks: t.optional(t.boolean),
 });
 const countText = t.object({ text: t.string });
 const toolbarCount = t.custom<NonNullable<GridToolbar["count"]>>("boolean or count text",

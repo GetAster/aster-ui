@@ -68,9 +68,9 @@ const grid = (page: Page) => page.locator("#e2e-appearance");
 const rows = (page: Page) => grid(page).locator(".aster-grid-row[data-key]:not(.aster-grid-group)");
 const header = (page: Page, field: string) => grid(page).locator(`.aster-grid-header[data-field="${field}"]`);
 
-async function mount(page: Page): Promise<void> {
+async function mount(page: Page, groupAutoOpen = 0): Promise<void> {
   await page.goto("/playground/composition.html");
-  await page.evaluate(async (fixture) => {
+  await page.evaluate(async ({ fixture, groupAutoOpen }) => {
     const lib = await import("/lib/aster-ui.js" as string);
     const mockLib = await import("/lib/aster-ui-mock.js" as string);
     const mock = await mockLib.createMockService({ ...fixture, wasm: new URL("/lib/odata_mock.wasm", location.href) });
@@ -82,15 +82,72 @@ async function mount(page: Page): Promise<void> {
     element.label = "Records";
     element.style.cssText = "display:block; height:420px; width:980px;";
     element.view = lib.defaultView(ctx.schema.set("AppearanceRecords").type);
+    if (groupAutoOpen > 0) {
+      element.features = [{ kind: "group", autoOpen: groupAutoOpen }];
+      element.view = { ...(element.view as object), groupBy: "status" };
+    }
     document.body.append(element);
     (globalThis as unknown as { e2e: unknown }).e2e = { ctx, grid: element, mock, lib };
-  }, FIXTURE);
+  }, { fixture: FIXTURE, groupAutoOpen });
   await expect(rows(page).first()).toBeVisible();
 }
 
 function record(page: Page, name: string): Locator {
   return rows(page).filter({ hasText: name });
 }
+
+test("the group feature opens just the first group when the grid loads", async ({ page }) => {
+  await mount(page, 1);
+  const groups = grid(page).locator(".aster-grid-group");
+  await expect(groups).toHaveCount(3);
+  await expect(groups.first()).toHaveAttribute("aria-expanded", "true");
+  await expect(grid(page).locator('.aster-grid-group[aria-expanded="true"]')).toHaveCount(1);
+  await expect(rows(page)).toHaveCount(1);
+  await groups.first().getByRole("gridcell").click();
+  await expect(groups.first()).toHaveAttribute("aria-expanded", "false");
+  await expect(rows(page)).toHaveCount(0);
+});
+
+test("blue selection and neutral cell colours keep their hue on a white surface", async ({ page }) => {
+  await mount(page);
+  await grid(page).evaluate((element) => {
+    element.style.setProperty("--aster-surface", "#ffffff");
+    element.style.setProperty("--aster-accent-soft", "#e2edf4");
+    element.style.setProperty("--aster-text-3", "#606870");
+    (element as HTMLElement & Record<string, unknown>).presentation = {
+      columns: { status: { valueMap: { paused: { label: "Paused", tone: "neutral" } } } },
+    };
+  });
+  const colour = (locator: Locator) => locator.evaluate((element) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = getComputedStyle(element).backgroundColor;
+    ctx.fillRect(0, 0, 1, 1);
+    const [red, , blue] = ctx.getImageData(0, 0, 1, 1).data;
+    return blue! - red!;
+  });
+  const spring = record(page, "Spring launch");
+  const name = spring.locator(".aster-grid-cell[data-label='Name']");
+  await name.click();
+  await expect(spring).toHaveAttribute("aria-selected", "true");
+  expect(await colour(name)).toBeGreaterThan(0);
+  const neutral = record(page, "Brand refresh").locator('.aster-grid-cell[data-tone="neutral"]');
+  expect(await colour(neutral)).toBeGreaterThan(0);
+
+  await grid(page).evaluate((element) => {
+    (element as HTMLElement & Record<string, unknown>).selectionAppearance = "cell";
+  });
+  await expect(name).toHaveAttribute("data-selected-cell", "");
+  expect(await colour(name)).toBeGreaterThan(0);
+
+  await grid(page).evaluate((element) => {
+    (element as HTMLElement & Record<string, unknown>).selectionAppearance = "row";
+    element.style.width = "480px";
+  });
+  await expect(spring).toHaveCSS("display", "block");
+  expect(await colour(spring)).toBeGreaterThan(0);
+});
 
 test("an unconfigured grid keeps today's titles, alignment, formatting and labels", async ({ page }) => {
   await mount(page);

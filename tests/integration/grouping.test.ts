@@ -55,6 +55,21 @@ test("three levels load lazily; every prefix has its own exact totals and identi
   } finally { g.dispose(); }
 });
 
+test("initial opening is bounded by group count and preserves a later manual collapse", async () => {
+  const g = ctx.grouping({ set: "Items", orderBy: [{ field: "region", descending: true }] }, ["region", "state"], [], { autoOpen: 1 });
+  try {
+    await ready(g);
+    expect(headers(g).filter((row) => row.expanded).map((row) => row.path)).toEqual([["B"]]);
+    expect(headers(g).filter((row) => row.level === 2).map((row) => row.path)).toEqual([["B", "off"], ["B", "on"]]);
+    expect(requests.filter((r) => r.url.startsWith("Items?") && !r.url.includes("$apply"))).toHaveLength(0);
+
+    g.collapse(header(g, ["B"]).id);
+    await g.retry();
+    expect(g.open.value.size).toBe(0);
+    expect(headers(g).map((row) => row.path)).toEqual([["B"], ["A"], [null]]);
+  } finally { g.dispose(); }
+});
+
 test("leaf pages are bounded and collapse releases descendants while preserving other open branches", async () => {
   const g = ctx.grouping({ set: "Items", orderBy: [{ field: "id" }] }, ["region", "state"], aggregates, { pageSize: 1, keepPages: 1 });
   try {

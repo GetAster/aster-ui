@@ -1015,7 +1015,7 @@
   .aster-list-edit-read { display: block; min-width: 0; padding: var(--aster-row-y) 0; overflow-wrap: anywhere; }
   .aster-list-edit-row[data-removing] .aster-list-edit-read { text-decoration: line-through; color: var(--aster-text-3); }
   .aster-list-edit[data-rows] .aster-list-edit-row[data-id]:hover { background: oklch(from var(--aster-text) l c h / .025); }
-  .aster-list-edit[data-rows] .aster-list-edit-row[aria-selected="true"] { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-surface)); }
+  .aster-list-edit[data-rows] .aster-list-edit-row[aria-selected="true"] { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
   .aster-list-edit[data-rows] .aster-list-edit-row[data-id]:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   @media (forced-colors: active) {
     .aster-list-edit[data-rows] .aster-list-edit-row[aria-selected="true"] { border-inline-start-color: Highlight; }
@@ -1340,14 +1340,18 @@
   }
   .aster-grid-cell[data-frozen] { position: sticky; z-index: 1; }
   .aster-grid-cell[data-frozen]:last-of-type, .aster-grid-cell[data-frozen]:has(+ :not([data-frozen])) { box-shadow: 1px 0 0 var(--aster-rule); }
-  .aster-grid-row[aria-selected="true"] > .aster-grid-cell { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-surface)); }
+  .aster-grid-row[aria-selected="true"] > .aster-grid-cell { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
   /* Cell selection: mark the active column instead of the whole row. */
-  .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"] > .aster-grid-cell { background: var(--aster-surface); }
-  .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-cell[data-selected-cell] { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-surface)); }
-  .aster-grid-cell[data-tone="positive"] { background: color-mix(in oklch, var(--aster-positive) 9%, var(--aster-surface)); }
-  .aster-grid-cell[data-tone="caution"] { background: color-mix(in oklch, var(--aster-caution) 9%, var(--aster-surface)); }
-  .aster-grid-cell[data-tone="negative"] { background: color-mix(in oklch, var(--aster-negative) 9%, var(--aster-surface)); }
-  .aster-grid-cell[data-tone="neutral"] { background: color-mix(in oklch, var(--aster-text-3) 9%, var(--aster-surface)); }
+  .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"] > .aster-grid-cell:not([data-selected-cell]) { background: var(--aster-surface); }
+  .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-cell[data-selected-cell] { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
+  @media (forced-colors: active) {
+    .aster-grid-scroll[data-selection-appearance="row"] .aster-grid-row[aria-selected="true"],
+    .aster-grid-cell[data-selected-cell] { outline: 2px solid Highlight; outline-offset: -2px; }
+  }
+  .aster-grid-cell[data-tone="positive"] { background: color-mix(in srgb, var(--aster-positive) 9%, var(--aster-surface)); }
+  .aster-grid-cell[data-tone="caution"] { background: color-mix(in srgb, var(--aster-caution) 9%, var(--aster-surface)); }
+  .aster-grid-cell[data-tone="negative"] { background: color-mix(in srgb, var(--aster-negative) 9%, var(--aster-surface)); }
+  .aster-grid-cell[data-tone="neutral"] { background: color-mix(in srgb, var(--aster-text-3) 9%, var(--aster-surface)); }
   /* The selection column: a leading, always-present track of its own. */
   .aster-grid-cell.aster-grid-select {
     grid-column: 1; position: sticky; left: 0; z-index: 1; display: grid; place-items: center; padding: 0;
@@ -1492,7 +1496,7 @@
     /* The card, not its cells, carries the row's background, so selection and drop targets cover its padding too. */
     .aster-grid-row:not(.aster-grid-head) { background: var(--aster-surface); }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell { background: none; }
-    .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-surface)); }
+    .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
     .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: var(--aster-surface); }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell.aster-grid-select { position: static; box-shadow: none; padding: 3px 0; }
     .aster-grid-row[data-key]:has(> .aster-grid-select) {

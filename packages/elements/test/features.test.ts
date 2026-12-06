@@ -56,6 +56,8 @@ describe("grid features", () => {
     expect(() => validateFeatures([{ kind: "select", column: "yes" }])).toThrow("select.column must be a boolean");
     expect(() => validateFeatures([{ kind: "select", deselectOnRepeat: "yes" }])).toThrow("select.deselectOnRepeat must be a boolean");
     expect(() => validateFeatures([{ kind: "select", deselectOnRepeat: true }])).not.toThrow();
+    expect(() => validateFeatures([{ kind: "group", autoOpen: 2 }])).not.toThrow();
+    expect(() => validateFeatures([{ kind: "group", autoOpen: -1 }])).toThrow("group.autoOpen must be a non-negative integer");
     expect(() => validateFeatures([{ kind: "sort" }, { kind: "edit" }, { kind: "page" }])).not.toThrow();
   });
 });

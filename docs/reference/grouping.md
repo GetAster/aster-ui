@@ -6,6 +6,7 @@ final-level groups create record collections. The same data model is available
 to other components through [[method:DataContext.grouping]].
 
 ```ts
+grid.features = [{ kind: "group", autoOpen: 2 }];
 grid.view = { ...grid.view!, groupBy: ["platform", "online", "site"] };
 grid.summaries = [{ method: "count" }, { field: "cost", method: "sum" }];
 ```
@@ -33,8 +34,11 @@ The grid retains at most four 100-record pages per open leaf, subject to the
 collection's visible-page protection. Collapsing a parent releases its child
 queries, leaf pages and descendant open state. Sort/filter changes follow the
 query without rebuilding the model; groups that cease to exist are pruned.
-Changing grouping fields/order creates a fresh collapsed model. Open paths are
-local interaction state and are not saved with the view.
+Changing grouping fields or their order creates a fresh model. The example opens
+the first two top-level groups once, when their headers load. Nested groups and
+any remaining top-level groups start collapsed. With no `group` feature, all
+groups start collapsed. Open paths are local interaction state and are not
+saved with the view.
 
 Grouping remains an owned-grid mode: borrowed collection/selection bindings and
 self-referencing tree mode do not combine with grouping. CSV exports the captured
@@ -54,7 +58,8 @@ the consuming component closes. All writes still go through the data context.
 - `query`: a query or reactive query signal for one entity set.
 - `fields`: distinct metadata property names in outer-to-inner order; nonempty.
 - `aggregates`: server aggregate field/method/alias specifications, default `[]`.
-- `options`: leaf collection paging options, default page size 100 and keep 20.
+- `options`: leaf collection paging and initial expansion. See
+  [[object:GroupingOptions]].
 
 Returns a new [[class:Grouping]]. Counts and totals use the same filter, including
 base/related criteria. Only opening final groups requests records. Numeric
@@ -227,3 +232,6 @@ Zero-based position in the leaf collection for paging and record lookup.
 
 Leaf collection `pageSize` and `keepPages`, as described by
 [[object:CollectionOptions]]. The budget is per open leaf; collapsing releases it.
+`autoOpen` is the number of top-level groups to expand in query order after the
+first successful root response. It defaults to zero and accepts non-negative
+integers. It applies once per model, so a later refresh keeps manual collapses.

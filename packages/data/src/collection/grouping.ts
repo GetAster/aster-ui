@@ -12,6 +12,8 @@ export interface GroupingOptions {
   readonly pageSize?: number;
   /** Pages retained per open leaf, default 20. */
   readonly keepPages?: number;
+  /** Number of top-level groups to open on the first successful load, default 0. */
+  readonly autoOpen?: number;
 }
 
 /** A group header in the visible hierarchy. IDs are opaque and local to this grouping. */
@@ -82,6 +84,8 @@ export class Grouping {
 
   constructor(ctx: GroupingContext, query: Query | ReadonlySignal<Query>, fields: readonly string[], aggregates: readonly Aggregate[] = [], options: GroupingOptions = {}) {
     if (!fields.length || new Set(fields).size !== fields.length || fields.some((f) => !f)) throw new Error("Grouping needs distinct nonempty fields");
+    let autoOpen = options.autoOpen ?? 0;
+    if (!Number.isSafeInteger(autoOpen) || autoOpen < 0) throw new TypeError("autoOpen must be a non-negative integer");
     this.#ctx = ctx;
     this.fields = [...fields];
     this.#query = "set" in query ? signal(query) : query;
@@ -105,6 +109,13 @@ export class Grouping {
         if (!parent || (rows && !rows.some((r) => idOf([...branch.path.slice(0, -1), r.value]) === id))) gone.push(id);
       }
       if (gone.length) untracked(() => batch(() => { for (const id of gone) this.collapse(id); }));
+      const initial = autoOpen > 0 ? this.root.rows.value : undefined;
+      if (initial === undefined) return;
+      const opening = initial.slice(0, autoOpen);
+      autoOpen = 0;
+      untracked(() => batch(() => {
+        for (const row of opening) void this.expand(idOf([row.value])).catch(() => {});
+      }));
     });
   }
 

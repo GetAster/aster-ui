@@ -120,6 +120,7 @@ import {
 import { filterOperatorLabel } from "../rule/operators.ts";
 import {
   editMode as featureEditMode,
+  feature,
   multiSort as featureMultiSort,
   paged as featurePaged,
   selectionAppearance as featureSelectionAppearance,
@@ -151,7 +152,7 @@ export interface GridCsvOptions extends Omit<CsvOptions, "keys"> {
   readonly scope?: "query" | "selection";
 }
 
-/** Which grid chrome is shown. Every option preserves today's full grid by default. */
+/** Which grid chrome is shown. */
 export interface GridChrome {
   /** The toolbar above the table. Default `true`; hide it with `showToolbar`. */
   readonly toolbar?: boolean;
@@ -163,6 +164,8 @@ export interface GridChrome {
   readonly headerMenu?: boolean;
   /** The paging bar. Default `true`; shown only when a `page` feature is configured. */
   readonly pagingBar?: boolean;
+  /** In-cell controls for shared selection. Defaults to hidden for single selection in tree grids and shown otherwise. */
+  readonly selectionPicks?: boolean;
 }
 
 /** Which controls the toolbar shows. Standard controls default to on. */
@@ -793,6 +796,11 @@ export class Grid extends AsterElement {
   /** Whether selection gets a leading checkbox column. */
   #selectionColumnOn(): boolean {
     return featureSelectionColumn(this.#features.value) && this.#selectionAllowed();
+  }
+
+  #selectionPicksOn(selection: Selection | undefined): boolean {
+    return selection !== undefined && this.#selectionAllowed()
+      && (this.#chrome.value.selectionPicks ?? (!this.#treeOptions.value || selection.multiple));
   }
 
   /** How selected records are highlighted. */
@@ -1641,7 +1649,11 @@ export class Grid extends AsterElement {
   #setChrome(v: GridChrome): void {
     if (!v || typeof v !== "object" || Array.isArray(v)) throw new TypeError("chrome must be an object");
     if (v.filterRow !== undefined && v.filterRow !== "auto" && typeof v.filterRow !== "boolean") throw new TypeError('chrome.filterRow must be true, false or "auto"');
+    if (v.selectionPicks !== undefined && typeof v.selectionPicks !== "boolean") throw new TypeError("chrome.selectionPicks must be a boolean");
+    const selection = this.#selection.peek();
+    const hadPicks = this.#selectionPicksOn(selection) && !this.#selectionColumnOn();
     this.#chrome.value = { ...v };
+    if (hadPicks && !this.#selectionPicksOn(selection)) this.#restoreSelectionFocus();
     // The active cell cannot stay on a row that is no longer reachable.
     const { row, col } = this.#active.peek();
     const header = this.#chrome.value.header !== false;
@@ -1951,6 +1963,7 @@ export class Grid extends AsterElement {
     const selectedKeys = selection?.keys.value ?? [];
     const selected = this.#selected.value;
     const selectColumn = this.#selectionColumnOn();
+    const selectionPicks = !selectColumn && this.#selectionPicksOn(selection);
     const showTreeGrip = this.#treeHasMoveControls();
     const canMoveRows = showTreeGrip && this.#editEnabled();
     const leading = selectColumn ? 1 : 0;
@@ -2104,7 +2117,7 @@ export class Grid extends AsterElement {
                       showTreeGrip && entity && item.node.key !== undefined
                         ? this.#treeGrip(item.node, activeCell.row === i, !canMoveRows || edit !== undefined)
                         : nothing) : nothing}
-                    ${col === 0 && key !== undefined && selection && !selectColumn && this.#selectionAllowed() ? html`<div class="aster-grid-selection-value">
+                    ${col === 0 && key !== undefined && selectionPicks ? html`<div class="aster-grid-selection-value">
                       ${this.#selectionControl(key, entity, selectedKeys, stored?.hidden)}<div class="aster-grid-selection-content">${content}</div>
                     </div>` : content}
                   </div>`;
@@ -3689,7 +3702,8 @@ export class Grid extends AsterElement {
       this.#groupSummaryConfig = summaries;
       if (ctx && set && fields.length) {
         const query = computed(() => this.#query(set, this.#view.value ?? { columns: [], sort: [], filters: {}, frozen: 0 }, this.#base.value, this.#sortPaths.value));
-        this.#grouping = ctx.grouping(query, fields, this.#aggregates(summaries), { pageSize: 100, keepPages: 4 });
+        const autoOpen = feature(this.#features.peek(), "group")?.autoOpen ?? 0;
+        this.#grouping = ctx.grouping(query, fields, this.#aggregates(summaries), { pageSize: 100, keepPages: 4, autoOpen });
       }
       this.#version.value++;
     });
@@ -4378,10 +4392,12 @@ export class Grid extends AsterElement {
       case "Enter":
       case "F2": {
         if (item.kind !== "row" || item.key === undefined) return;
-        if (e.key === "F2" && this.#selectionAllowed() && this.#selection.peek() && (!this.#editEnabled() || e.shiftKey)) {
+        const selection = this.#selection.peek();
+        const selectColumn = this.#selectionColumnOn();
+        if (e.key === "F2" && selection && (selectColumn || this.#selectionPicksOn(selection)) && (!this.#editEnabled() || e.shiftKey)) {
           e.preventDefault();
           this.#selectionInside.value = item.key;
-          const pick = this.#selectionColumnOn() ? ".aster-grid-select input" : ".aster-grid-pick";
+          const pick = selectColumn ? ".aster-grid-select input" : ".aster-grid-pick";
           queueMicrotask(() => this.querySelector<HTMLElement>(`.aster-grid-row[data-key="${CSS.escape(item.key!)}"] ${pick}`)?.focus());
           return;
         }

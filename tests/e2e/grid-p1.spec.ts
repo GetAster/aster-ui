@@ -739,7 +739,7 @@ interface TaskRow { id: number; title: string; parentId: number | null }
  * A small tree over the composition page's data layer: seven tasks at three
  * levels, with the grid's tree options configured before it connects.
  */
-async function treeGrid(page: Page, tree: Record<string, unknown> = {}, props: Record<string, unknown> = {}, shared: boolean | { ordered?: number } = false) {
+async function treeGrid(page: Page, tree: Record<string, unknown> = {}, props: Record<string, unknown> = {}, shared: boolean | { multiple?: boolean; ordered?: number } = false) {
   await page.goto("/playground/composition.html");
   await page.waitForFunction(() => (globalThis as { compositionDemo?: unknown }).compositionDemo !== undefined);
   await page.evaluate(async ([treeOptions, extra, withSelection]) => {
@@ -793,7 +793,7 @@ async function treeGrid(page: Page, tree: Record<string, unknown> = {}, props: R
       const flat = ctx.collection({ set: "Tasks" });
       await flat.loadAll();
       const selection = new (lib as unknown as { Selection: new (store: object, collection: object, options: object) => unknown }).Selection(ctx.store, flat, {
-        multiple: true,
+        multiple: typeof withSelection === "object" ? withSelection.multiple ?? true : true,
         ...(typeof withSelection === "object" && withSelection.ordered !== undefined
           ? { ordered: true, maxOrdered: withSelection.ordered }
           : {}),
@@ -876,6 +876,48 @@ test("tree dropOnLeaves false refuses a drop on a leaf, and accepts a folder", a
 
   await dragTreeRow(page, 4, 1);
   await expect.poll(async () => (await treeData(page)).find((task) => task.id === 4)?.parentId).toBe(1);
+});
+
+test("revealing a child selects it in an owned tree grid", async ({ page }) => {
+  const table = await treeGrid(page);
+  expect(await table.evaluate((element) =>
+    (element as unknown as { reveal(key: string): Promise<boolean> }).reveal("[2]"))).toBe(true);
+  await expect(treeRow(page, 2)).toHaveAttribute("aria-selected", "true");
+});
+
+test("a single shared tree selection highlights rows and makes pick buttons opt-in", async ({ page }) => {
+  const table = await treeGrid(page, {}, {}, { multiple: false });
+  const child = treeRow(page, 2);
+  const scroll = table.locator(".aster-grid-scroll");
+  expect(await table.evaluate(async (element) => {
+    const grid = element as unknown as { reveal(key: string): Promise<boolean>; selection: { select(key: string): void } };
+    if (!await grid.reveal("[2]")) return false;
+    grid.selection.select("[2]");
+    return true;
+  })).toBe(true);
+  await expect(child).toHaveAttribute("aria-selected", "true");
+  await expect(table.locator(".aster-grid-pick, .aster-grid-select")).toHaveCount(0);
+
+  await treeRow(page, 7).getByText("Child A2", { exact: true }).click();
+  await expect(treeRow(page, 7)).toHaveAttribute("aria-selected", "true");
+  await scroll.press("ArrowUp");
+  await scroll.press("Space");
+  await expect(child).toHaveAttribute("aria-selected", "true");
+
+  await table.evaluate((element) => {
+    (element as unknown as { chrome: { selectionPicks: boolean } }).chrome = { selectionPicks: true };
+  });
+  const pick = child.getByRole("button", { name: "Select Child A1" });
+  await scroll.press("F2");
+  await expect(pick).toBeFocused();
+  await table.evaluate((element) => {
+    (element as unknown as { chrome: { selectionPicks: boolean } }).chrome = { selectionPicks: false };
+  });
+  await expect(table.locator(".aster-grid-pick")).toHaveCount(0);
+  await expect(scroll).toBeFocused();
+  await expect(child).toHaveAttribute("aria-selected", "true");
+  await page.emulateMedia({ forcedColors: "active" });
+  await expect(child).toHaveCSS("outline-width", "2px");
 });
 
 test("cascadeSelection applies picks to loaded descendants and settles ancestors", async ({ page }) => {

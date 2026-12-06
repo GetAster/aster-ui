@@ -62,8 +62,9 @@ later buttons, and support Alt+Up/Down. Over-limit changes are rejected in full
 and announced. F2 enters selection buttons on a read-only table; Shift+F2 does
 so on an editable table, whose ordinary F2 retains inline editing. Escape
 returns to grid navigation. Visible pick buttons also support touch.
-[[attr:Grid.selectionColumn]] replaces the pick buttons with a leading checkbox
-column; [[attr:Grid.selectionAppearance]] chooses row or cell highlighting.
+[[attr:GridChrome.selectionPicks]] controls in-cell buttons, and
+[[attr:Grid.selectionColumn]] gives selection a leading checkbox column.
+[[attr:Grid.selectionAppearance]] chooses row or cell highlighting.
 
 The borrowed binding supports flat rows. Grouped grids and an explicit
 `collection` throw with tree or grouped data. A tree grid may share a
@@ -250,6 +251,7 @@ which keeps today's behaviour. One descriptor per kind is allowed.
 | `{ kind: "sort" }` | `multi` | `multiSort` | `multi: true` |
 | `{ kind: "edit" }` | `mode`: `"row"` or `"cell"` | `editMode` | `"row"` |
 | `{ kind: "select" }` | `appearance`, `column`, `deselectOnRepeat` | `selectionAppearance`, `selectionColumn` | `"row"`, no column, keep selection on repeat |
+| `{ kind: "group" }` | `autoOpen` | — | `0` |
 | `{ kind: "page" }` | — | — | off (infinite scroll) |
 
 `multiSort: false` makes every sort action replace the sort instead of adding
@@ -611,7 +613,9 @@ const controls = (row: RowState): RowControl[] =>
 
 Only for a tree grid (`tree` set). It calls [[method:Tree.reveal]], which opens
 each ancestor and loads pages of each level until the row exists, then makes
-the row active (and so selected) and scrolls it to the top of the viewport.
+the row active and scrolls it to the top of the viewport. In owned-data mode
+this selects the row when selection is allowed. With a shared
+[[class:Selection]], call `selection.select(key)` separately.
 
 - `key`: the record's key.
 
@@ -684,9 +688,9 @@ toolbar's name ("Time entries view"). Give every grid one. Default `""`.
 
 ## attr:Grid.chrome
 
-A [[object:GridChrome]]: which chrome the grid shows. Every field is optional;
-omitting it keeps today's grid. Default `{}`. Reactive; setting it re-renders
-the grid and moves the active cell off a row that was hidden.
+A [[object:GridChrome]]: which chrome the grid shows. Every field is optional
+and uses its documented default when omitted. Default `{}`. Setting it
+re-renders the grid and moves the active cell off a row that was hidden.
 
 ```ts
 grid.chrome = { toolbar: false, header: false, filterRow: "auto", pagingBar: true };
@@ -730,6 +734,18 @@ Whether the paging bar is shown. Default `true`. The bar appears only in paged
 mode — when [[type:GridFeature]] has a `page` descriptor and the grid is flat;
 without one the grid loads rows as they scroll and renders no bar. Hiding the
 bar does not leave paged mode: one page at a time still loads and shows.
+
+## attr:GridChrome.selectionPicks
+
+Shows in-cell pick buttons for a shared [[class:Selection]] when selection is
+allowed and the leading checkbox column is off. Single-selection tree grids
+default to row highlighting without pick buttons. In forced colours, an outline
+marks the selection. Flat grids and trees with
+multiple selection keep their pick buttons by default. Set `selectionPicks: true`
+to show the buttons in a single-selection tree, or `false` to hide them on any
+grid. Row click, Space and programmatic selection still work when the buttons
+are hidden. The leading checkbox column is configured separately through
+[[attr:Grid.selectionColumn]].
 
 ## attr:Grid.toolbar
 
@@ -1214,6 +1230,11 @@ One descriptor: how a capability behaves, never whether it is enabled.
   with `fallback: false`. Click the selected row or its selection control,
   or press Space on the focused selected row, to clear the selection.
   Keyboard focus stays on the row. The option defaults to `false`.
+- `{ kind: "group", autoOpen?: number }`: open the first `autoOpen` top-level
+  groups in query order after a new grouping model loads. Set it before the
+  grid applies the grouping. The count must be a non-negative integer and
+  defaults to `0`. Nested groups start collapsed. Refreshing, sorting or
+  filtering an existing grouping does not repeat the initial opening.
 - `{ kind: "page" }`: load and show one page at a time instead of scrolling
   through the set, with the paging bar [[attr:GridChrome.pagingBar]] controls;
   [[attr:Grid.pageSize]] sets its size. Flat grids only; a grouped or tree
@@ -1543,11 +1564,18 @@ selection export.
 An optional shared [[class:Selection]], default `undefined`. With it, `multiple`,
 `ordered` and `maxOrdered` govern picks; focus is separate. Its collection supplies
 the binding if `collection` is omitted. In a tree grid it must be over the same
-entity set and supplies selection state only, not the data binding; the tree
-keeps its own level collections (see [[attr:GridTree.cascadeSelection]]). The grid
-publishes the same selection values/hidden markers as TileGrid plus `view` and
+entity set, backed by a flat collection whose query includes every row the user
+can select. Use a flat collection that includes descendants when they are
+selectable. A tree level's collection only contains siblings at that level.
+The tree keeps its own level collections (see [[attr:GridTree.cascadeSelection]]).
+The grid publishes the same selection values and hidden markers as TileGrid plus `view` and
 `total`. Without a selection, a borrowed grid does not choose records. Existing
 owned grids keep their active-row selection behavior.
+
+To restore a shared selection in a tree grid, use [[method:Grid.reveal]] to
+open the path and call `selection.select(key)` once the flat collection has
+loaded the key. For an owned tree grid, `grid.reveal(key)` is enough to select
+the row when selection is allowed.
 
 ## attr:Grid.activeKey
 
@@ -2222,7 +2250,8 @@ an always-false filter until repaired or cleared. See [advanced filtering](filte
 A field name or ordered array of field names, outermost first. Absent or an empty
 array means no grouping. Existing single-field saved views remain valid. Names
 must be distinct, nonempty metadata properties. A new field order starts with
-every group collapsed. The header menu adds/removes levels; toolbar controls
+every group collapsed by default. Use the `group` feature's `autoOpen` to open
+the first few top-level groups. The header menu adds/removes levels; toolbar controls
 remove or reorder them. Grouping is ignored by a self-referencing tree grid.
 See [multi-level grouping](grouping.md) for paging, summaries and keyboard use.
 
