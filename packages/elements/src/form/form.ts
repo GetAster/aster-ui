@@ -10,6 +10,7 @@ import type { LabelPosition } from "../field/bound-field.ts";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import "../field/field.ts";
 import "../section/section.ts";
+import { maskedValueError, type MaskedText } from "../field/text-config.ts";
 import { controlFor, type FormControl } from "./controls.ts";
 import type { RadioConfig } from "../radio/config.ts";
 import {
@@ -45,6 +46,10 @@ export interface FormField {
   readonly hint?: string;
   /** Placeholder text, for the controls that have one. */
   readonly placeholder?: string;
+  /** Masks a single-line text field, with an optional reveal button. */
+  readonly masked?: MaskedText;
+  /** Browser autocomplete tokens for text fields. */
+  readonly autocomplete?: string;
   /** Buttons for a text field or tree picker. */
   readonly actions?: readonly FieldAction[];
   /** Restricts this host field to read-only. */
@@ -321,6 +326,8 @@ export class Form extends AsterElement {
       hint: configured?.hint,
       placeholder: configured?.placeholder,
       actions: configured?.actions,
+      masked: configured?.masked,
+      autocomplete: configured?.autocomplete,
       control: configured?.control,
       radio: configured?.radio,
       describeValue: configured?.describeValue,
@@ -359,7 +366,12 @@ export class Form extends AsterElement {
    * focus target, even when the page leaves the summary off.
    */
   #summary(model: EditModel, labels: ReadonlyMap<string, string>, fields: boolean): View {
-    const all = Object.entries(model.errors.value);
+    const masked = new Set(this.#sections.value.flatMap(section => section.items)
+      .filter(isField).filter(item => typeof item === "object" && item.masked).map(nameOf));
+    const all = Object.entries(model.errors.value).map(([name, messages]) =>
+      [name, masked.has(name) && messages.length
+        ? [maskedValueError(model.values.value[name], model.state(name).value.required && !model.hidden.value.has(name))]
+        : messages] as const);
     const errors = fields ? all.filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
     const unplaced = all.filter(([name]) => !labels.has(name) || !model.state(name).value.visible);
     const formError = fields ? model.formError.value : undefined;

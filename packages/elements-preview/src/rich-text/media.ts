@@ -72,13 +72,14 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
         preview.loading();
         preview.show(value.reference);
       } else if (kind === "application" && policy?.resolve) {
-        preview.loading();
         const view = previews.acquire(value.reference, "image");
         views.set(node, view);
+        if (view.failed) preview.fail();
+        else preview.loading();
         void view.url.then(url => {
           if (!disposed && views.get(node) === view) preview.show(url);
         }, () => {
-          if (!disposed && views.get(node) === view) preview.fail();
+          if (!disposed && views.get(node) === view && !view.failed) preview.fail();
         });
       }
     },

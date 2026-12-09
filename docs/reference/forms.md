@@ -608,6 +608,32 @@ option still clears the field. The control supplies its default placeholder.
 const item: FormField = { field: "name", placeholder: "Brand refresh" };
 ```
 
+## attr:FormField.masked
+
+Use a native password input for a single-line `Edm.String` field. Set
+`true` to mask it or `{ reveal: true }` to include the reveal toggle. Use
+the metadata-selected text editor or set `control: "text"`. The form uses
+safe field errors both inline and in its summary. An empty required field
+displays a required-field message. Supply record-level errors that omit
+secret values, including in server responses. Read-only forms keep
+the fixed-width mask even when a custom presentation is configured.
+See [[attr:Field.masked]].
+
+```yaml
+sections:
+  - items:
+      - field: setupSecret
+        title: Setup secret
+        masked:
+          reveal: true
+        autocomplete: "off"
+```
+
+## attr:FormField.autocomplete
+
+Browser autocomplete tokens for the text or multiline editor. This setting
+also works on ordinary text fields. See [[attr:Field.autocomplete]].
+
 ## attr:FormField.actions
 
 Inside a text field, textarea or tree picker, show a list of

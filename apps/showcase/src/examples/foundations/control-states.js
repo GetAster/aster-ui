@@ -43,6 +43,14 @@ render(html`
     .actions=${[copyReference]}></aster-field>
 `, document.querySelector("#field-actions"));
 render(html`
+  <aster-field .label=${"Example access token"} .labelled=${true} .value=${"sample-token"}
+    .masked=${{ reveal: true }}></aster-field>
+  <aster-field .label=${"Read-only access token"} .labelled=${true} .value=${"sample-token"}
+    .masked=${{ reveal: true }} .readOnly=${true}></aster-field>
+  <aster-field .label=${"Disabled access token"} .labelled=${true} .value=${"sample-token"}
+    .masked=${{ reveal: true }} .hostDisabled=${true}></aster-field>
+`, document.querySelector("#masked-fields"));
+render(html`
   <aster-button .label=${"Save"} .variant=${"primary"}></aster-button>
   <aster-button .label=${"Cancel"}></aster-button>
   <aster-button .label=${"Unavailable"} .reason=${"No changes to save"}></aster-button>

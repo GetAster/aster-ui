@@ -43,14 +43,16 @@ interface FieldActionButton {
   readonly opensDialog?: boolean;
   readonly controls?: string;
   readonly expanded?: boolean;
+  readonly pressed?: boolean;
+  readonly mouseDown?: (event: MouseEvent) => void;
   readonly tabIndex?: -1;
 }
 
-export function fieldActionButton({ label, icon, run, disabled, opensDialog, controls, expanded, tabIndex }: FieldActionButton): TemplateResult {
+export function fieldActionButton({ label, icon, run, disabled, opensDialog, controls, expanded, pressed, mouseDown, tabIndex }: FieldActionButton): TemplateResult {
   return html`<button type="button" class="aster-field-action" aria-label=${label} title=${label}
     ?disabled=${disabled} tabindex=${tabIndex ?? nothing} aria-haspopup=${opensDialog ? "dialog" : nothing}
-    aria-controls=${controls ?? nothing} aria-expanded=${expanded ?? nothing}
-    @click=${(event: MouseEvent) => run(event.currentTarget as HTMLButtonElement)}>${icon}</button>`;
+    aria-controls=${controls ?? nothing} aria-expanded=${expanded ?? nothing} aria-pressed=${pressed ?? nothing}
+    @mousedown=${mouseDown} @click=${(event: MouseEvent) => run(event.currentTarget as HTMLButtonElement)}>${icon}</button>`;
 }
 
 export function fieldActions(

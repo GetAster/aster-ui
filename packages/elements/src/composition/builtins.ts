@@ -12,6 +12,7 @@ import { ProgressStatus } from "../progress/status.ts";
 import { Sidebar } from "../sidebar/sidebar.ts";
 import { Button } from "../button/button.ts";
 import { Field } from "../field/field.ts";
+import { autocompleteToken, maskedText } from "../field/text-config.ts";
 import { fieldActionList } from "../field/actions.ts";
 import { NumberField } from "../field/number-field.ts";
 import { canonicalNumeric, compareNumeric } from "../field/numeric.ts";
@@ -117,6 +118,9 @@ const formItem = checked<import("../form/form.ts").FormItem>('field name, config
       && (v.hint === undefined || typeof v.hint === "string")
       && (v.placeholder === undefined || typeof v.placeholder === "string")
       && (v.actions === undefined || fieldActionList.validate(v.actions))
+      && (v.masked === undefined || maskedText.validate(v.masked) && (!v.masked || v.control === undefined || v.control === "text"))
+      && (v.autocomplete === undefined || autocompleteToken.validate(v.autocomplete)
+        && (v.control === undefined || v.control === "text" || v.control === "multiline"))
       && optionalBoolean(v.readOnly) && optionalBoolean(v.disabled) && !("required" in v) && v.describeValue === undefined && v.trailing === undefined
       && (v.control === undefined || formControlName.validate(v.control))
       && (v.radio === undefined || v.control === "radio" && radioConfigValid(v.radio)))
@@ -312,6 +316,8 @@ export const asterComponents = Object.freeze({
     placeholder: t.string,
     readOnly: t.boolean,
     keyboard: t.string,
+    masked: maskedText,
+    autocomplete: autocompleteToken,
     multiline: t.boolean,
     rows: t.optional(t.number),
     trailing: checked<Field["trailing"]>("Field.trailing", view),

@@ -230,7 +230,8 @@
     display: grid; place-items: center; flex: none; width: 24px; height: 24px;
     border-radius: var(--aster-r-ctl); color: var(--aster-text-2);
   }
-  .aster-field-action:hover:not(:disabled) { background: var(--aster-accent-soft); color: var(--aster-text); }
+  .aster-field input::-ms-reveal { display: none; }
+  .aster-field-action:is(:hover, [aria-pressed="true"]):not(:disabled) { background: var(--aster-accent-soft); color: var(--aster-text); }
   .aster-field-action:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   .aster-field-action svg:not(.aster-picker-chevron) { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   /* A value the server hides: said in the box, set apart from an empty one. */

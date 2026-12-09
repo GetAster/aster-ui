@@ -36,6 +36,20 @@ for (const theme of ["lamplight", "harbour"]) for (const scheme of ["light", "da
       await page.keyboard.press("Space");
       await expect(page.locator("#focus-check")).toBeChecked();
       await expect(page.locator("#focus-check")).toHaveCSS("outline-style", "solid");
+      const accessToken = page.getByLabel("Example access token", { exact: true });
+      const reveal = page.locator("aster-field").filter({ has: accessToken }).getByRole("button", { name: "Show value" });
+      await expect(accessToken).toHaveAttribute("type", "password");
+      await expect(page.getByLabel("Read-only access token")).toHaveValue("••••••••");
+      await expect(page.getByLabel("Disabled access token")).toBeDisabled();
+      await accessToken.focus();
+      await accessToken.press("Tab");
+      await expect(reveal).toBeFocused();
+      await expect(reveal).toHaveCSS("outline-style", "solid");
+      await reveal.press("Space");
+      await expect(reveal).toHaveAttribute("aria-pressed", "true");
+      await expect(accessToken).toHaveAttribute("type", "text");
+      await page.locator("#focus-check").focus();
+      await expect(accessToken).toHaveAttribute("type", "password");
       // Shadows are dropped in forced colours; the shared button keeps a real edge.
       await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCSS("border-top-width", "1px");
     });

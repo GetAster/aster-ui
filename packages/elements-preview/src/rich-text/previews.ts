@@ -4,6 +4,7 @@ interface Preview {
   readonly result: Promise<string | Blob>;
   users: number;
   ownedUrl?: string;
+  failed?: true;
 }
 
 /** Shares resolved data within one document and keeps object URLs tied to live views. */
@@ -13,29 +14,44 @@ export class ReferencePreviews {
 
   constructor(readonly policy?: RichTextAttachments) {}
 
-  acquire(reference: string, kind: RichTextReferenceKind): { readonly url: Promise<string>; release(): void } {
+  acquire(reference: string, kind: RichTextReferenceKind): {
+    readonly failed: boolean;
+    readonly url: Promise<string>;
+    release(): void;
+  } {
     const key = `${kind}:${reference}`;
     const signal = this.#lifetime.signal;
     let entry = this.#entries.get(key);
     if (!entry) {
-      const result = Promise.resolve().then(() => {
-        signal.throwIfAborted();
-        return this.policy?.resolve?.(reference, { signal, kind });
-      }).then(value => {
-        if (typeof value === "string" && canDisplayResolved(value, kind)) return value;
-        if (value instanceof Blob && (kind !== "image" || isRaster(value))) return value;
-        throw new Error("This attachment could not be opened.");
-      }).catch(error => {
-        this.#entries.delete(key);
-        throw error;
-      });
-      entry = { result, users: 0 };
-      this.#entries.set(key, entry);
+      const created: Preview = {
+        users: 0,
+        result: Promise.resolve().then(() => {
+          signal.throwIfAborted();
+          return this.policy?.resolve?.(reference, { signal, kind });
+        }).then(value => {
+          if (typeof value === "string" && canDisplayResolved(value, kind)) return value;
+          if (value instanceof Blob && (kind !== "image" || isRaster(value))) return value;
+          throw new Error("This attachment could not be opened.");
+        }).catch((error: unknown) => {
+          const aborted = signal.aborted
+            || (typeof error === "object" && error !== null && "name" in error && error.name === "AbortError");
+          if (kind === "image" && !aborted) {
+            // Keep the unavailable state when a widget is drawn again.
+            created.failed = true;
+            throw new Error("This attachment could not be opened.");
+          }
+          this.#entries.delete(key);
+          throw error;
+        }),
+      };
+      entry = created;
+      this.#entries.set(key, created);
     }
     const preview = entry;
     preview.users++;
     let released = false;
     return {
+      failed: preview.failed === true,
       url: preview.result.then(value => {
         signal.throwIfAborted();
         if (released) throw new DOMException("Attachment view closed.", "AbortError");

@@ -1,4 +1,5 @@
 import type { EditModel, Field as FieldMeta, FieldState, Value } from "@getaster/data";
+import { maskedValueError } from "./text-config.ts";
 import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, uid, type View } from "../base/element.ts";
@@ -177,6 +178,8 @@ export abstract class BoundField extends AsterElement {
     return this.control(c);
   }
 
+  protected concealsValue(): boolean { return false; }
+
   /** A value as words, for the revert's label; a picker names the record. */
   protected describe(meta: FieldMeta | undefined, value: Value | undefined): string {
     return formatValue(meta, value);
@@ -225,7 +228,10 @@ export abstract class BoundField extends AsterElement {
     this.hidden = !state.visible;
     if (!state.visible) return nothing;
     const hidden = model?.hidden.value.has(name) ?? false;
-    const error = model?.errors.value[name]?.[0] ?? this.validation(meta, model?.values.value[name]);
+    const concealed = this.concealsValue();
+    const value = model?.values.value[name];
+    const message = model?.errors.value[name]?.[0] ?? this.validation(meta, value);
+    const error = concealed && message !== undefined ? maskedValueError(value, state.required && !hidden) : message;
     const pending = model && meta ? model.pending(name).value : false;
     const hint = this.#hint.value;
     const showErrors = this.#showErrors.value;
@@ -249,7 +255,7 @@ export abstract class BoundField extends AsterElement {
       id: this.#uid,
       name,
       meta,
-      value: model?.values.value[name],
+      value,
       state,
       describedBy: [errorId ?? "", hintId ?? "", reasonId ?? "", disabledId ?? "", changed ? pendingId : "", suggested ? suggestedId : ""].filter(Boolean).join(" ") || undefined,
       invalid: error !== undefined,
@@ -261,14 +267,15 @@ export abstract class BoundField extends AsterElement {
     this.toggleAttribute("data-disabled", !state.enabled);
     this.toggleAttribute("data-value-hidden", hidden);
     this.toggleAttribute("data-suggested", suggested);
-    const was = this.describe(meta, model?.baseline.value[name]) || "empty";
+    const was = concealed ? undefined : this.describe(meta, model?.baseline.value[name]) || "empty";
     // Pending is drawn as a dot and an edge; this says it in words.
     const added = replay && (model?.baseline.value[name] ?? null) === null && model?.values.value[name] !== undefined && Object.keys(model.baseline.value).length === 0;
-    const pendingText = !replay ? `Changed, not saved yet; was ${was}` : added ? "Added in this change" : `Changed in this change; was ${was}`;
+    const pendingText = added ? "Added in this change"
+      : `${replay ? "Changed in this change" : "Changed, not saved yet"}${was === undefined ? "" : `; was ${was}`}`;
     const revert =
       pending && !state.readOnly && state.enabled && !model?.isNew.value
-        ? html`<button type="button" class="aster-revert" title=${`Was ${was}`}
-            aria-label=${`Revert ${label} to ${was}`}
+        ? html`<button type="button" class="aster-revert" title=${concealed ? "Revert to the saved value" : `Was ${was}`}
+            aria-label=${concealed ? "Revert to the saved value" : `Revert ${label} to ${was}`}
             @click=${() => { if (this.#writable()) model?.revert(name); }}>Revert</button>`
         : nothing;
     const beside = this.#labelled.value && this.labelBeside();

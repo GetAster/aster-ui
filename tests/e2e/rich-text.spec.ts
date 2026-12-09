@@ -148,15 +148,19 @@ test("uploaded images split a list paragraph and keep failed previews visible", 
     const policy = {
       referenceSchemes: ["attachment"],
       upload: async (file: File) => "attachment:" + file.name,
-      resolve: () => new Promise<Blob>((_resolve, reject) => {
-        ((window as any).imageRejections ??= []).push(reject);
-      }),
+      resolve: (reference: string, { kind }: { kind: "image" | "link" }) => {
+        if (kind === "link") {
+          (window as any).linkResolutions.push(reference);
+          return "https://example.invalid/download";
+        }
+        return new Promise<Blob>((_resolve, reject) => { (window as any).imageRejections.push(reject); });
+      },
     };
     const value = '<ol start="3"><li><p>Before <strong>AB</strong> after</p></li><li><p>Last</p></li></ol>';
     Object.assign(editor, { id: "split-draft", value, formats: ["bold", "orderedList", "image", "link"], attachments: policy });
-    Object.assign(preview, { id: "image-reader", value: "![screen.png](attachment:screen.png) ![Copy](attachment:screen.png)", attachments: policy });
+    Object.assign(preview, { id: "image-reader", value: "![screen.png](attachment:screen.png) ![Copy](attachment:screen.png) [Open original](attachment:screen.png)", attachments: policy });
     document.body.replaceChildren(editor, preview);
-    (window as any).splitDraft = { lib, policy, value };
+    Object.assign(window, { splitDraft: { lib, policy }, imageRejections: [], linkResolutions: [] });
   });
   const field = page.locator("#split-draft");
   const textbox = field.getByRole("textbox");
@@ -192,6 +196,10 @@ test("uploaded images split a list paragraph and keep failed previews visible", 
   await expect(reader).toContainText("Image unavailable");
   await expect(field.getByRole("status")).toContainText("1 image could not be loaded.");
   await expect(reader.getByRole("status")).toContainText("2 images could not be loaded.");
+  await reader.getByRole("button", { name: "Open original" }).click();
+  await expect(reader.getByRole("link", { name: "Open attachment" })).toHaveAttribute("href", "https://example.invalid/download");
+  expect(await page.evaluate(() => (window as any).linkResolutions)).toEqual(["attachment:screen.png"]);
+  expect(await page.evaluate(() => (window as any).imageRejections.length)).toBe(2);
 
   const roundTrip = await field.evaluate(element => {
     const { lib, policy } = (window as any).splitDraft;
@@ -212,6 +220,19 @@ test("uploaded images split a list paragraph and keep failed previews visible", 
   await expect(textbox.locator("li").first().locator("p")).toHaveCount(1);
   await field.getByRole("button", { name: "Redo" }).click();
   await expect(paragraphs).toHaveCount(3);
+  await expect(paragraphs.nth(1)).toContainText("Image unavailable");
+  expect(await page.evaluate(() => (window as any).imageRejections.length)).toBe(2);
+
+  await field.evaluate(element => {
+    const parent = element.parentElement!;
+    const after = element.nextSibling;
+    element.remove();
+    parent.insertBefore(element, after);
+  });
+  await expect(paragraphs.nth(1)).toContainText("Loading image");
+  await expect.poll(() => page.evaluate(() => (window as any).imageRejections.length)).toBe(3);
+  await page.evaluate(() => (window as any).imageRejections[2](new Error("File still missing")));
+  await expect(paragraphs.nth(1)).toContainText("Image unavailable");
 
   const placeCaret = async (selector: string, atEnd: boolean) => {
     await textbox.focus();
@@ -320,12 +341,14 @@ test("private downloads still work after browser activation expires", async ({ p
   await page.evaluate(async () => {
     await import("/lib/aster-ui-rich-text.js" as string);
     const reader = document.createElement("aster-rich-markdown");
+    let archiveAttempts = 0;
     Object.assign(reader, {
       id: "download-reader",
       value: "[Trace log](attachment:trace.log) [Archive URL](attachment:archive)",
       attachments: {
         referenceSchemes: ["attachment"],
         resolve: async (reference: string) => {
+          if (reference.endsWith("archive") && ++archiveAttempts === 1) throw new Error("Temporary failure");
           await new Promise(resolve => setTimeout(resolve, reference.endsWith("trace.log") ? 1600 : 5500));
           return reference.endsWith("trace.log")
             ? new Blob(["Trace"], { type: "text/plain" })
@@ -341,7 +364,10 @@ test("private downloads still work after browser activation expires", async ({ p
     reader.getByRole("button", { name: "Trace log" }).click(),
   ]);
   expect(download.suggestedFilename()).toBe("Trace log");
-  await reader.getByRole("button", { name: "Archive URL" }).click();
+  const archive = reader.getByRole("button", { name: "Archive URL" });
+  await archive.click();
+  await expect(reader.getByRole("status")).toHaveText("This attachment could not be opened.");
+  await archive.click();
   const ready = reader.getByRole("link", { name: "Open attachment" });
   await expect(ready).toHaveAttribute("href", "https://example.invalid/archive.zip", { timeout: 10_000 });
   await expect(ready).toHaveAttribute("target", "_blank");

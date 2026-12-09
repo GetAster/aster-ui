@@ -4,13 +4,44 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
-## Unreleased
+## 0.5.94
+
+The rich text editor and Markdown reader now support links and images,
+including uploads and attachments that need the application's own access
+checks. Text fields and forms can mask sensitive values. Modal dialogs and
+Grids also scroll more predictably inside an application layout.
+
+### Added
+
+- `aster-rich-text` accepts the `link` and `image` formats. The
+  `attachments` setting takes the application's reference schemes, an
+  `upload` callback for files from the picker, paste and drop, and a
+  `resolve` callback for authenticated images and private file links. Saved
+  documents keep durable references such as `attachment:123`, never browser
+  preview URLs.
+- `aster-rich-markdown` displays saved Markdown with the same link and
+  attachment settings. The conversation composer and its message reader
+  accept them through `ConversationComposerOptions.attachments`.
+- `Field.masked` and `FormField.masked` use a password input for single-line
+  text. `{ reveal: true }` adds a **Show value** toggle, which masks the value
+  again when focus leaves the field. Field errors, pending descriptions and
+  the Revert button conceal the value.
+- `Field.autocomplete` and `FormField.autocomplete` pass a browser
+  autocomplete token, such as `"email"` or `"new-password"`.
 
 ### Changed
 
 - Inside `.aster-app`, a Grid passes wheel scrolling to its parent on axes
   where its content fits. Scrollable axes still contain overscroll. Set
   `--aster-grid-overscroll: contain` to keep containment on both axes.
+- `Composite.mount()` on a target that is not yet in the document now
+  explains that the call must come after the containing render connects the
+  target, for example after a Lit `ref` callback's render completes.
+
+### Fixed
+
+- A centred modal dialog no longer lets the page behind it bounce on
+  elastic overscroll.
 
 ## 0.5.79
 

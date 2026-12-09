@@ -56,11 +56,13 @@ export class RichMarkdown extends AsterElement {
         preview.loading();
         preview.show(reference);
       } else if (kind === "application" && policy?.resolve) {
-        preview.loading();
-        void previews.acquire(reference, "image").url.then(url => {
+        const view = previews.acquire(reference, "image");
+        if (view.failed) preview.fail();
+        else preview.loading();
+        void view.url.then(url => {
           if (previews === this.#previews) preview.show(url);
         }, () => {
-          if (previews === this.#previews) preview.fail();
+          if (previews === this.#previews && !view.failed) preview.fail();
         });
       }
     }

@@ -1,6 +1,7 @@
 import "../status/status-icon.ts";
 import { formPresentationRecord } from "./presentation-record.ts";
 import { presentField, resolveFieldPresentation, type FieldPresentation } from "../field/presentation.ts";
+import { autocompleteToken, maskedText, type MaskedText } from "../field/text-config.ts";
 import type { FieldAction } from "../field/actions.ts";
 import type { Collection, EditModel, Value } from "@getaster/data";
 import type { PickerOptions } from "../picker/options.ts";
@@ -55,6 +56,10 @@ export interface ControlOptions {
   readonly hint?: string | undefined;
   /** Placeholder text, for the controls that have one. */
   readonly placeholder?: string | undefined;
+  /** Masks a single-line text field, with an optional reveal button. */
+  readonly masked?: MaskedText | undefined;
+  /** Browser autocomplete tokens for text fields. */
+  readonly autocomplete?: string | undefined;
   /** Buttons for a text field or tree picker. */
   readonly actions?: readonly FieldAction[] | undefined;
   /** A typed editor override, or a custom renderer (JavaScript only). */
@@ -126,6 +131,12 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
   const showErrors = opts.showErrors ?? true;
   const validateOn = opts.validateOn ?? "submit";
   const control = typeof opts.control === "function" ? opts.control : opts.control ?? metadataControl(model, name, opts.options);
+  if (opts.masked !== undefined && !maskedText.validate(opts.masked))
+    throw new TypeError(`Field '${name}' needs a boolean or reveal settings for masked`);
+  if (opts.masked && (control !== "text" || model.type.field(name)?.type !== "Edm.String"))
+    throw new TypeError(`Field '${name}' needs a single-line Edm.String editor to use masked`);
+  if (opts.autocomplete !== undefined && (!autocompleteToken.validate(opts.autocomplete) || (control !== "text" && control !== "multiline")))
+    throw new TypeError(`Field '${name}' needs text autocomplete tokens on a text or multiline editor`);
   let labelPosition = opts.labelPosition ?? "above";
   if (labelPosition === "end" && control !== "check") {
     console.warn(`Field '${name}' needs a checkbox to use labelPosition: "end". Using "above".`);
@@ -136,7 +147,7 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
     throw new TypeError(`Field '${name}' must use a text field or tree picker to show in-field actions`);
   if (opts.radio !== undefined && control !== "radio") throw new TypeError(`Field '${name}' has radio settings but doesn't use control: "radio"`);
   const display = opts.presentation ?? resolveFieldPresentation(model.type.field(name), name);
-  if ((opts.readOnly || model.state(name).value.readOnly) && Object.keys(display).length) {
+  if (!opts.masked && (opts.readOnly || model.state(name).value.readOnly) && Object.keys(display).length) {
     const render = (context: FormControlContext): View => {
       const record = formPresentationRecord(model);
       const hidden = new Set([...record.hidden ?? [], ...model.type.fields.filter(field => !model.state(field.name).value.visible).map(field => field.name)]);
@@ -181,9 +192,9 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
         .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn}></aster-slider>`;
     case "multiline":
       return html`<aster-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .multiline=${true} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
+        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .multiline=${true} .autocomplete=${opts.autocomplete} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
     case "text":
       return html`<aster-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
+        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .masked=${opts.masked ?? false} .autocomplete=${opts.autocomplete} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
   }
 }

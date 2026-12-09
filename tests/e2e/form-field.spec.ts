@@ -86,6 +86,146 @@ async function dataPage(page: Page): Promise<void> {
   }, FIXTURE);
 }
 
+test("masked text entry keeps values out of Field and Form feedback", async ({ page }) => {
+  await dataPage(page);
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const records = ctx.collection({ set: "FormRecords", orderBy: [{ field: "id" }] });
+    await records.ensure(0, 3);
+    const edit = new lib.EditModel(ctx, "FormRecords", records.keys.value[0]);
+    const element = document.createElement("aster-form");
+    Object.assign(element, { id: "e2e-form", model: edit, chrome: { errorSummary: true },
+      sections: [{ items: [{ field: "name", masked: { reveal: true }, autocomplete: "new-password" }] }] });
+    const standalone = document.createElement("aster-field");
+    Object.assign(standalone, { id: "standalone", label: "Access token", masked: true });
+    document.body.replaceChildren(element, standalone);
+    (globalThis as any).e2e = { edit, records, lib };
+  });
+
+  const field = form(page).locator("aster-field");
+  const input = field.locator("input");
+  const standalone = page.locator("#standalone input");
+  const toggle = field.getByRole("button", { name: "Show value" });
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(input).toHaveAttribute("autocomplete", "new-password");
+  await expect(input).not.toHaveAttribute("data-op-ignore", "");
+  await expect(standalone).toHaveAttribute("type", "password");
+  await expect(standalone).toHaveAttribute("autocomplete", "off");
+  await expect(page.locator("#standalone button")).toHaveCount(0);
+  await standalone.fill("sample-token");
+  await expect(page.locator("#standalone")).toHaveJSProperty("value", "sample-token");
+  await expect(standalone).not.toHaveAttribute("value", /./);
+
+  await input.fill("example-new-secret");
+  await input.evaluate((node: HTMLInputElement) => node.setSelectionRange(2, 5));
+  await input.press("Tab");
+  await expect(toggle).toBeFocused();
+  await toggle.press("Space");
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(input).toHaveAttribute("type", "text");
+  expect(await input.evaluate((node: HTMLInputElement) => [node.selectionStart, node.selectionEnd])).toEqual([2, 5]);
+  await input.focus();
+  await toggle.evaluate(button => {
+    const control = button.closest("aster-field")!.querySelector("input")!;
+    // A browser that doesn't focus buttons on click can blur the input without a related target.
+    if (button.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }))) control.blur();
+    (button as HTMLButtonElement).click();
+  });
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(input).toBeFocused();
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(input).toHaveAttribute("type", "text");
+  await standalone.focus();
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  const change = await page.evaluate(() => {
+    const { edit } = (globalThis as any).e2e;
+    edit.showErrors({ name: ["The value example-new-secret is invalid"] });
+    return edit.values.value.name;
+  });
+  expect(change).toBe("example-new-secret");
+  await expect(field.locator(".aster-error")).toHaveText("This value is not valid");
+  await expect(form(page).locator(".aster-form-summary")).toContainText("Name: This value is not valid");
+  await expect(form(page)).not.toContainText(/example-new-secret|Spring launch/);
+  const revert = field.getByRole("button", { name: "Revert to the saved value" });
+  await expect(revert).toHaveAttribute("title", "Revert to the saved value");
+  await revert.click();
+  await expect(input).toHaveValue("Spring launch");
+
+  await input.fill("");
+  await page.evaluate(() => {
+    const { edit } = (globalThis as any).e2e;
+    edit.validate();
+  });
+  await expect(field.locator(".aster-error")).toHaveText("This field is required");
+  await expect(form(page).locator(".aster-form-summary")).toContainText("Name: This field is required");
+  await page.evaluate(() => {
+    const { edit } = (globalThis as any).e2e;
+    edit.showErrors({ name: ["A previous value of Spring launch was rejected"] });
+  });
+  await expect(form(page)).not.toContainText("Spring launch");
+
+  await page.locator("#standalone").evaluate(element => {
+    Object.assign(element, { multiline: true, rows: 4, keyboard: "numeric" });
+  });
+  await expect(standalone).toHaveAttribute("type", "password");
+  await expect(standalone).not.toHaveAttribute("inputmode", "numeric");
+  await page.locator("#standalone").evaluate(element => {
+    Object.assign(element, { model: (globalThis as any).e2e.edit, field: "budget" });
+  });
+  await expect(standalone).toHaveAttribute("type", "password");
+  await expect(standalone).not.toHaveAttribute("inputmode", "decimal");
+
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(input).toHaveAttribute("type", "text");
+  await page.evaluate(() => {
+    const { edit, lib, records } = (globalThis as any).e2e;
+    const element = document.querySelector("#e2e-form") as any;
+    element.model = new lib.EditModel(edit.ctx, "FormRecords", records.keys.value[1]);
+  });
+  await expect(input).toHaveAttribute("type", "password");
+  await expect(input).toHaveValue("Brand refresh");
+  await toggle.focus();
+  await toggle.press("Space");
+  await expect(input).toHaveAttribute("type", "text");
+  const detachedType = await form(page).evaluate(node => {
+    node.remove();
+    const type = node.querySelector("input")?.type;
+    document.body.prepend(node);
+    return type;
+  });
+  expect(detachedType).toBe("password");
+  await page.evaluate(() => {
+    const element = document.querySelector("#e2e-form") as any;
+    element.policy = { readOnly: true };
+    element.sections = [{ items: [{ field: "name", masked: true, presentation: { display: () => "Raw value alias" } }] }];
+  });
+  await expect(input).toHaveValue("••••••••");
+  await expect(toggle).toHaveCount(0);
+});
+
+test("composition validates masked text and autocomplete configuration", async ({ page }) => {
+  await page.goto(pageUrl("/playground/composition.html"));
+  expect(await page.evaluate(async () => {
+    const { asterComponents } = await import("/lib/aster-ui.js" as string);
+    const { masked, autocomplete } = asterComponents.Field.props;
+    const formItem = (item: object) => asterComponents.Form.props.sections.validate([{ items: [item] }]);
+    return [
+      masked.validate({ reveal: true }),
+      masked.validate({ reveal: "yes" }),
+      autocomplete.validate("section-signin current-password"),
+      autocomplete.validate("   "),
+      formItem({ field: "name", masked: true, autocomplete: "off" }),
+      formItem({ field: "name", masked: true, control: "multiline" }),
+      formItem({ field: "name", autocomplete: "off", control: "radio" }),
+    ];
+  })).toEqual([true, false, true, false, true, false, false]);
+});
+
 test("session defaults yield to model rules while Form restrictions only narrow the host", async ({ page }) => {
   await dataPage(page);
   await page.evaluate(async () => {

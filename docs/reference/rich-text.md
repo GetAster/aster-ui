@@ -117,7 +117,11 @@ releases that cache. When a resolver supplies its own blob URL, the host owns th
 with a Content Security Policy needs `blob:` in `img-src` for inline previews.
 The editor and Markdown reader display the image label while resolution is
 pending and mark it unavailable if resolution or image loading fails.
-The saved attachment reference stays in the document.
+The saved attachment reference stays in the document. A rejected image
+resolution stays unavailable for the current document, including through
+undo and redo. Remounting the editor or reader, replacing the document or
+changing its attachment policy starts a new resolution. Clicking a file
+link again can retry a failed download resolution.
 An absolute HTTP(S) image is shown as a link by default. Set
 `remoteImages: true` to load it inline. Links accept absolute HTTP(S) and
 `mailto`, plus explicitly configured application references. Application

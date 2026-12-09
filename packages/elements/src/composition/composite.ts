@@ -154,7 +154,10 @@ export class Composite<I extends CompositeContract = CompositeContract> {
    */
   mount(target: HTMLElement): this {
     if (this.lifetime.disposed) throw new Error("Composite is disposed");
-    if (this.#placed && !target.isConnected) throw located(new CompositeError("placement", "a placed composite must mount into the document"), this.#sources);
+    if (this.#placed && !target.isConnected) {
+      throw located(new CompositeError("placement",
+        "a placed composite must mount into the document, so call mount after the containing render connects the target"), this.#sources);
+    }
     target.append(this.element);
     if (this.#placed) {
       const lost = Object.entries(this.#placed).find(([, child]) => !this.element.contains(child.element));

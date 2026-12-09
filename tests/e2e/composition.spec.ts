@@ -416,7 +416,7 @@ test("semantic placement keeps activation, retained drafts, scope and ownership"
   expect(failures[1]).toContain("duplicate placement");
   expect(failures[2]).toContain("unknown child");
   expect(failures[3]).toContain("has no placement");
-  expect(failures[4]).toContain("must mount into the document");
+  expect(failures[4]).toContain("call mount after the containing render connects the target");
   expect(failures[5]).toBe("0");
   expect((await new AxeBuilder({ page }).include("#workspace").analyze()).violations).toEqual([]);
 });
@@ -454,9 +454,14 @@ test("placement can put children inside a split's panes", async ({ page }) => {
     const { Composite, defineCompositeRegistry, defineCompositeModel, compositeTypes: t, html, compositeElement } = await import(url);
     const authoring = defineCompositeRegistry({ models: { shell: defineCompositeModel({ inputs: {}, exports: {}, commands: {}, create: () => ({ values: {}, commands: {} }) }) }, components: { Text: compositeElement("output", { textContent: t.string }) } });
     const definition = { version: 1, name: "Panes", model: { type: "shell" }, children: { navigation: { type: "Text", props: { textContent: "List" } }, chart: { type: "Text", props: { textContent: "Chart" } } }, layout: { type: "stack", items: [{ child: "navigation" }, { child: "chart" }] } };
-    const host = document.createElement("div"); document.body.append(host);
+    const host = document.createElement("div");
     const instance = new Composite(definition, authoring.registry, { placement: authoring.placement(definition, (place: any) =>
-      html`<aster-split .collapsible=${true} .start=${html`<aside>${place("navigation")}</aside>`} .end=${html`<main>${place("chart")}</main>`}></aster-split>`) }).mount(host);
+      html`<aster-split .collapsible=${true} .start=${html`<aside>${place("navigation")}</aside>`} .end=${html`<main>${place("chart")}</main>`}></aster-split>`) });
+    let detachedError = "";
+    try { instance.mount(host); }
+    catch (error) { detachedError = String(error); }
+    document.body.append(host);
+    instance.mount(host);
     await instance.children.navigation.ensure(); await instance.children.chart.ensure();
     const split = host.querySelector("aster-split") as any;
     const text = (selector: string) => host.querySelector(selector)?.textContent;
@@ -464,8 +469,9 @@ test("placement can put children inside a split's panes", async ({ page }) => {
     split.collapsed = true; await new Promise(requestAnimationFrame);
     const hidden = (host.querySelector("aster-split aside")!.closest("[data-sized]") as HTMLElement).inert;
     instance.dispose(); host.remove();
-    return { before, hidden };
+    return { detachedError, before, hidden };
   });
+  expect(result.detachedError).toContain("call mount after the containing render connects the target");
   expect(result.before).toEqual({ navigation: "List", chart: "Chart" });
   expect(result.hidden).toBe(true);
 });

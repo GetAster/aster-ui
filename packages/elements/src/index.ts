@@ -22,6 +22,7 @@ export { TileGrid, type TileGridPolicy, type TileContent, type TileState, type T
 export { Listbox, type ListboxChrome, type RowMenuDetail, type RowRenderer } from "./listbox/listbox.ts";
 export { Button, type ButtonLayout, type ButtonPopup, type ButtonSize, type ButtonTone } from "./button/button.ts";
 export { Field } from "./field/field.ts";
+export type { MaskedText } from "./field/text-config.ts";
 export type { FieldAction, FieldActionContext } from "./field/actions.ts";
 export { Switch, type SwitchBinding } from "./switch/switch.ts";
 export { Dialog } from "./dialog/dialog.ts";

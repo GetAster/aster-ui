@@ -12,7 +12,7 @@ screen of fields is saved with one [[method:EditModel.save]].
 
 | Element | Class | For |
 |---|---|---|
-| `aster-field` | [[class:Field]] | Text and numbers. Long text (over 500 characters allowed) is a textarea. |
+| `aster-field` | [[class:Field]] | Text and numbers. Long text (over 500 characters allowed) is a textarea. Supports masked single-line text. |
 | `aster-check` | [[class:Check]] | A Boolean, as a checkbox. |
 | `aster-select` | [[class:Select]] | One of a field's allowed values (`Validation.AllowedValues`). |
 | `aster-radio-group` | [[class:RadioGroup]] | One of a few allowed values as radio buttons, each with an optional description. |
@@ -1725,6 +1725,36 @@ or `"search"`. Default `""`, which uses the type's mode, if any.
 ```ts
 html`<aster-field .model=${edit} .field=${"phone"} .keyboard=${"tel"}></aster-field>`;
 ```
+
+## attr:Field.masked
+
+Set `true` for a native password input. Set `{ reveal: true }` to add a
+**Show value** toggle. The input masks itself again when focus leaves the
+field, when it disconnects, or when its model, record key or field changes.
+Default `false`. The toggle is unavailable when read-only or disabled.
+A read-only masked field shows eight bullets for a nonempty value.
+
+Use this with a standalone string or a bound `Edm.String`. The control is
+single-line even when metadata allows more than 500 characters. Masked
+inputs ignore `multiline`, `rows` and `keyboard`.
+
+Field errors, pending descriptions and the Revert button conceal the value.
+An empty required field displays a required-field message.
+The actual value remains available through the usual Field and EditModel
+APIs. The application controls what it stores and what other views,
+custom actions and record-level errors display.
+
+```ts
+html`<aster-field .label=${"Access token"} .labelled=${true}
+  .masked=${{ reveal: true }} .autocomplete=${"off"}></aster-field>`;
+```
+
+## attr:Field.autocomplete
+
+Browser autocomplete tokens, such as `"email"`, `"current-password"` or
+`"new-password"`. Single-line inputs default to `"off"`. A textarea omits
+the attribute by default. This is a hint to browsers and password managers,
+which may still offer to fill a field.
 
 ## attr:Field.multiline
 

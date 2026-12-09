@@ -18,7 +18,8 @@ main { max-width: 1000px; margin: auto; }
 section { display: grid; gap: 12px; }
 h2 { margin: 0; font-size: 1.2rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
-#field-action-states, #named-button-states { padding: 16px; }
+#field-action-states, #named-button-states, #masked-field-states { padding: 16px; }
+#masked-fields { align-items: start; }
 #radio-groups, #tooltips { padding: 16px; }
 .tooltip-figure { font-variant-numeric: tabular-nums; color: var(--aster-negative); }
 .tooltip-name { display: inline-block; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
@@ -105,5 +106,9 @@ h2 { margin: 0; font-size: 1.2rem; }
 <h2 id="tree-controls-heading">Task hierarchy controls</h2>
 <p>The picker browses one project. The Grid saves parent changes through a simulated service action.</p>
 <div id="tree-controls-example"></div>
+</section>
+<section id="masked-field-states" aria-labelledby="masked-field-heading">
+<h2 id="masked-field-heading">Masked text entry</h2>
+<div class="fields" id="masked-fields"></div>
 </section>
 </main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./control-states.js"></script></body></html>

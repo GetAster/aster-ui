@@ -37,6 +37,15 @@ Split's panes, only when they connect. Mounting then checks that every placed
 child is inside the composite; if one is not, the composite is disposed and
 `mount` throws a `placement` error.
 
+When a Lit `ref` callback runs during the first render, the target can still
+be in a detached fragment. Capture the target in the callback and call
+`mount(target)` after the render, when `target.isConnected` is true. In a
+LitElement, use `firstUpdated()` or await `updateComplete` before checking the
+target. With plain Lit, call `mount()` after `render(template, container)`
+returns when the container is already connected. A detached target throws a
+`placement` error with guidance to mount after the containing render connects
+it.
+
 ## method:Composite.dispose
 
 Unconditional teardown, idempotent. The application decides whether a dirty or
@@ -235,6 +244,8 @@ when the composite is created; a placed child that the rendered template drops
 fails at [[method:Composite.mount]]. Named placement does not allocate unused default
 layout wrappers. Definitions continue to own activation,
 rules, lazy creation, retention and disposal; CSS owns responsive geometry.
+Mount into a connected target, after the containing render if it supplies the
+target through a ref. See [[method:Composite.mount]].
 
 `place(name, { fill: true })` makes the placed child fill the room its parent
 gives it, as a list or grid does in a fixed-height column. The child's container
