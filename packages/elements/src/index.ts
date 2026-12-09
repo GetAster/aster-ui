@@ -36,6 +36,9 @@ export { morph, setScheme } from "./motion.ts";
 export { platformSupport, type PlatformSupport } from "./platform/support.ts";
 export { absoluteTime, formatFigure, relativeTime, type FigureContext, type NumberFormatStyle, type ValueFormat, type ValueFormatter } from "./format.ts";
 export { Meter, type MeterChrome, type MeterLabels, type MeterState, type MeterThreshold } from "./meter/meter.ts";
+export { Tooltip, type TooltipPlacement } from "./tooltip/tooltip.ts";
+export { StatusIcon, type StatusIconLabels, type StatusIconSize, type StatusKind } from "./status/status-icon.ts";
+export { Sparkline, type SparklineDirection, type SparklineKind, type SparklineLabels, type SparklineMarks, type SparklineTone, type SparklineValue } from "./sparkline/sparkline.ts";
 export { Slider, type SliderChrome, type SliderFilter, type SliderTicks } from "./slider/slider.ts";
 export { BoundField, type ControlContext, type LabelPosition, type ValidateOn } from "./field/bound-field.ts";
 export { CompositeField, type CompositeFieldContext } from "./field/composite-field.ts";
@@ -48,6 +51,10 @@ export { Check, type CheckLabelPosition } from "./field/check.ts";
 export { formatValue, parseInput } from "./field/values.ts";
 export { Select } from "./select/select.ts";
 export { Choice } from "./select/choice-element.ts";
+export { RadioGroup } from "./radio/radio-group.ts";
+export {
+  type RadioAppearance, type RadioChoice, type RadioChoiceDetail, type RadioChoiceDetails, type RadioConfig,
+} from "./radio/config.ts";
 export { ChoiceState, choiceView, type ChoiceProps, type Option } from "./select/choice.ts";
 export { Picker } from "./picker/picker.ts";
 export { PickerOptions, type OptionsSpec } from "./picker/options.ts";

@@ -58,6 +58,15 @@ void [query, queryType];
   }
   cpSync(join(root, "fixtures/aster/metadata.json"), join(directory, "metadata.json"));
   for (const file of ["metadata", "data"]) cpSync(join(root, `fixtures/calculations/${file}.json`), join(directory, `calculations-${file}.json`));
+  run([join(directory, "node_modules/.bin/aster-model"), "types", "metadata.json", "--out", "model.d.ts"]);
+  if (!readFileSync(join(directory, "model.d.ts"), "utf8").includes("export interface Project {")) throw new Error("Packaged aster-model did not write entity interfaces");
+  // The packaged declarations type a registered set and reject a misspelt field.
+  const typed = (field: string) => `import { DataContext } from '@getaster/data';\ndeclare const ctx: DataContext;\nctx.collection({ set: 'Projects', orderBy: [{ field: '${field}' }] }).items.value[0]?.name;\n`;
+  writeFileSync(join(directory, "typed-ok.ts"), typed("name"));
+  writeFileSync(join(directory, "typed-typo.ts"), typed("nmae"));
+  run([...typecheck, "typed-ok.ts", "model.d.ts"]);
+  const typo = Bun.spawnSync([...typecheck, "typed-typo.ts", "model.d.ts"], { cwd: directory, stdout: "pipe", stderr: "pipe" });
+  if (!typo.exitCode) throw new Error("Packaged DataContext.collection accepted a misspelt field of a registered set");
   writeFileSync(join(directory, "runtime.mjs"), `import { readFileSync } from 'node:fs';
 import { Lifetime, DataContext } from '@getaster/data';
 import { createMockService } from '@getaster/mock';

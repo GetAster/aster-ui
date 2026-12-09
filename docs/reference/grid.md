@@ -348,7 +348,7 @@ plain-data cases so they travel through YAML composition unchanged.
 |---|---|
 | `columns[field].title` | Header text, overriding the metadata title. The override is also used by menus, filters and messages. |
 | `columns[field].align` | `"start"`, `"center"` or `"end"` for the header and cells; numeric columns default to the end. |
-| `columns[field].valueMap` | Raw value → display text, optionally with a tone and classes. |
+| `columns[field].valueMap` | Raw value → display text, optionally with a tone, classes and a status icon. |
 | `columns[field].format` | A date (`medium`, `short`, `iso`) or number (decimal, integer, percent, currency) display format. |
 | `columns[field].cellClass` | Classes for this column's cells: static, rules, or a JS-only predicate. |
 | `rowClass` | Classes for every record row: static, rules, or a JS-only predicate. |
@@ -553,7 +553,9 @@ keyboard. Behaviour worth knowing when building a page on it:
   [[method:Grid.focusKey]] make it active and focus the grid.
 - Row heights are measured, so wrapped text and expanded rows work. When a
   measured height replaces the estimate above the viewport, the grid adjusts
-  the scroll position so the rows on screen stay put.
+  the scroll position so the rows on screen stay put. The grid applies resize
+  notifications on the next animation frame so changes to visible rows and
+  the viewport can settle without a resize observer loop.
 - A new query (filter, sort, grouping or `base`) scrolls to the top and moves
   the active cell to the first row, unless it is in the header or filter row.
   `selected` keeps its key until the person moves.
@@ -2323,8 +2325,13 @@ formatting. Renderers and formatters outrank presentation for cell content.
 grid.presentation = {
   columns: {
     name: { title: "Project", align: "start" },
+    variance: { hint: "Actual less budget, in thousands" },
     status: {
-      valueMap: { active: "Active", paused: { label: "On hold", tone: "caution" } },
+      valueMap: {
+        active: "Active",
+        paused: { label: "On hold", tone: "caution" },
+        blocked: { label: "Blocked", status: "error", reason: "Waiting on the supplier" },
+      },
     },
     hours: { format: { kind: "number", minimumFractionDigits: 1 } },
     due: { format: { kind: "date", style: "short" } },
@@ -2348,6 +2355,7 @@ props:
         valueMap:
           active: Active
           paused: { label: On hold, tone: caution }
+          blocked: { label: Blocked, status: error, reason: Waiting on the supplier }
       hours:
         format: { kind: number, minimumFractionDigits: 1 }
     hilites:
@@ -2394,9 +2402,11 @@ data but rejects functions.
 
 ## type:ColumnPresentation
 
-Presentation overrides for one column: `title`, `align`, `valueMap`, `format`
-and `cellClass`. It is keyed by field name in [[type:GridPresentation]]'s
-`columns`.
+Presentation overrides for one column: `title`, `hint`, `align`, `valueMap`,
+`format` and `cellClass`. It is keyed by field name in [[type:GridPresentation]]'s
+`columns`. `hint` says what the column means: it becomes the header's
+[[class:Tooltip]] and accessible description, above the sort and move
+instructions the header's native title otherwise carries.
 
 ## type:ColumnAlign
 
@@ -2433,8 +2443,14 @@ blanked or hidden by the map.
 
 ## type:ValueMapValue
 
-A display string, or `{ label, tone?, class? }`. The tone and classes apply to
-the cell that shows the mapped value.
+A display string, or `{ label, tone?, class?, status?, reason?, display? }`. The
+tone and classes apply to the cell that shows the mapped value.
+
+`status` (a [[type:StatusKind]]) draws a [[class:StatusIcon]] in front of the text.
+`reason` describes the icon and makes it focusable, one tab stop per flagged cell,
+so prefer the record's detail view when many rows carry reasons. `display: "icon"`
+shows the glyph alone, named by `label`; it needs a `status`. Sorting, filtering,
+copying and export still use the raw value and the label.
 
 ## type:MappedValue
 
@@ -2544,6 +2560,8 @@ and primitive display. `treatment` accepts `email` or `text`; email produces a
 mailto link for a recognizable address and text for malformed or empty values.
 Callbacks are registered under `fieldPresentation` in composition catalogs.
 Invalid explicit configuration throws a TypeError naming its member path.
+A `display` callback can return an element, such as a [[class:Sparkline]] drawn
+from series the page supplies.
 
 ## object:FieldPresentationContext
 

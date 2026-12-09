@@ -3,6 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "aster-model": "./tools/aster-model.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
   },

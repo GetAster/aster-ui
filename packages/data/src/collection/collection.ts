@@ -42,7 +42,7 @@ export interface CollectionOptions {
  * it with the real end; pages that run past it, or an empty page before
  * it, turn it into a progressive count.
  */
-export class Collection {
+export class Collection<R = Entity> {
   #type: EntityType;
   get type(): EntityType { this.#queryVersion.value; return this.#type; }
   readonly #results = signal<ReadonlyMap<KeyText, StoredRecord>>(new Map());
@@ -69,6 +69,9 @@ export class Collection {
   #disposed = false;
   readonly #inflight = new Map<number, Promise<void>>();
   #pending = 0;
+  #active = true;
+  #refreshOnResume = false;
+  readonly #stopActivity: (() => void) | undefined;
   /** The range last shown through `view`; refreshes reload only its pages. */
   #viewed: { readonly start: number; readonly end: number; readonly retain: readonly number[] } | undefined;
 
@@ -93,9 +96,9 @@ export class Collection {
   readonly stale: ReadonlySignal<boolean> = this.#stale;
   readonly complete = computed(() => this.#counted.value && this.#keys.value.every((k) => k !== undefined));
   /** Entities by position, reading each record's signal so views follow edits. */
-  readonly items: ReadonlySignal<readonly (Entity | undefined)[]>;
+  readonly items: ReadonlySignal<readonly (R | undefined)[]>;
 
-  constructor(store: RecordStore, source: ODataSource, query: Query, options: CollectionOptions = {}) {
+  constructor(store: RecordStore, source: ODataSource, query: Query, options: CollectionOptions = {}, active?: ReadonlySignal<boolean>) {
     this.pageSize = options.pageSize ?? 100;
     this.keepPages = options.keepPages ?? 20;
     this.#now = options.now ?? Date.now;
@@ -112,6 +115,18 @@ export class Collection {
     this.items = computed(() =>
       this.#keys.value.map((k) => (k === undefined ? undefined : this.record(k)?.entity)),
     );
+    this.#stopActivity = active?.subscribe(running => {
+      this.#active = running;
+      if (!running && this.#pending > 0) {
+        this.#refreshOnResume = true;
+        this.#cancel(false);
+        this.#inflight.clear();
+        this.#status.value = "idle";
+      } else if (running && this.#refreshOnResume) {
+        this.#refreshOnResume = false;
+        void this.refresh().catch(() => {});
+      }
+    });
   }
 
   get query(): Query {
@@ -123,34 +138,35 @@ export class Collection {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
+    this.#stopActivity?.();
     this.#cancel();
     this.#inflight.clear();
     this.#status.value = "idle";
   }
 
-  #cancel(): void {
+  #cancel(clearResults = true): void {
     this.#generation++;
     this.#controller.abort();
     this.#controller = new AbortController();
     this.#pending = 0;
-    this.#results.value = new Map();
+    if (clearResults) this.#results.value = new Map();
   }
 
   /** A loaded position, including its hidden fields. Reads only that record's signal. */
-  recordAt(index: number): StoredRecord | undefined {
+  recordAt(index: number): StoredRecord<R> | undefined {
     const key = this.#keys.value[index];
     return key === undefined ? undefined : this.record(key);
   }
 
   /** A record by key with this query's computed values merged in. Reads only that record's signal. */
-  record(key: KeyText): StoredRecord | undefined {
-    const canonical = this.#store.record(this.query.set, key).value;
+  record(key: KeyText): StoredRecord<R> | undefined {
+    const canonical = this.#store.record(this.query.set, key).value as StoredRecord<R> | undefined;
     if (!canonical) return undefined;
     const local = this.#results.value.get(key);
     if (!local) return canonical;
     const hidden = new Set([...canonical.hidden ?? [], ...local.hidden ?? []]);
     const known = canonical.known ?? this.type.fields.map((field) => field.name);
-    return { ...canonical, entity: { ...canonical.entity, ...local.entity }, ...(canonical.known || hidden.size ? { known: new Set([...known, ...Object.keys(local.entity)].filter((name) => !hidden.has(name))) } : {}), ...(hidden.size ? { hidden } : {}), ...(local.types ? { types: local.types } : {}) };
+    return { ...canonical, entity: { ...canonical.entity, ...local.entity } as R, ...(canonical.known || hidden.size ? { known: new Set([...known, ...Object.keys(local.entity)].filter((name) => !hidden.has(name))) } : {}), ...(hidden.size ? { hidden } : {}), ...(local.types ? { types: local.types } : {}) };
   }
 
   /** Known membership, or undefined where unloaded/hidden/related fields prevent a local decision. */
@@ -204,6 +220,7 @@ export class Collection {
   /** Loads every page touching `[start, end)`. */
   async ensure(start: number, end: number): Promise<void> {
     if (this.#disposed) return;
+    if (!this.#active) { this.#refreshOnResume = true; return; }
     const generation = this.#generation;
     if (this.#count.peek() === undefined) await this.#loadPage(0);
     if (generation !== this.#generation) return;
@@ -228,7 +245,7 @@ export class Collection {
     const viewed = { start, end, retain: [...new Set(retain.filter((i) => Number.isSafeInteger(i) && i >= 0))] };
     this.#viewed = viewed;
     await this.ensure(start, end);
-    if (this.#viewed !== viewed) return;
+    if (!this.#active || this.#viewed !== viewed) return;
     this.#forget(start, end, viewed.retain);
     const ahead = back ? [Math.max(0, start - this.pageSize), start] : [end, end + this.pageSize];
     const count = this.#count.peek() ?? 0;
@@ -277,7 +294,7 @@ export class Collection {
    */
   async loadAll(): Promise<void> {
     for (;;) {
-      if (this.#disposed) return;
+      if (this.#disposed || !this.#active) return;
       const generation = this.#generation;
       await this.ensure(0, Number.POSITIVE_INFINITY);
       if (generation === this.#generation && this.#counted.peek()) return;
@@ -295,6 +312,7 @@ export class Collection {
 
   async #refreshWindow(additional: readonly number[]): Promise<void> {
     if (this.#disposed) return;
+    if (!this.#active) { this.#refreshOnResume = true; return; }
     const loadedPages = new Set<number>(additional);
     const viewed = this.#viewed;
     if (viewed) {

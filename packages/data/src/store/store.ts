@@ -2,8 +2,8 @@ import { batch, signal, type ReadonlySignal, type Signal } from "@preact/signals
 import type { Entity, EntityType, Schema, Value } from "../schema/model.ts";
 import { keyOf, type KeyText } from "./keys.ts";
 
-export interface StoredRecord {
-  readonly entity: Entity;
+export interface StoredRecord<R = Entity> {
+  readonly entity: R;
   /** Dynamic property type annotations, retained only by request-local results. */
   readonly types?: Readonly<Record<string, string>>;
   /** Absent when the set has no `Core.OptimisticConcurrency`. */

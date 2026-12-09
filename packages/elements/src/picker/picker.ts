@@ -1,13 +1,16 @@
 import { signal } from "@preact/signals-core";
-import { EditModel, type Collection, type Entity, type Field as FieldMeta, type Value } from "@getaster/data";
+import { EditModel, keyOf, type Collection, type Entity, type Field as FieldMeta, type Value } from "@getaster/data";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
+import { formatValue } from "../field/values.ts";
+import { presentField, presentedFieldText } from "../field/presentation.ts";
 import "../field/field.ts";
 import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
 import { styles } from "../base/styles.ts";
 import "../select/select.ts";
+import "../status/status-icon.ts";
 import { PickerOptions } from "./options.ts";
 
 const SEARCH_DELAY = 200;
@@ -264,6 +267,8 @@ export class Picker extends BoundField {
   #entries(entries: readonly Entry[], chosen: readonly Value[], active: number, optionId: (i: number) => string, choose: (e: Entry) => void): View {
     const source = this.#source();
     const group = source?.spec.groupBy;
+    const descriptionField = source?.spec.description;
+    const descriptionMeta = descriptionField === undefined ? undefined : source?.type.field(descriptionField);
     const key = this.#key();
     const option = (entry: Entry, i: number): TemplateResult => {
       const press = (ev: PointerEvent) => ev.preventDefault();
@@ -274,10 +279,26 @@ export class Picker extends BoundField {
       const e = entry.entity;
       const selected = chosen.includes(e[key] ?? null);
       const columns = source?.spec.columns ?? [];
-      return html`<div class="aster-option" role="option" id=${optionId(i)} aria-selected=${selected ? "true" : "false"}
+      const id = optionId(i);
+      const description = descriptionField === undefined ? "" : formatValue(descriptionMeta, e[descriptionField]).trim();
+      const columnId = (index: number) => `${id}-column-${index}`;
+      const name = this.#text(e);
+      const view = this.#labelView(e, name);
+      const rich = typeof view !== "string" || view !== name;
+      const label = description && !rich ? `${id}-name` : nothing;
+      const shown = rich ? html`<span inert aria-hidden="true">${view}</span>` : name;
+      const details = description || rich
+        ? [description ? `${id}-description` : "", ...columns.map((_, index) => columnId(index))].filter(Boolean).join(" ") || nothing
+        : nothing;
+      return html`<div class="aster-option" role="option" id=${id} aria-selected=${selected ? "true" : "false"}
+        aria-label=${rich ? name : nothing} aria-labelledby=${label} aria-describedby=${details}
         ?data-active=${i === active} ?data-columns=${columns.length > 0} @pointerdown=${press} @click=${() => choose(entry)}>
         ${this.#multiple.peek() ? html`<span class="aster-option-check" aria-hidden="true">${selected ? "✓" : ""}</span>` : nothing}
-        <span>${this.#text(e)}</span>${columns.map((f) => html`<span class="aster-option-col">${source!.text(e, f)}</span>`)}
+        ${description
+          ? html`<span class="aster-option-details"><strong id=${label}>${shown}</strong>
+            <span class="aster-option-description" id=${`${id}-description`}>${description}</span></span>`
+          : html`<span>${shown}</span>`}
+        ${columns.map((f, index) => html`<span class="aster-option-col" id=${details === nothing ? nothing : columnId(index)}>${source!.text(e, f)}</span>`)}
       </div>`;
     };
     if (!group || !source) return html`${entries.map(option)}`;
@@ -320,7 +341,9 @@ export class Picker extends BoundField {
   #chip(v: Value, readOnly: boolean, disabled: boolean): View {
     const record = this.#record(v);
     const name = record ? this.#text(record) : String(v);
-    return html`<span class="aster-chip">${name}${readOnly ? nothing : html`<button type="button" aria-label=${`Remove ${name}`} ?disabled=${disabled}
+    const view = record ? this.#labelView(record, name) : name;
+    const shown = view === name ? name : html`<span inert aria-hidden="true">${view}</span><span class="aster-sr-only">${name}</span>`;
+    return html`<span class="aster-chip">${shown}${readOnly ? nothing : html`<button type="button" aria-label=${`Remove ${name}`} ?disabled=${disabled}
       @click=${(e: MouseEvent) => {
         e.preventDefault();
         this.#setValues(this.#values.peek().filter((x) => x !== v));
@@ -446,9 +469,30 @@ export class Picker extends BoundField {
 
   #text(e: Entity): string {
     const source = this.#source();
-    if (source) return source.text(e);
+    if (source) {
+      const name = source.text(e);
+      const presentation = source.spec.presentation;
+      return presentation ? presentedFieldText(this.#displayContext(source, e), presentation, name) : name;
+    }
     const v = e[this.#displayField()];
     return v === null || v === undefined ? "" : String(v);
+  }
+
+  #labelView(entity: Entity, name: string): View | string {
+    const source = this.#source();
+    const presentation = source?.spec.presentation;
+    if (!source || !presentation) return name;
+    if (presentation.display) return presentField(this.#displayContext(source, entity), presentation);
+    if (presentation.formatter || !presentation.valueMap) return name;
+    const view = presentField(this.#displayContext(source, entity), { ...presentation, treatment: "text" });
+    return typeof view === "string" ? name : view;
+  }
+
+  #displayContext(source: PickerOptions, entity: Entity) {
+    const key = keyOf(source.type, entity);
+    const stored = source.ctx.store.get(source.spec.set, key);
+    return { entity, field: source.type.field(source.display), name: source.display, value: entity[source.display], key,
+      hidden: stored?.hidden, known: stored?.known };
   }
 
   #searchText(e: Entity): string {

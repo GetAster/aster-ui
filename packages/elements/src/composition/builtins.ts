@@ -49,6 +49,9 @@ import { ComponentHost } from "../component/component.ts";
 import { Window, type WindowChrome, type WindowPlacement } from "../window/window.ts";
 import { Dialog } from "../dialog/dialog.ts";
 import { Meter } from "../meter/meter.ts";
+import { StatusIcon, validateStatusIconLabels, STATUS_KINDS, type StatusIconLabels } from "../status/status-icon.ts";
+import { Sparkline } from "../sparkline/sparkline.ts";
+import { validateSparklineLabels, validateSparklineMarks, validateSparklineValues, type SparklineLabels, type SparklineMarks, type SparklineValue } from "../sparkline/config.ts";
 import { validateMeterChrome, validateMeterLabels, type MeterChrome, type MeterLabels, type MeterThreshold } from "../meter/config.ts";
 import { Slider, type SliderFilter } from "../slider/slider.ts";
 import { validateSliderChrome, validateSliderTicks, type SliderChrome, type SliderTicks } from "../slider/config.ts";
@@ -56,6 +59,8 @@ import { validateValueFormat, type ValueFormat, type ValueFormatter } from "../f
 import { Toaster } from "../toast/toast.ts";
 import { validateToasterChrome, validateToasterFeatures, validateToasterPolicy, type ToasterChrome, type ToasterFeature, type ToasterPolicy } from "../toast/config.ts";
 import { Menu } from "../menu/menu.ts";
+import { RadioGroup } from "../radio/radio-group.ts";
+import { validateRadioChoiceDetails, validateRadioChoices, validateRadioConfig } from "../radio/config.ts";
 import { Dashboard } from "../dashboard/dashboard.ts";
 import { CommandBar } from "../composition/command-bar.ts";
 
@@ -98,19 +103,23 @@ const numeric = (v: unknown): v is string | number => {
 };
 const sourceOptions = (v: unknown) => v === undefined || v instanceof Collection || v instanceof PickerOptions || v instanceof TreeChoices;
 const formControlName = checked<FormControlName>("form control name", (v): v is FormControlName =>
-  v === "text" || v === "multiline" || v === "number" || v === "slider" || v === "date" || v === "check" || v === "select" || v === "picker");
+  v === "text" || v === "multiline" || v === "number" || v === "slider" || v === "date" || v === "check" || v === "select" || v === "radio" || v === "picker");
+const radioConfigValid = (value: unknown): boolean => { try { validateRadioConfig(value); return true; } catch { return false; } };
 const presentationValid = (value: unknown): boolean => { try { validateFieldPresentation(value); return true; } catch { return false; } };
 const fieldPresentations = t.custom<FieldPresentations>("shared field presentation", (value): value is FieldPresentations => { validateFieldPresentations(value); return true; });
-const formItem = checked<import("../form/form.ts").FormItem>("field name, configured field or derived value", v =>
+const formItem = checked<import("../form/form.ts").FormItem>('field name, configured field or derived value. Label position "end" requires a checkbox', v =>
   typeof v === "string" || (object(v) && optionalNumber(v.span) && (
     (typeof v.field === "string" && sourceOptions(v.options)
       && (v.presentation === undefined || presentationValid(v.presentation))
       && (v.title === undefined || typeof v.title === "string") && optionalBoolean(v.labelled)
+      && (v.labelPosition === undefined || v.labelPosition === "above" || v.labelPosition === "start"
+        || v.labelPosition === "end" && (v.control === undefined || v.control === "check"))
       && (v.hint === undefined || typeof v.hint === "string")
       && (v.placeholder === undefined || typeof v.placeholder === "string")
       && (v.actions === undefined || fieldActionList.validate(v.actions))
       && optionalBoolean(v.readOnly) && optionalBoolean(v.disabled) && !("required" in v) && v.describeValue === undefined && v.trailing === undefined
-      && (v.control === undefined || formControlName.validate(v.control)))
+      && (v.control === undefined || formControlName.validate(v.control))
+      && (v.radio === undefined || v.control === "radio" && radioConfigValid(v.radio)))
     || (typeof v.title === "string" && t.signal(t.string).validate(v.value)))));
 const sections = t.array(t.object({ title: t.optional(t.string), columns: t.optional(t.positiveInteger), open: t.optional(t.boolean), items: t.array(formItem) }));
 const formPolicy = t.object({ readOnly: t.optional(t.boolean), disabled: t.optional(t.boolean) });
@@ -242,6 +251,18 @@ const meterThreshold = t.custom<MeterThreshold>("number or percentage such as \"
 const meterChrome = t.custom<MeterChrome>("meter chrome", (value): value is MeterChrome => {
   try { validateMeterChrome(value); return true; } catch { return false; }
 }, { type: "object" });
+const statusIconLabels = t.custom<StatusIconLabels>("status words", (value): value is StatusIconLabels => {
+  try { validateStatusIconLabels(value); return true; } catch { return false; }
+});
+const sparklineValues = t.custom<readonly SparklineValue[]>("array of numbers, numeric text or null", (value): value is readonly SparklineValue[] => {
+  try { validateSparklineValues(value); return true; } catch { return false; }
+}, { type: "array", items: { type: ["number", "string", "null"] } });
+const sparklineMarks = t.custom<SparklineMarks>("marks: last, min and max as booleans", (value): value is SparklineMarks => {
+  try { validateSparklineMarks(value); return true; } catch { return false; }
+}, { type: "object", additionalProperties: { type: "boolean" } });
+const sparklineLabels = t.custom<SparklineLabels>("sparkline words", (value): value is SparklineLabels => {
+  try { validateSparklineLabels(value); return true; } catch { return false; }
+}, { type: "object", additionalProperties: { type: "string" } });
 const meterLabels = t.custom<MeterLabels>("meter state words", (value): value is MeterLabels => {
   try { validateMeterLabels(value); return true; } catch { return false; }
 }, { type: "object", additionalProperties: { type: "string" } });
@@ -268,6 +289,7 @@ const bound = {
 export const asterComponents = Object.freeze({
   Button: element<Button>()("aster-button", {
     label: t.string,
+    accessibleLabel: t.optional(t.string),
     labelled: t.boolean,
     busyLabel: t.optional(t.string),
     confirmLabel: t.optional(t.string),
@@ -333,6 +355,12 @@ export const asterComponents = Object.freeze({
     clearable: t.boolean,
     noResults: t.string,
   }),
+  RadioGroup: element<RadioGroup>()("aster-radio-group", {
+    ...bound,
+    choices: t.custom<RadioGroup["choices"]>("radio options", (v): v is RadioGroup["choices"] => { if (v !== undefined) validateRadioChoices(v); return true; }),
+    choiceDetails: t.custom<RadioGroup["choiceDetails"]>("radio option details", (v): v is RadioGroup["choiceDetails"] => { if (v !== undefined) validateRadioChoiceDetails(v); return true; }),
+    appearance: literals("list", "cards"),
+  }),
   Picker: element<Picker>()("aster-picker", {
     ...bound,
     options: checked<Picker["options"]>("Picker.options", v => v === undefined || v instanceof Collection || v instanceof PickerOptions),
@@ -397,6 +425,7 @@ export const asterComponents = Object.freeze({
     tree: checked<Grid["tree"]>("Grid.tree", v => v === undefined || object(v) && typeof v.parentField === "string"
       && optionalBoolean(v.draggable) && optionalBoolean(v.reparent) && optionalBoolean(v.dropOnLeaves) && optionalBoolean(v.cascadeSelection)
       && (v.canMove === undefined || fn(v.canMove)) && (v.reorder === undefined || fn(v.reorder))
+      && (v.saveReparent === undefined || fn(v.saveReparent))
       && optionalBoolean(v.showOpener) && (v.autoOpen === undefined || Number.isSafeInteger(v.autoOpen) && typeof v.autoOpen === "number" && v.autoOpen >= 0)
       && (v.pageSize === undefined || t.positiveInteger.validate(v.pageSize)) && (v.matchLimit === undefined || t.positiveInteger.validate(v.matchLimit))
       && (v.openLimit === undefined || t.positiveInteger.validate(v.openLimit))
@@ -617,6 +646,25 @@ export const asterComponents = Object.freeze({
     format: valueFormat,
     labels: meterLabels,
     chrome: meterChrome,
+  }),
+  StatusIcon: element<StatusIcon>()("aster-status-icon", {
+    status: literals(...STATUS_KINDS),
+    label: t.string,
+    labels: statusIconLabels,
+    labelled: t.boolean,
+    reason: t.string,
+    size: literals("inline", "control"),
+  }),
+  Sparkline: element<Sparkline>()("aster-sparkline", {
+    values: sparklineValues,
+    kind: literals("line", "area"),
+    tone: literals("neutral", "positive", "caution", "negative", "trend"),
+    direction: literals("higherIsBetter", "lowerIsBetter"),
+    marks: sparklineMarks,
+    reference: t.optional(t.number),
+    label: t.string,
+    format: valueFormat,
+    labels: sparklineLabels,
   }),
   Slider: element<Slider>()("aster-slider", {
     ...bound,

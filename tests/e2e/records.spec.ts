@@ -94,7 +94,7 @@ test("change tracking: pending fields, revert, a new task, and a deletion with U
   await host.getByRole("button", { name: `Revert Project to ${original}` }).click();
   await expect(name).toHaveValue(original);
   await expect(host).not.toHaveAttribute("data-pending", "");
-  await expect(save(page)).toHaveAttribute("title", "No changes to save.");
+  await expect(save(page)).toHaveAccessibleDescription("No changes to save.");
 
   await page.getByRole("tab", { name: /Tasks/ }).click();
   const tasksBefore = (await server(page)).Tasks.filter((t) => t.projectId === 4).length;

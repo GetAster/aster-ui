@@ -36,6 +36,9 @@ export class Groups {
   #generation = 0;
   #disposed = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #controller: AbortController | undefined;
+  #active = true;
+  #refreshOnResume = false;
 
   /** In the group value's order; `undefined` until the first answer. */
   readonly rows: ReadonlySignal<readonly GroupRow[] | undefined> = this.#rows;
@@ -57,6 +60,7 @@ export class Groups {
     field: string,
     aggregates: readonly Aggregate[] = [],
     now: () => number = Date.now,
+    active?: ReadonlySignal<boolean>,
   ) {
     this.#source = source;
     this.#now = now;
@@ -85,6 +89,21 @@ export class Groups {
         }),
       );
     }
+    if (active) this.#stop.push(active.subscribe(running => {
+      this.#active = running;
+      if (!running && (this.#controller || this.#timer !== undefined)) {
+        this.#refreshOnResume = true;
+        this.#generation++;
+        this.#controller?.abort();
+        this.#controller = undefined;
+        clearTimeout(this.#timer);
+        this.#timer = undefined;
+        this.#status.value = "idle";
+      } else if (running && this.#refreshOnResume) {
+        this.#refreshOnResume = false;
+        void this.refresh();
+      }
+    }));
     void this.refresh();
   }
 
@@ -94,19 +113,25 @@ export class Groups {
 
   async refresh(): Promise<void> {
     if (this.#disposed) return;
+    if (!this.#active) { this.#refreshOnResume = true; return; }
     clearTimeout(this.#timer);
+    this.#timer = undefined;
     const generation = ++this.#generation;
+    this.#controller?.abort();
+    this.#controller = undefined;
     // A filter that can match nothing, such as `in` over no values, needs no request.
     if (this.#query.filter && matchesNothing(this.#query.filter)) {
       batch(() => { this.#rows.value = this.#rows.peek()?.length === 0 ? this.#rows.peek() : []; this.#status.value = "idle"; this.#error.value = undefined; });
       return;
     }
     batch(() => { this.#status.value = "loading"; this.#error.value = undefined; });
+    const controller = this.#controller = new AbortController();
     try {
       const rows = await this.#source.aggregate(this.#query.set, {
         ...(this.#query.filter ? { filter: this.#resolved(this.#query.filter) } : {}),
         groupBy: [this.field],
         aggregates: this.#aggregates,
+        signal: controller.signal,
         // Groups follow the sort's direction on their field, ascending otherwise.
         orderBy: [{ field: this.field, ...(this.#query.orderBy?.find((k) => k.field === this.field)?.descending ? { descending: true } : {}) }],
       });
@@ -126,17 +151,21 @@ export class Groups {
       batch(() => { this.#rows.value = unchanged ? previous : result; this.#status.value = "idle"; });
     } catch (e) {
       if (generation === this.#generation) batch(() => { this.#error.value = e; this.#status.value = "error"; });
+    } finally {
+      if (this.#controller === controller) this.#controller = undefined;
     }
   }
 
   dispose(): void {
     this.#disposed = true;
     this.#generation++;
+    this.#controller?.abort();
     clearTimeout(this.#timer);
     for (const stop of this.#stop.splice(0)) stop();
   }
 
   #soon(): void {
+    if (!this.#active) { this.#refreshOnResume = true; return; }
     this.#generation++;
     this.#status.value = "loading";
     clearTimeout(this.#timer);

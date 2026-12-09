@@ -1,3 +1,4 @@
+import "../status/status-icon.ts";
 import { presentField, resolveFieldPresentation, validateFieldPresentations, type FieldPresentations, type FieldPresentation } from "../field/presentation.ts";
 import type { Collection, EditDraft, Entity, Field, ListEdit, ListRow, Selection, Value } from "@getaster/data";
 import { computed, effect } from "@preact/signals-core";

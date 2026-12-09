@@ -1,4 +1,4 @@
-# Menus, windows, dialogs, tabs, toasts and buttons
+# Menus, windows, dialogs, tabs, toasts, tooltips and buttons
 
 The elements for things that float above the page, switch it, or answer a
 person's action:
@@ -11,6 +11,7 @@ person's action:
 | `aster-tabs` | [[class:Tabs]] | A tab bar that picks which panel the page shows. |
 | `aster-toaster` | [[class:Toaster]] | Short messages after an action or while work runs: variants, update in place, progress, a small stack. |
 | (function) | [[staticMethod:announce]] | Telling screen readers about a result, with nothing on screen. |
+| `aster-tooltip` | [[class:Tooltip]] | A short hint for one control or value that hover, keyboard focus and touch all reach. |
 | `aster-button` | [[class:Button]] | A button with busy, confirmation and "can't act now" states that never change its width. |
 
 Tabs and the button aren't overlays; they are here because the page drives them
@@ -1083,6 +1084,9 @@ only together with [[attr:Dialog.showCloseButton]]. Reactive.
 The footer's contents, a [[type:View]], drawn below `content` with a separating
 rule. Default `nothing`, which draws no footer. Reactive.
 
+When the primary action is waiting for required input, give its button a
+[[attr:Button.reason]], so people can focus it and learn what is missing.
+
 ## attr:Dialog.showCloseButton
 
 Whether the header carries a Close button. Default `false`, preserving the
@@ -1658,6 +1662,81 @@ A function called, with no arguments, when the button is pressed. The toast is
 dismissed first. Its return value is ignored: for an async action, start it with
 `void` and report any failure with a new toast.
 
+## class:Tooltip
+
+Tag: `aster-tooltip`. A short, non-interactive hint for one trigger: the first
+element inside it. Use it where the hint says something found nowhere else on
+screen, such as why a control can't act, what a column means or why a value is
+flagged. It shows on hover after [[attr:Tooltip.delayMs]], at once on keyboard
+focus, and on a long press on touch; a tap still activates the trigger. It stays
+open while the pointer is over it (WCAG 1.4.13), follows its trigger when the page
+scrolls, and closes on Escape, blur or a tap elsewhere. Inside a dialog the first
+Escape closes only the hint.
+
+```ts
+html`<aster-tooltip .text=${"Actual less budget, in thousands"}>
+  <span class="figure">−12</span>
+</aster-tooltip>`;
+```
+
+The hint is the trigger's accessible description (`aria-describedby`), so screen
+reader and keyboard users get it without hovering. One tooltip is open at a time,
+and after one closes a neighbour shows without the delay. Where the native `title`
+would only repeat a name the control already has, such as on an icon button, keep
+the `title`; the library does the same.
+
+The tooltip wraps markup, which YAML composition does not author, so it has no
+composition entry. Plain data reaches it instead: a grid column's `hint`
+([[type:ColumnPresentation]]), a value map's `reason` ([[type:ValueMapValue]]) and a
+[[attr:StatusIcon.reason]].
+
+## attr:Tooltip.text
+
+The hint as plain text. An empty hint shows nothing and describes nothing. Default `""`.
+
+## attr:Tooltip.content
+
+The hint as non-interactive markup: a function returning a [[type:View]].
+JavaScript only. It outranks [[attr:Tooltip.text]]. Put links and buttons in a
+popover or dialog instead.
+
+## attr:Tooltip.placement
+
+`"top"` (default), `"bottom"`, `"start"` or `"end"`. It flips at the viewport
+edge and shifts to stay on screen.
+
+## attr:Tooltip.delayMs
+
+Milliseconds of hovering before the hint shows. Default `400`. Keyboard focus
+and a long press do not wait.
+
+## attr:Tooltip.groupDelayMs
+
+Within this many milliseconds of another hint closing, the next shows at once, so
+moving along a row of flagged cells does not wait each time. Default `300`.
+
+## attr:Tooltip.focusable
+
+Makes a trigger that cannot take focus (a span of text, an icon) focusable while
+the tooltip has something to say, so keyboard users can reach the hint. Default
+`false`. Prefer a trigger that is already a button or link.
+
+## attr:Tooltip.disabled
+
+The tooltip never shows and describes nothing. Default `false`.
+
+## method:Tooltip.show
+
+Shows the hint now, closing any other. Does nothing without a hint.
+
+## method:Tooltip.hide
+
+Hides the hint.
+
+## type:TooltipPlacement
+
+`"top" | "bottom" | "start" | "end"`; see [[attr:Tooltip.placement]].
+
 ## class:Button
 
 Prefer icons for familiar repeated toolbar and row actions. Use `actionIcons`
@@ -1671,9 +1750,9 @@ adds the states a button needs: rest, hover, pressed, focus, busy and "can't act
 now". Listen for `click` on the element, as with any button. A button of `type`
 `"submit"` inside a `<form>` submits it.
 
-All of its labels (`label`, `busyLabel` and `confirmLabel`) sit in one grid cell,
-so the button is always as wide as the widest of them and swapping them never
-moves the layout. Only the label showing is visible and read by screen readers.
+All of its labels (`label`, `busyLabel` and `confirmLabel`) share one centered
+label area sized to the widest label. Swapping labels keeps the button width
+stable. Only the active label is visible and read by screen readers.
 A busy label, when there is one, takes precedence over the confirmation.
 
 Clicks are swallowed, before any listener on the element sees them, while the
@@ -1725,13 +1804,28 @@ Focuses the native button inside, not the host element. A button that has a
 
 The button's text, shown at rest. Default `""`. Reactive.
 
+## attr:Button.accessibleLabel
+
+An optional accessible name for the button while its rest label is showing.
+Use it to distinguish repeated actions. Keep the visible label's wording in
+the accessible name so people can use the words on screen to activate it.
+The visible label and hover text keep their usual behaviour. When a busy or
+confirmation label is showing, that label supplies the accessible name.
+An empty or whitespace-only value uses the normal name. Default `undefined`.
+The same property is available in YAML composition.
+
+```ts
+button.label = "Manage";
+button.accessibleLabel = "Manage Alex Morgan";
+```
+
 ## attr:Button.labelled
 
 Whether the label is drawn beside the icon. Default `true`. Reactive.
 
 Set it `false` on a button with an [[attr:Button.icon]] to draw the icon alone,
-in a square button. The label is then the button's accessible name and its
-hover text, so give every icon-only button a label. While busy or confirming,
+in a square button. The label supplies its hover text and the default accessible
+name, so give every icon-only button a label. While busy or confirming,
 the busy or confirm label is the name and hover text instead, and a `reason`
 replaces the hover text. A button without an icon always shows its label.
 
@@ -1836,7 +1930,7 @@ html`<aster-button .tone=${"quiet"} .layout=${"stacked"} .icon=${icons.theme} .l
 
 The native disabled state. Default `false`. A disabled button leaves the tab
 order, is dimmed, and neither a click nor a submit fires. It takes precedence
-over [[attr:Button.reason]] for interaction; the reason is still its `title`.
+over [[attr:Button.reason]] for interaction; the reason is still its tooltip.
 
 ```ts
 html`<aster-button .label=${"Save"} .disabled=${!dirty}></aster-button>`;
@@ -1863,6 +1957,18 @@ A [[type:View]] drawn before the label, such as an inline SVG with
 ## attr:Button.reason
 
 Why the button can't act now: a string, or `undefined`. Set, the button has
-`aria-disabled="true"`, shows the reason as its `title`, and swallows clicks, but
+`aria-disabled="true"`, shows the reason as its [[class:Tooltip]] (on hover,
+keyboard focus or a long press) and accessible description, and swallows clicks, but
 stays focusable. Cleared (`undefined`), it acts. Default `undefined`. An empty
 string counts as no reason. Reactive.
+
+For a dialog action that needs both a person and a role, set the reason from
+the current inputs and leave `disabled` at its default `false`, so the button
+stays in the tab order. While the reason is set, the button doesn't submit its
+form.
+
+```ts
+inviteButton.reason = personKey === undefined ? "Choose a person."
+  : roleKey === undefined ? "Choose a role."
+  : undefined;
+```

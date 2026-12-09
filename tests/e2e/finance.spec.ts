@@ -39,7 +39,7 @@ test("an invoice reads as a document with its status in words and exact computed
   await invoice(page, "INV-1041").click();
   await expect(paper.getByText("Paid", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Post to ledger" })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("Posted as")).toContainText("JE-0005");
+  await expect(page.locator(".finance-posted")).toContainText("JE-0005");
 });
 
 test("editing the lines updates the totals as you type, and saving keeps them", async ({ page }) => {
@@ -70,7 +70,7 @@ test("posting an invoice books its entry and every balance up the chart follows,
   await page.getByRole("button", { name: "Post to ledger" }).click();
   await expect(page.locator(".aster-toast")).toContainText("Posted INV-1042 as JE-0009");
   await expect(page.getByRole("button", { name: "Post to ledger" })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByText("Posted as")).toContainText("JE-0009");
+  await expect(page.locator(".finance-posted")).toContainText("JE-0009");
 
   // The journal has the entry, posted, with the three lines a taxed sale needs.
   await tab(page, "Journal").click();
@@ -113,7 +113,7 @@ test("a journal entry whose debits and credits differ can't be posted; balancing
   await expect(page.locator("[data-total=credit]")).toContainText("£100.00");
   await expect(balance(page)).toContainText("Out of balance by £20.00");
   await expect(post).toHaveAttribute("aria-disabled", "true");
-  await expect(post).toHaveAttribute("title", ENTRY_RULE);
+  await expect(post).toHaveAccessibleDescription(ENTRY_RULE);
   // A click on the disabled button does nothing: the entry is still a draft and the books are as they were.
   await post.click({ force: true });
   expect(await page.evaluate(async () => (await (globalThis as any).finance.mock.dump()).data.JournalEntries.find((e: any) => e.id === 8).status)).toBe("draft");
@@ -147,7 +147,7 @@ test("a line can't carry both a debit and a credit", async ({ page }) => {
   const lines = page.locator(".journal-lines");
   await lines.getByRole("textbox", { name: "Credit" }).first().fill("5.00");
   await expect(page.getByRole("button", { name: "Post entry" })).toHaveAttribute("aria-disabled", "true");
-  await expect(page.getByRole("button", { name: "Post entry" })).toHaveAttribute("title", "Fix the lines marked first.");
+  await expect(page.getByRole("button", { name: "Post entry" })).toHaveAccessibleDescription("Fix the lines marked first.");
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(lines).toContainText("A line is a debit or a credit, not both.");
 });

@@ -3,6 +3,7 @@ import { styles } from "../base/styles.ts";
 import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { METER_MARKS } from "../status/glyphs.ts";
 import { formatFigure, validateValueFormat, type ValueFormat, type ValueFormatter } from "../format.ts";
 import {
   METER_LABEL_DEFAULTS, meterAt, meterBounds, meterFill, meterState, resolveThreshold, toMeterNumber, validateMeterChrome, validateMeterLabels, validateMeterThreshold,
@@ -11,11 +12,7 @@ import {
 
 export type { MeterChrome, MeterLabels, MeterState, MeterThreshold } from "./config.ts";
 
-const MARKS: Record<MeterState, View> = {
-  optimum: html`<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6.4l2.2 2.2 4.8-5"/></svg>`,
-  suboptimum: html`<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.6l5 8.8H1z"/></svg>`,
-  poor: html`<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>`,
-};
+const MARKS: Record<MeterState, View> = METER_MARKS;
 
 /**
  * A value against a limit: spent against a budget, storage used, a score. It

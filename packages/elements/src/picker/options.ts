@@ -11,6 +11,7 @@ import {
   type SortKey,
   type Value,
 } from "@getaster/data";
+import { validateFieldPresentation, type FieldPresentation } from "../field/presentation.ts";
 
 export interface OptionsSpec {
   readonly set: string;
@@ -20,6 +21,10 @@ export interface OptionsSpec {
   readonly orderBy?: readonly SortKey[];
   /** The field an option shows as its name; by default the type's title field. */
   readonly display?: string;
+  /** Field whose value wraps below the option name in the open list. */
+  readonly description?: string;
+  /** Presentation of the option's display field, shared with Grid and Form. */
+  readonly presentation?: FieldPresentation;
   /** Fields typing searches, case-insensitively; by default the display field. */
   readonly searchFields?: readonly string[];
   /** More fields shown as columns beside the name, with a header that sorts by them. */
@@ -58,6 +63,10 @@ export class PickerOptions {
     this.ctx = ctx;
     this.spec = spec;
     this.type = ctx.schema.set(spec.set).type;
+    if (spec.description !== undefined && (typeof spec.description !== "string" || !this.type.field(spec.description))) {
+      throw new TypeError(`PickerOptions.description must name a field of ${spec.set}`);
+    }
+    if (spec.presentation !== undefined) validateFieldPresentation(spec.presentation, "PickerOptions.presentation");
     this.key = this.type.key[0]!;
     this.display = spec.display ?? this.type.titleField ?? this.key;
     this.pageSize = spec.pageSize ?? 50;

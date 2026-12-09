@@ -22,7 +22,9 @@ const eitherSide = values => ({
   debit: amountOf(values, "debit") === 0n && amountOf(values, "credit") === 0n ? "Enter a debit or a credit." : undefined,
 });
 
-export const entryStatus = status => html`<span class="aster-status" data-tone=${status === "posted" ? "positive" : nothing}>${status === "posted" ? "Posted" : "Draft"}</span>`;
+/** Posted or draft as a flag and its word; a reason makes the flag focusable, so the list rows leave it out. */
+export const entryStatus = (status, reason = "") => html`<span class="finance-status"><aster-status-icon .status=${status === "posted" ? "ok" : "pending"}
+  .labelled=${false} .reason=${reason}></aster-status-icon><span>${status === "posted" ? "Posted" : "Draft"}</span></span>`;
 
 /** Debits, credits and their difference over the lines as they are now, unsaved edits included. For display: the rule decides nothing here. */
 export function entryFigures(record) {
@@ -138,7 +140,7 @@ export function mountJournal(root, finance, { toast }) {
     const side = figures.difference > 0n ? "Debits exceed credits" : "Credits exceed debits";
     const state = figures.count === 0 ? "empty" : figures.balanced ? "balanced" : "out";
     return html`<div class="journal-entry">
-      <header class="journal-head"><h2>${values.reference ?? ""}</h2>${entryStatus(record.edit.baseline.value.status)}
+      <header class="journal-head"><h2>${values.reference ?? ""}</h2>${entryStatus(record.edit.baseline.value.status, record.edit.baseline.value.status === "posted" ? "" : "Not posted yet, so account balances don't include it.")}
         ${values.invoiceId ? html`<span class="finance-hint">Booked from an invoice</span>` : nothing}</header>
       <aster-form class="finance-no-print" .model=${record.edit} .sections=${sections} .chrome=${formChrome} .headingLevel=${3} .policy=${posted ? readOnly : none}></aster-form>
       <div class="journal-lines">${editor}</div>

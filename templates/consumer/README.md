@@ -24,6 +24,7 @@ mock engine at `/odata_mock.wasm`, and reloads on changes.
 bun run build      # static bundle in dist/
 bun run typecheck  # TypeScript, strict
 bun run lint       # aster-lint: Aster elements and theme tokens, not hand-made controls
+bun run types      # entity interfaces from src/metadata.json, once you have pulled it
 ```
 
 ## Working with a coding agent
@@ -43,6 +44,16 @@ If the install skipped lifecycle scripts, run `bunx aster-skill` or
 After `bun run build`, serve `dist/` with `/odata_mock.wasm` beside
 `index.html`; `build.ts` copies the engine there from the installed package.
 Delete the mock and the WASM file when the application talks to a real service.
+
+## Keep the mock's model in step with a service
+
+Set `ASTER_ODATA_URL` to a service root and `bun run dev` also runs
+`aster-model pull --watch`, which keeps `src/metadata.json` current from that
+service's `$metadata` and regenerates `src/aster-model.d.ts`, the TypeScript
+interfaces for its entity types (`bun run types` does that step alone). Set `ASTER_ODATA_HEADERS` (one `Name: value` per line)
+for a protected service. Import the file in `src/mock.ts` as the
+[getting-started guide](https://ui.getaster.now/docs/guide/getting-started.html#use-web-data-metadata-in-the-mock)
+shows. With the variable unset, nothing changes and the mock uses `src/mock.ts`.
 
 ## What is in the template
 

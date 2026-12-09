@@ -41,7 +41,11 @@ test("every example runs, and edited code runs as written", async ({ page }) => 
   await expect(out.getByText("Days behind")).toHaveCount(0);
 
   await pick.click();
-  await page.getByRole("option", { name: "Pickers: search, columns, chips", exact: true }).click();
+  await page.getByRole("option", { name: "Pickers: descriptions, columns and chips", exact: true }).click();
+  const assignee = out.getByRole("combobox", { name: "Assignee" });
+  await assignee.click();
+  await expect(out.getByRole("option", { name: "Grace Hopper", exact: true })).toHaveAccessibleDescription(/@/);
+  await assignee.press("Escape");
   const reviewers = out.getByRole("combobox", { name: "Reviewers" });
   await reviewers.click();
   await out.getByRole("option", { name: /Grace Hopper/ }).click();

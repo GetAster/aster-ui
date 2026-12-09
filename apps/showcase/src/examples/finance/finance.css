@@ -6,6 +6,8 @@ main { max-width: 1280px; margin: auto; min-width: 0; }
 .finance-intro p { margin: 0; max-width: 62ch; color: var(--aster-text-2); line-height: 1.55; }
 .finance-appearance { display: flex; flex-wrap: wrap; gap: 8px 16px; }
 .finance-eyebrow { margin: 0; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--aster-text-3); }
+.account-balance { display: inline-flex; align-items: center; justify-content: flex-end; gap: .75em; inline-size: 100%; }
+.finance-status { display: inline-flex; align-items: center; gap: .35em; white-space: nowrap; }
 .finance-hint, .finance-note { color: var(--aster-text-2); font-size: .85rem; }
 .finance-empty { margin: 0; padding: 14px 0; color: var(--aster-text-2); }
 .finance-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

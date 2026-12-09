@@ -56,7 +56,7 @@ test("a task can be opened but not chosen under itself or its subtasks, and says
   const dialog = page.getByRole("dialog", { name: `Move ${parent.title}` });
   const self = dialog.getByRole("button", { name: `Move under ${parent.title}` });
   await expect(self).toHaveAttribute("aria-disabled", "true");
-  await expect(self).toHaveAttribute("title", "A task can’t move under itself or one of its own subtasks.");
+  await expect(self).toHaveAccessibleDescription("A task can’t move under itself or one of its own subtasks.");
   await dialog.getByRole("button", { name: `Open ${parent.title}` }).click();
   await expect(dialog.getByRole("button", { name: `Move under ${child.title}` })).toHaveAttribute("aria-disabled", "true");
   await expect(dialog.locator(".aster-drill-heading")).toBeFocused();

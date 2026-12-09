@@ -145,6 +145,24 @@ its `aria-activedescendant`, and each row is a `role="option"` with
 `aria-selected`. The listbox has `tabindex="-1"` while the collection is
 empty.
 
+A listbox draws its loaded rows in normal document flow, so it grows with
+them. To limit its height in a picker dialog, put it in a scrolling wrapper.
+The listbox still owns focus and selection, and moving the selection with the
+keyboard scrolls the selected row into view.
+
+```html
+<div class="picker-results">
+  <aster-listbox></aster-listbox>
+</div>
+```
+
+```css
+.picker-results {
+  max-block-size: 16rem;
+  overflow: auto;
+}
+```
+
 | Input | Effect |
 |---|---|
 | Click on a row | Selects it. A click that ends a text selection inside the row doesn't. |

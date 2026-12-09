@@ -4,6 +4,86 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.5.79
+
+Pages in a keyed session manager can now stay mounted while hidden and are
+released reliably when they close. Tree grids can save moves through
+application actions on read-only data. This release also adds status icons,
+tooltips, sparklines, radio groups, richer picker options and typed
+collections generated from service metadata.
+
+### Added
+
+- `KeyedSessions` and `CompositeSessions` accept
+  `retention: { maxInactive }`. Returning to a page shows it again rather
+  than reloading it. Above the limit, the inactive pages used longest ago are
+  unmounted and load again on their next visit. Pages that are pinned, closing,
+  or refuse `canEvict()` stay mounted.
+- Session mounts provide `data.collection()` and `data.groups()`. Data opened
+  this way is released when the page closes or fails to load, and pauses
+  while the page is hidden. Development builds warn when a page acquires data
+  directly from the shared context, and again if it leaves that data open.
+- `GridTree.saveReparent` saves parent changes through application code, such
+  as a bound service action. Together with `reorder`, it enables tree moves on
+  a Grid without inline editing. An explicit `policy.editable: false` still
+  refuses every tree move.
+- `aster-status-icon` shows six statuses (ok, warning, error, info, pending
+  and unknown), each with its own shape. Value-map entries in Grid and field
+  presentations accept `status`, `reason` and `display`.
+- `aster-tooltip` gives a control or value a short hint that hover, keyboard
+  focus and long press all reach. Grid column presentations accept `hint`,
+  which explains a column in its header.
+- `aster-sparkline` draws a word-sized trend from an array of numbers.
+- `aster-radio-group` offers a short list of choices with optional
+  descriptions and a card appearance. Forms can use it with `control: "radio"`.
+- `OptionsSpec.description` shows a wrapping description under each picker
+  option's name. The input and selection chips keep the short name.
+- `OptionsSpec.presentation` applies the same field presentation that Grid
+  and Form use to picker options. A `display` callback can add visual detail,
+  such as a coloured dot, to options and selection chips. The option's
+  accessible name, the input text and the saved key stay plain.
+- `.aster-status` accepts `data-tone="accent"`.
+- `TreeChoicesSpec.base` limits a tree picker's candidates with a fixed or
+  reactive criterion.
+- `FormField.labelPosition` places a field's label above the control or at
+  its start. A checkbox also accepts `"end"`.
+- `Button.accessibleLabel` gives repeated buttons distinct accessible names.
+- The `aster-model` command installed with `@getaster/data` pulls a service's
+  `$metadata` for the mock (`aster-model pull`) and writes TypeScript entity
+  interfaces (`aster-model types`). With the generated model,
+  a misspelt field in a typed collection's `filter`, `orderBy` or `select` is a
+  compile error. Each row field is typed as possibly absent, because a
+  selection can narrow the loaded fields at any time.
+- The connected charts guide has a recipe for a line chart over a collection.
+
+### Changed
+
+- A Grid with `tree.draggable` and a `reorder` callback now offers sibling
+  moves without inline editing. Set `policy.editable: false` to keep moves
+  unavailable.
+- Cleanup errors in keyed sessions no longer interrupt `reconcile`, `remove`
+  or `dispose`. They go to the new `onError(error, key)` option. Without a
+  handler, they are thrown in a microtask after teardown completes.
+- A non-nullable Boolean checkbox in a Form no longer shows the Optional
+  marker.
+
+### Fixed
+
+- A Grid no longer reports "ResizeObserver loop completed with undelivered
+  notifications" when drawing more rows changes the height of its scroll box.
+- A session whose load fails now shows its error even if its cleanup also
+  fails, instead of remaining in the loading state.
+- Closing a page removes its view before releasing its resources. A Dashboard
+  that has been removed from the page can drop a widget type during cleanup.
+- Button labels stay centred when a busy or confirmation label is wider than
+  the resting label.
+- A value-map status flag no longer makes its Grid row taller.
+- Select shows configured prompts for nullable fields and keeps null labels
+  when editing is unavailable.
+- `aster-lint` accepts fixed colours in the `--aster-*` declarations of a
+  file passed with `--theme`.
+- Pickers show the active option in forced colours mode.
+
 ## 0.5.29
 
 Grid and TileGrid can pass scrolling to the surrounding page at the edge of

@@ -14,6 +14,10 @@ for (const theme of ["lamplight", "harbour"]) for (const scheme of ["light", "da
       await expect(page.locator("#checks").getByRole("checkbox", { name: "Mixed", exact: true })).toHaveJSProperty("indeterminate", true);
       await expect(page.getByRole("textbox", { name: "Invalid quantity", exact: true })).toHaveAttribute("aria-invalid", "true");
       await expect(page.getByRole("textbox", { name: "Read-only project", exact: true })).toHaveAttribute("readonly", "");
+      const treeExample = page.getByRole("region", { name: "Task hierarchy controls" });
+      await expect(treeExample.getByRole("combobox", { name: "Parent task in this project" })).toBeVisible();
+      await expect(treeExample.locator("label.aster-check").getByRole("checkbox", { name: "Done" })).toBeVisible();
+      await expect(treeExample.getByRole("treegrid", { name: "Tasks in this project" })).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       const region = page.getByRole("combobox", { name: "Region", exact: true });
       await expect(region).toHaveCSS("min-height", "30px");
@@ -37,6 +41,75 @@ for (const theme of ["lamplight", "harbour"]) for (const scheme of ["light", "da
     });
   }
 }
+
+test("swapped button labels stay centered at the reserved width", async ({ page }) => {
+  await page.goto("/playground/control-states.html");
+  await expect(page.locator("#controls")).toHaveAttribute("data-ready", "true");
+  await page.locator("#buttons").evaluate(container => {
+    container.append(Object.assign(document.createElement("aster-button"), {
+      id: "swap-label", label: "Next", busyLabel: "Checking…", confirmLabel: "Done", tone: "primary",
+    }));
+  });
+  await page.evaluate(() => document.fonts.ready);
+  const host = page.locator("#swap-label");
+  const button = host.locator("button");
+  const measure = () => button.evaluate(element => {
+    const label = element.querySelector(".aster-label-swap > :not([data-off])")!;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const text = range.getBoundingClientRect();
+    const bounds = element.getBoundingClientRect();
+    return { width: bounds.width, offset: text.x + text.width / 2 - (bounds.x + bounds.width / 2) };
+  });
+  await expect(button).toHaveAccessibleName("Next");
+  const idle = await measure();
+  expect(Math.abs(idle.offset)).toBeLessThan(1);
+  await host.evaluate(element => { Object.assign(element, { dir: "rtl", busy: true }); });
+  await expect(button).toHaveAccessibleName("Checking…");
+  expect(await measure()).toEqual({ width: expect.closeTo(idle.width, 0), offset: expect.closeTo(0, 0) });
+  await host.evaluate((element: import("@getaster/elements").Button) => {
+    element.busy = false;
+    element.confirm(10_000);
+  });
+  await expect(button).toHaveAccessibleName("Done");
+  expect(await measure()).toEqual({ width: expect.closeTo(idle.width, 0), offset: expect.closeTo(0, 0) });
+});
+
+test("repeated buttons keep visible text and use specific accessible names", async ({ page }) => {
+  await page.goto("/playground/control-states.html");
+  const examples = page.locator("#named-buttons");
+  const alex = examples.getByRole("button", { name: "Manage Alex Morgan", exact: true });
+  const sam = examples.getByRole("button", { name: "Manage Sam Rivera", exact: true });
+  await expect(alex).toHaveText("Manage");
+  await expect(sam).toHaveText("Manage");
+  await alex.click();
+  await expect(examples.getByRole("status")).toHaveText("Managing Alex Morgan");
+
+  const host = examples.getByRole("listitem").filter({ hasText: "Alex Morgan" }).locator("aster-button");
+  const native = host.locator("button");
+  await host.evaluate(el => { Object.assign(el, { busyLabel: "Managing…", busy: true }); });
+  await expect(native).toHaveAccessibleName("Managing…");
+  await host.evaluate(el => {
+    const button = el as HTMLElement & { confirm(ms: number): void };
+    Object.assign(button, { busy: false, confirmLabel: "Managed" });
+    button.confirm(10_000);
+  });
+  await expect(native).toHaveAccessibleName("Managed");
+  const samHost = examples.getByRole("listitem").filter({ hasText: "Sam Rivera" }).locator("aster-button");
+  await expect(samHost.locator("button")).toHaveAccessibleName("Manage Sam Rivera");
+  const invalidLabel = await samHost.evaluate(el => {
+    try {
+      Object.assign(el, { accessibleLabel: 12 });
+    } catch (error) {
+      if (error instanceof TypeError) return error.message;
+      throw error;
+    }
+  });
+  expect(invalidLabel).toBe("accessibleLabel must be text");
+  await expect(samHost.locator("button")).toHaveAccessibleName("Manage Sam Rivera");
+  await samHost.evaluate(el => { Object.assign(el, { accessibleLabel: "  " }); });
+  await expect(samHost.locator("button")).toHaveAccessibleName("Manage");
+});
 
 test("a check's label can sit beside the box, on one line", async ({ page }) => {
   await page.goto("/playground/control-states.html");

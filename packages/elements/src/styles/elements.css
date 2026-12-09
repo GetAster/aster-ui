@@ -150,7 +150,7 @@
   /* ── button ── */
   aster-button { display: inline-flex; }
   /* A host given a width (a full-width row) widens its button. */
-  aster-button > .aster-button { flex-grow: 1; }
+  aster-button .aster-button { flex-grow: 1; }
   .aster-button {
     display: inline-flex; align-items: center; gap: 6px;
     height: calc(var(--aster-ctl) - 2px); padding: 0 11px; border-radius: var(--aster-r-ctl);
@@ -209,7 +209,7 @@
   }
   .aster-button:disabled { opacity: .45; box-shadow: var(--aster-ring); cursor: not-allowed; transform: none; }
   .aster-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-  .aster-label-swap { display: inline-grid; }
+  .aster-label-swap { display: inline-grid; justify-items: center; }
   .aster-label-swap > * { grid-area: 1 / 1; transition: opacity 120ms; }
   .aster-label-swap > [data-off] { visibility: hidden; opacity: 0; }
 
@@ -309,6 +309,61 @@
   .aster-status[data-tone="positive"]::before { background: var(--aster-positive); }
   .aster-status[data-tone="negative"]::before { background: var(--aster-negative); }
   .aster-status[data-tone="caution"]::before { background: var(--aster-caution); }
+  .aster-status[data-tone="accent"]::before { background: var(--aster-accent); }
+
+  /* ── tooltip: a hint in the top layer, placed against its trigger ── */
+  aster-tooltip { display: contents; }
+  .aster-tooltip {
+    position: fixed; inset: auto; margin: 6px; padding: 4px 8px; border: 0; border-radius: var(--aster-r-ctl);
+    max-inline-size: min(320px, calc(var(--aster-usable-width) - 16px)); overflow-wrap: anywhere;
+    background: var(--aster-toast-bg); color: var(--aster-toast-text); box-shadow: var(--aster-e2);
+    font: inherit; font-size: 12px; line-height: 1.4; text-align: start; white-space: normal;
+    /* Centred on the trigger, and shifted to stay on screen near an edge. */
+    position-area: top span-all; justify-self: anchor-center; position-try-fallbacks: flip-block; position-visibility: anchors-visible;
+  }
+  .aster-tooltip:not(:popover-open) { display: none; }
+  .aster-tooltip-note { display: block; margin-block-start: 2px; opacity: .75; }
+  .aster-tooltip[data-placement="bottom"] { position-area: bottom span-all; }
+  .aster-tooltip:is([data-placement="start"], [data-placement="end"]) { justify-self: auto; align-self: anchor-center; position-try-fallbacks: flip-inline; }
+  .aster-tooltip[data-placement="start"] { position-area: left span-all; }
+  .aster-tooltip[data-placement="end"] { position-area: right span-all; }
+  .aster-tooltip[data-placement="start"]:dir(rtl) { position-area: right span-all; }
+  .aster-tooltip[data-placement="end"]:dir(rtl) { position-area: left span-all; }
+  @media (forced-colors: active) { .aster-tooltip { border: 1px solid CanvasText; background: Canvas; color: CanvasText; } }
+
+  /* ── status icon: the shape says the status; the tone only reinforces it ── */
+  aster-status-icon { display: inline-flex; vertical-align: -0.125em; }
+  .aster-status-icon { display: inline-grid; place-items: center; inline-size: 1em; block-size: 1em; flex: none; color: var(--aster-text-2); border-radius: 50%; }
+  .aster-status-icon[data-size="control"] { inline-size: 16px; block-size: 16px; }
+  .aster-status-icon svg { inline-size: 100%; block-size: 100%; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .aster-status-icon[data-tone="positive"] { color: var(--aster-positive); }
+  .aster-status-icon[data-tone="caution"] { color: var(--aster-caution); }
+  .aster-status-icon[data-tone="negative"] { color: var(--aster-negative); }
+  /* Top-aligned so the flag's box never raises the line above the cell's own line height. */
+  .aster-value-status { display: inline-flex; align-items: center; gap: 6px; min-inline-size: 0; max-inline-size: 100%; vertical-align: top; }
+  .aster-value-status-text { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  @media (forced-colors: active) { .aster-status-icon, .aster-status-icon[data-tone] { color: CanvasText; } }
+
+  /* ── sparkline: the drawing stretches to the box; strokes and dots keep their pixel size ── */
+  aster-sparkline { display: inline-block; inline-size: 6em; block-size: 1.5em; vertical-align: middle; }
+  .aster-sparkline { display: block; box-sizing: border-box; inline-size: 100%; block-size: 100%; padding: 3px; color: var(--aster-text-2); }
+  .aster-sparkline[data-tone="positive"] { color: var(--aster-positive); }
+  .aster-sparkline[data-tone="caution"] { color: var(--aster-caution); }
+  .aster-sparkline[data-tone="negative"] { color: var(--aster-negative); }
+  .aster-sparkline svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .aster-sparkline path { vector-effect: non-scaling-stroke; }
+  .aster-sparkline-line { stroke-width: 1.5; }
+  .aster-sparkline-area { fill: color-mix(in srgb, currentColor 16%, transparent); stroke: none; }
+  .aster-sparkline-reference { stroke: var(--aster-text-3); stroke-width: 1; stroke-dasharray: 3 3; }
+  .aster-sparkline-mark { stroke-width: 5; }
+  .aster-sparkline-mark:is([data-mark="min"], [data-mark="max"]) { stroke-width: 4; opacity: .7; }
+  @media (forced-colors: active) {
+    .aster-sparkline, .aster-sparkline[data-tone] { color: CanvasText; }
+    .aster-sparkline-area { fill: none; }
+    .aster-sparkline-reference { stroke: GrayText; }
+    .aster-sparkline-mark { stroke: Highlight; }
+    .aster-sparkline-mark:is([data-mark="min"], [data-mark="max"]) { stroke: CanvasText; opacity: 1; }
+  }
 
   /* ── dialog: one panel that morphs ── */
   .aster-dialog {
@@ -529,6 +584,41 @@
   [data-pending] .aster-check-label::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 6px; border-radius: 50%; background: var(--aster-accent); translate: 0 -2px; }
   [data-disabled] .aster-check-label { opacity: .6; }
   [data-readonly] .aster-check-label { color: var(--aster-text-2); }
+
+  /* ── radio group: native radios, a label and an optional description each ── */
+  aster-radio-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .aster-radio-group { display: grid; gap: 2px; min-width: 0; }
+  .aster-radio { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: start; padding-block: 4px; color: var(--aster-text); cursor: pointer; }
+  .aster-radio input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--aster-accent); }
+  .aster-radio-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+  .aster-radio-description { font-size: 12px; line-height: 1.4; color: var(--aster-text-2); }
+  .aster-radio:has(input:disabled) { cursor: not-allowed; }
+  .aster-radio:has(input:disabled) .aster-radio-text { opacity: .6; }
+  [data-readonly] .aster-radio { cursor: default; }
+  [data-readonly] .aster-radio-label { color: var(--aster-text-2); }
+  .aster-radio-group[aria-invalid="true"] .aster-radio input { outline: 1px solid var(--aster-negative); outline-offset: 1px; border-radius: 50%; }
+  aster-radio-group[data-pending] .aster-radio-group { box-shadow: inset 2px 0 0 var(--aster-accent); padding-inline-start: 8px; }
+  .aster-radio-group[data-appearance="cards"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--aster-row-y) calc(var(--aster-row-y) * 2); }
+  .aster-radio-group[data-appearance="cards"] .aster-radio {
+    padding: calc(var(--aster-pad) - 2px) var(--aster-pad);
+    border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl);
+    background: var(--aster-surface);
+    transition: background var(--aster-t-micro), border-color var(--aster-t-micro);
+  }
+  .aster-radio-group[data-appearance="cards"] .aster-radio:hover:not(:has(input:disabled)) { border-color: var(--aster-text-3); }
+  .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:checked) { background: var(--aster-accent-soft); border-color: var(--aster-accent); }
+  .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:focus-visible) { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+  .aster-radio-group[data-appearance="cards"][aria-invalid="true"] .aster-radio { border-color: var(--aster-negative); }
+  .aster-radio-group[data-appearance="cards"][aria-invalid="true"] .aster-radio input { outline: none; }
+  [data-readonly] .aster-radio-group[data-appearance="cards"] .aster-radio { background: transparent; }
+  @media (forced-colors: active) {
+    .aster-radio-description { color: CanvasText; }
+    .aster-radio:has(input:disabled) :is(.aster-radio-text, .aster-radio-description) { opacity: 1; color: GrayText; }
+    .aster-radio-group[data-appearance="cards"] .aster-radio { border-color: CanvasText; }
+    .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:checked) { border-color: Highlight; outline: 1px solid Highlight; outline-offset: 0; }
+    .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:focus-visible) { outline: 2px solid CanvasText; outline-offset: 2px; }
+    .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:disabled) { border-color: GrayText; }
+  }
 
   /* ── meter: a value against a limit ── */
   aster-meter { display: block; }
@@ -762,6 +852,12 @@
   .aster-option-sort:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
   .aster-option[data-columns] { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
   .aster-option-col { color: var(--aster-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aster-option-details { display: block; min-inline-size: 0; overflow-wrap: anywhere; }
+  .aster-option-details strong { font-weight: var(--aster-weight-strong); }
+  .aster-option-description { display: block; color: var(--aster-text-2); font-weight: normal; }
+  @media (forced-colors: active) {
+    .aster-picker-list .aster-option[data-active] { outline: 1px solid Highlight; outline-offset: -1px; }
+  }
   .aster-option-head { position: sticky; top: -4px; z-index: 1; background: var(--aster-surface); font-size: 11.5px; font-weight: var(--aster-weight-label); color: var(--aster-text-2); }
   .aster-option-group { grid-column: 1 / -1; padding: calc(var(--aster-row-y) + 2px) 8px 2px; font-size: 11.5px; font-weight: var(--aster-weight-label); color: var(--aster-text-2); }
   .aster-option-check { width: 12px; color: var(--aster-accent); text-align: center; }
@@ -1712,7 +1808,7 @@
   .aster-progress-status[data-phase="error"] { color: var(--aster-negative); }
 }
 
-@layer aster.elements { .aster-grid-menu .aster-menu { max-height:calc(var(--aster-usable-height) - 24px); overflow-y:auto; } }
+@layer aster.elements { :is(.aster-grid-menu, .aster-grid-move-menu) .aster-menu { max-height:calc(var(--aster-usable-height) - 24px); overflow-y:auto; } }
 
 @layer aster.elements {
   .aster-field-link { color: var(--aster-accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }

@@ -1,3 +1,4 @@
+import "../status/status-icon.ts";
 import { FieldSelectionModel, fieldPathReachable, type FieldSelectionChange, type FieldSelectionOffered } from "../field-selection/model.ts";
 import "../field-selection/field-selection.ts";
 
@@ -240,7 +241,7 @@ export interface GridTree {
   readonly rootValue?: Value;
   /** `keepAncestors` (the default) shows a filter's matches with the paths to them. */
   readonly filterMode?: FilterMode;
-  /** Shows a move grip and enables dragging. Also needs an editable grid. */
+  /** Shows a move grip and enables dragging where a save path and policy allow it. */
   readonly draggable?: boolean;
   /** Whether a move may change a row's parent. Default `true`. */
   readonly reparent?: boolean;
@@ -250,6 +251,8 @@ export interface GridTree {
   readonly canMove?: (move: GridTreeMove, tree: Tree) => string | undefined;
   /** Saves a sibling move. Its presence enables before/after drops and keyboard ordering. */
   readonly reorder?: (move: GridTreeReorder) => Promise<void>;
+  /** Saves a parent change instead of updating the parent field directly. */
+  readonly saveReparent?: (move: GridTreeReparent) => Promise<void>;
   /** Levels opened when the tree first loads, below the top level. Default `0`; bounded by `openLimit`. */
   readonly autoOpen?: number;
   /** Openers in the first column. Default `true`. */
@@ -492,7 +495,7 @@ export class Grid extends AsterElement {
    * placeholders give way to loaded rows); the user scrolling lets it go.
    */
   #reveal: number | undefined;
-  #pendingSizes: ResizeObserverEntry[] = [];
+  readonly #pendingSizes = new Set<HTMLElement>();
   #sizeFrame = 0;
 
   get ctx(): DataContext | undefined {
@@ -1243,6 +1246,10 @@ export class Grid extends AsterElement {
     this.#policy.value = value;
     this.#capabilitiesVersion.value++;
     if (before && !this.#selectionAllowed()) this.#restoreSelectionFocus();
+    if (value.editable === false && this.#treeDestination.peek()) {
+      this.querySelector<Dialog>(".aster-grid-move-dialog")?.close();
+      this.#treeDestination.value = undefined;
+    }
   }
 
   /** Sugar for `policy.sortable`: no sorting, an allowlist, or a predicate. */
@@ -1856,32 +1863,29 @@ export class Grid extends AsterElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    // One observer for the scroll box and the rows. A new width can change
-    // any row's height, so the shown rows are measured in the callback and the
-    // re-render lands before paint: rows it adds are deeper than the scroll
-    // box, so the observer still reports them this frame. A row that resized
-    // alone applies next frame, as re-rendering for it here would add rows at
-    // its own depth, which the observer defers with a loop error.
+    // Rendering more rows can resize the scroll box again. Apply sizes outside
+    // observer delivery so the browser can report both the box and its rows.
     this.#observer = new ResizeObserver((entries) => {
-      const rows: ResizeObserverEntry[] = [];
-      let remeasured = false;
-      for (const entry of entries) {
-        if (entry.target !== this.#scrollBox) rows.push(entry);
-        else remeasured = this.#boxResized(entry.target as HTMLElement) || remeasured;
-      }
-      if (remeasured || rows.length === 0) return;
-      this.#pendingSizes.push(...rows);
+      for (const { target } of entries) this.#pendingSizes.add(target as HTMLElement);
       this.#sizeFrame ||= requestAnimationFrame(() => {
         this.#sizeFrame = 0;
-        const sizes = this.#pendingSizes.splice(0).map((e) => {
-          const row = e.target as HTMLElement;
-          return [row, e.borderBoxSize[0]?.blockSize ?? row.offsetHeight] as const;
-        });
-        this.#measured(sizes);
+        const scroll = this.#scrollBox;
+        const remeasured = scroll && this.#pendingSizes.delete(scroll) && this.#boxResized(scroll);
+        if (!remeasured) {
+          const sizes: [HTMLElement, number][] = [];
+          for (const row of this.#pendingSizes) {
+            // A render can reuse the row for different data before this frame.
+            if (this.#observedRows.has(row)) sizes.push([row, row.getBoundingClientRect().height]);
+          }
+          if (sizes.length > 0) this.#measured(sizes);
+        }
+        this.#pendingSizes.clear();
       });
     });
-    this.onDisconnect(() => cancelAnimationFrame(this.#sizeFrame));
     this.onDisconnect(() => {
+      cancelAnimationFrame(this.#sizeFrame);
+      this.#sizeFrame = 0;
+      this.#pendingSizes.clear();
       this.#filterGeneration++;
       this.querySelector<Dialog>(".aster-grid-advanced")?.close();
       this.#filterDraft.value = undefined;
@@ -1964,8 +1968,8 @@ export class Grid extends AsterElement {
     const selected = this.#selected.value;
     const selectColumn = this.#selectionColumnOn();
     const selectionPicks = !selectColumn && this.#selectionPicksOn(selection);
-    const showTreeGrip = this.#treeHasMoveControls();
-    const canMoveRows = showTreeGrip && this.#editEnabled();
+    const treeMoves = this.#treeMoveCapabilities();
+    const canMoveRows = treeMoves.reorder || treeMoves.reparent;
     const leading = selectColumn ? 1 : 0;
     const selectionAppearance = this.#selectionAppearance();
     const totalColumns = columns.length + leading;
@@ -2013,7 +2017,7 @@ export class Grid extends AsterElement {
     return html`<div class="aster-grid-chrome">
       ${toolbarShown ? this.#toolbar(view, countText)
         : countText === undefined ? nothing : html`<span class="aster-grid-total aster-sr-only" id=${countId} aria-live="polite">${countText}</span>`}
-      ${canMoveRows && this.#treeOptions.value?.reparent !== false ? html`<div class="aster-grid-root-drop">${this.#text("treeDropAtTop")}</div>` : nothing}
+      ${treeMoves.reparent ? html`<div class="aster-grid-root-drop">${this.#text("treeDropAtTop")}</div>` : nothing}
       ${this.#driftView()}${this.#failureView()}${this.#pagingBar(layout)}
     </div>
       <div class="aster-grid-scroll" role=${this.#groupedFields(view).length || this.#tree ? "treegrid" : "grid"} tabindex="0" aria-label=${this.#label.value}
@@ -2114,7 +2118,7 @@ export class Grid extends AsterElement {
                     data-tone=${cellStyle?.tone ?? nothing} data-align=${columnPresentation?.align ?? nothing}
                     ?data-numeric=${numeric[col]} ?data-frozen=${col < frozen} ${styles({ "--grid-record-column": col + leading + 1, left: col < frozen ? `var(--frozen-${col})` : undefined })} data-label=${titles[col]!}>
                     ${col === 0 && item.node ? this.#treeLead(item.node,
-                      showTreeGrip && entity && item.node.key !== undefined
+                      treeMoves.grip && entity && item.node.key !== undefined
                         ? this.#treeGrip(item.node, activeCell.row === i, !canMoveRows || edit !== undefined)
                         : nothing) : nothing}
                     ${col === 0 && key !== undefined && selectionPicks ? html`<div class="aster-grid-selection-value">
@@ -2141,7 +2145,8 @@ export class Grid extends AsterElement {
       </div>
       ${this.#summaryView()}
       <aster-menu class="aster-grid-menu"></aster-menu>
-      ${this.#treeMoveDialog()}
+      ${canMoveRows ? html`<aster-menu class="aster-grid-move-menu"></aster-menu>` : nothing}
+      ${treeMoves.reparent ? this.#treeMoveDialog() : nothing}
       <aster-dialog class="aster-grid-advanced" .labelledBy=${`${this.#id}-advanced-title`}
         .content=${this.#advancedContent()} @close=${() => { this.#filterGeneration++; this.#filterDraft.value = undefined; }}></aster-dialog>`;
   }
@@ -2646,7 +2651,7 @@ export class Grid extends AsterElement {
       data-field=${column.field} data-sortable=${refusal ? "false" : "true"} ?data-movable=${!move} ?data-resizable=${!resize}
       @pointerdown=${(e: PointerEvent) => { if (!this.#ownsPress(e)) this.#dragColumn(e, column.field); }}
       @click=${(e: MouseEvent) => { if (!this.#ownsPress(e)) this.#sort(column.field, e.shiftKey); }}>
-      ${gridHeaderControls({ title, hint, refusal,
+      ${gridHeaderControls({ title, hint, refusal, description: this.#presentation.value.columns?.[column.field]?.hint,
         sort: key ? { descending: key.descending === true, index: sort + 1, total: keys.length } : undefined,
         menu: this.showHeaderMenu ? { label: this.#text("columnOptions", { field: title }), open: (event) => this.#openMenu(column.field, event.currentTarget as HTMLElement) } : undefined,
         resize: resize ? undefined : { start: (event) => this.#resize(event, column.field), reset: () => this.#setView(setWidth(this.#view.peek()!, column.field, undefined)) },
@@ -3859,9 +3864,15 @@ export class Grid extends AsterElement {
     button.addEventListener("pointercancel", up, { once: true });
   }
 
-  #treeHasMoveControls(): boolean {
+  #treeMoveCapabilities(): { grip: boolean; reorder: boolean; reparent: boolean } {
     const options = this.#treeOptions.value;
-    return !!this.#tree && !!options?.draggable && (options.reparent !== false || options.reorder !== undefined);
+    const grip = !!this.#tree && !!options?.draggable && this.#policy.value.editable !== false
+      && (options.reparent !== false || options.reorder !== undefined);
+    return {
+      grip,
+      reorder: grip && options?.reorder !== undefined,
+      reparent: grip && options?.reparent !== false && (options?.saveReparent !== undefined || this.#editEnabled()),
+    };
   }
 
   #treeMoveTitle(tree: Tree, key: KeyText): string {
@@ -3884,21 +3895,22 @@ export class Grid extends AsterElement {
     return { kind: "reparent", key, fromParent: treeParent(tree, key), toParent };
   }
 
-  #treeMoveRefusal(tree: Tree, move: GridTreeMove): string | undefined {
-    if (!this.#treeHasMoveControls() || !this.#editEnabled() || this.#editing.peek()?.key === move.key || !tree.entity(move.key)) return this.#text("treeMoveUnavailable");
-    if (this.#movingTree.peek()) return this.#text("treeMoveBusy");
+  #treeMoveRefusal(tree: Tree, move: GridTreeMove, ancestryChecked = false): string | undefined {
+    const capabilities = this.#treeMoveCapabilities();
+    if ((!capabilities.reorder && !capabilities.reparent) || this.#editing.peek()?.key === move.key || !tree.entity(move.key)) return this.#text("treeMoveUnavailable");
+    if (!ancestryChecked && this.#movingTree.peek()) return this.#text("treeMoveBusy");
     const options = this.#treeOptions.peek()!;
     if (move.kind === "reparent") {
-      if (options.reparent === false) return this.#text("treeReparentRefused");
+      if (!capabilities.reparent) return this.#text("treeReparentRefused");
       if (move.toParent === move.fromParent) return this.#text("treeSameParent");
-      if (treePathIncludes(tree, move.toParent, move.key)) return this.#text("treeCycleRefused");
+      if (!ancestryChecked && treePathIncludes(tree, move.toParent, move.key)) return this.#text("treeCycleRefused");
       if (move.toParent !== undefined) {
         if (!tree.entity(move.toParent)) return this.#text("treeMoveUnavailable");
         if (options.dropOnLeaves === false && tree.hasChildren(move.toParent, treeParent(tree, move.toParent)) === false) {
           return this.#text("treeLeafRefused");
         }
       }
-    } else if (!options.reorder || move.anchor === move.key || !tree.entity(move.anchor) ||
+    } else if (!capabilities.reorder || move.anchor === move.key || !tree.entity(move.anchor) ||
         treeParent(tree, move.key) !== move.parent || treeParent(tree, move.anchor) !== move.parent) {
       return this.#text("treeReorderRefused");
     }
@@ -3913,10 +3925,10 @@ export class Grid extends AsterElement {
     const tree = this.#tree!;
     const key = node.key!;
     const title = this.#treeMoveTitle(tree, key);
-    const options = this.#treeOptions.peek()!;
+    const capabilities = this.#treeMoveCapabilities();
     const items: MenuItem[] = [];
     const topLevel = this.#reparentMove(tree, key, undefined);
-    if (options.reparent !== false && topLevel.fromParent !== undefined) {
+    if (capabilities.reparent && topLevel.fromParent !== undefined) {
       const reason = this.#treeMoveRefusal(tree, topLevel);
       items.push({
         label: this.#text("treeMoveToTop"),
@@ -3924,7 +3936,7 @@ export class Grid extends AsterElement {
         run: () => void this.#applyTreeMove(tree, topLevel),
       });
     }
-    if (options.reparent !== false) items.push({
+    if (capabilities.reparent) items.push({
       label: this.#text("treeMoveTo"),
       run: () => {
         this.#treeMoveError.value = undefined;
@@ -3933,7 +3945,7 @@ export class Grid extends AsterElement {
           () => this.querySelector<HTMLElement>(".aster-grid-move-dialog .aster-drill-heading")));
       },
     });
-    if (options.reorder) {
+    if (capabilities.reorder) {
       const keys = node.collection.keys.peek();
       for (const position of ["before", "after"] as const) {
         const anchor = keys[node.index + (position === "before" ? -1 : 1)];
@@ -3946,7 +3958,7 @@ export class Grid extends AsterElement {
         });
       }
     }
-    this.querySelector<Menu>(".aster-grid-menu")?.openFrom(opener, items, this.#text("treeMoveRow", { title }));
+    this.querySelector<Menu>(".aster-grid-move-menu")?.openFrom(opener, items, this.#text("treeMoveRow", { title }));
   }
 
   #treeMoveDialog(): View {
@@ -3976,21 +3988,21 @@ export class Grid extends AsterElement {
   #treeDropTarget(tree: Tree, key: KeyText, x: number, y: number): TreeDropTarget | undefined {
     const under = document.elementFromPoint(x, y);
     if (under?.closest("aster-grid") !== this) return undefined;
+    const capabilities = this.#treeMoveCapabilities();
     const head = under.closest<HTMLElement>(".aster-grid-root-drop");
-    if (head) return { el: head, move: this.#reparentMove(tree, key, undefined) };
+    if (head) return capabilities.reparent ? { el: head, move: this.#reparentMove(tree, key, undefined) } : undefined;
     const into = under.closest<HTMLElement>(".aster-grid-row[data-key]");
     const anchor = into?.dataset.key;
     if (!into || !anchor) return undefined;
-    const options = this.#treeOptions.peek()!;
     const parent = treeParent(tree, key);
-    if (options.reorder && treeParent(tree, anchor) === parent) {
+    if (capabilities.reorder && treeParent(tree, anchor) === parent) {
       const rect = into.getBoundingClientRect();
       const part = (y - rect.top) / rect.height;
-      if (options.reparent === false || part < 0.25 || part > 0.75) {
+      if (!capabilities.reparent || part < 0.25 || part > 0.75) {
         return { el: into, move: { kind: "reorder", key, parent, anchor, position: part < 0.5 ? "before" : "after" } };
       }
     }
-    return { el: into, move: this.#reparentMove(tree, key, anchor) };
+    return capabilities.reparent ? { el: into, move: this.#reparentMove(tree, key, anchor) } : undefined;
   }
 
   #treeDropLabel(tree: Tree, move: GridTreeMove): string {
@@ -4001,8 +4013,8 @@ export class Grid extends AsterElement {
       : this.#text("treeDropUnder", { title: this.#treeMoveTitle(tree, move.toParent) });
   }
 
-  #treeMoveProblem(message: string, variant: "warning" | "error"): void {
-    if (this.#treeDestination.peek()) {
+  #treeMoveProblem(message: string, variant: "warning" | "error", inDialog = true): void {
+    if (inDialog && this.#treeDestination.peek()) {
       this.#treeMoveError.value = message;
       return;
     }
@@ -4019,14 +4031,15 @@ export class Grid extends AsterElement {
   #dragRow(e: PointerEvent): void {
     const tree = this.#tree;
     const target = e.target as Element;
-    if (!tree || !this.#treeHasMoveControls() || !this.#editEnabled() || this.#movingTree.peek() || e.button !== 0 || target.closest("aster-grid") !== this) return;
+    const capabilities = this.#treeMoveCapabilities();
+    if (!tree || (!capabilities.reorder && !capabilities.reparent) || this.#movingTree.peek() || e.button !== 0 || target.closest("aster-grid") !== this) return;
     if (target.closest("button:not(.aster-grid-tree-handle), input, textarea, select, a, [data-editing], .aster-grid-expansion, .aster-grid-controls")) return;
     const row = target.closest<HTMLElement>(".aster-grid-row[data-key]:not(.aster-grid-head)");
     const key = row?.dataset.key;
     if (!row || !key || !tree.entity(key)) return;
     const scroll = this.querySelector<HTMLElement>(".aster-grid-scroll")!;
     const handle = target.closest<HTMLElement>(".aster-grid-tree-handle");
-    const outdentParents = handle && this.#treeOptions.peek()?.reparent !== false ? treeOutdentParents(tree, key) : [];
+    const outdentParents = handle && capabilities.reparent ? treeOutdentParents(tree, key) : [];
     const touch = holds(e);
     const title = this.#treeMoveTitle(tree, key);
     let label: HTMLElement | undefined;
@@ -4054,12 +4067,11 @@ export class Grid extends AsterElement {
         }
         this.toggleAttribute("data-dragging", true);
         if (touch) this.#lifted.value = key;
-        const options = this.#treeOptions.peek()!;
-        const canDropAtTop = options.reparent !== false && treeParent(tree, key) !== undefined;
+        const canDropAtTop = capabilities.reparent && treeParent(tree, key) !== undefined;
         this.toggleAttribute("data-top-level-drop", canDropAtTop);
-        announce(this.#text(options.reorder === undefined
+        announce(this.#text(!capabilities.reorder
           ? (canDropAtTop ? "dragPickedUp" : "treePickedUpUnder")
-          : options.reparent === false ? "treePickedUpReorder" : "treePickedUpBoth", { field: title }));
+          : !capabilities.reparent ? "treePickedUpReorder" : "treePickedUpBoth", { field: title }));
       },
       move: (x, y) => {
         // Above a finger, where it can be seen (below it near the top); beside a mouse pointer.
@@ -4115,25 +4127,50 @@ export class Grid extends AsterElement {
     const title = this.#treeMoveTitle(tree, move.key);
     this.#movingTree.value = true;
     this.#treeMoveError.value = undefined;
+    let saved = false;
     try {
       if (move.kind === "reorder") {
         await this.#treeOptions.peek()!.reorder!(move);
+        saved = true;
         if (this.isConnected && tree === this.#tree) await tree.level(move.parent).refresh();
       } else {
-        await tree.move(move.key, move.toParent);
-        if (this.isConnected && tree === this.#tree) {
-          if (move.toParent !== undefined) await tree.expand(move.toParent);
-          this.emit("moved", { key: move.key, from: move.fromParent, to: move.toParent });
+        const saveReparent = this.#treeOptions.peek()?.saveReparent;
+        if (saveReparent) {
+          const ancestors = move.toParent === undefined ? [] : await tree.ancestors(move.toParent);
+          if (!this.isConnected || tree !== this.#tree || this.#treeOptions.peek()?.saveReparent !== saveReparent) return false;
+          const refusal = ancestors.includes(move.key) ? this.#text("treeCycleRefused")
+            : treeParent(tree, move.key) !== move.fromParent ? this.#text("treeMoveUnavailable")
+            : this.#treeMoveRefusal(tree, move, true);
+          if (refusal !== undefined) {
+            this.#treeMoveProblem(refusal, "warning");
+            return false;
+          }
+          await saveReparent(move);
+          saved = true;
+          if (!this.isConnected || tree !== this.#tree) return true;
+          await this.#ctx.peek()!.reload(tree.options.set, move.key, "external");
+          if (!this.isConnected || tree !== this.#tree) return true;
+          await tree.refresh();
+        } else {
+          await tree.move(move.key, move.toParent);
+          saved = true;
         }
+        if (this.isConnected && tree === this.#tree && move.toParent !== undefined) await tree.expand(move.toParent);
       }
-      announce(this.#text("treeMoved", { field: title }));
-      return true;
     } catch (err) {
-      this.#treeMoveProblem(err instanceof Error ? err.message : String(err), "error");
-      return false;
+      if (this.isConnected && tree === this.#tree) {
+        if (saved) this.#treeMoveProblem(this.#text("treeRefreshAfterMoveFailed"), "warning", false);
+        else this.#treeMoveProblem(err instanceof Error ? err.message : String(err), "error");
+      }
+      if (!saved) return false;
     } finally {
       this.#movingTree.value = false;
     }
+    if (this.isConnected && tree === this.#tree) {
+      if (move.kind === "reparent") this.emit("moved", { key: move.key, from: move.fromParent, to: move.toParent });
+      announce(this.#text("treeMoved", { field: title }));
+    }
+    return true;
   }
 
   // ── keyboard and focus ──

@@ -81,6 +81,19 @@ describe("aster-lint CSS", () => {
     expect(rules("theme.css", source, true)).toEqual([]);
   });
 
+  test("a declared theme can define literal colours only on Aster tokens", () => {
+    const source = [
+      ":root { --aster-page: #e9ecef; }",
+      "@media (prefers-color-scheme: dark) { :root { --aster-toast-error: oklch(46% .16 25); } }",
+      ".notice { color: #fff; }",
+      ":root { --app-notice: red; }",
+    ].join("\n");
+    expect(rules("theme.css", source, true)).toEqual(["3:css-colour", "4:css-colour"]);
+    expect(rules("theme.css", source)).toEqual([
+      "1:css-token", "1:css-colour", "2:css-token", "2:css-colour", "3:css-colour", "4:css-colour",
+    ]);
+  });
+
   test("a page may set component variables on one placement", () => {
     expect(rules("app.css", "aster-window.minimap { --aster-window-header-height: 30px; --aster-window-inset: 8px; }")).toEqual([]);
     expect(rules("app.css", "aster-window.minimap { --aster-pad: 6px; }")).toEqual(["1:css-token"]);

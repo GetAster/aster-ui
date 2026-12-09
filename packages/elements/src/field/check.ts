@@ -1,4 +1,5 @@
 import { html, nothing, type TemplateResult } from "lit-html";
+import type { Field } from "@getaster/data";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext, type LabelPosition } from "./bound-field.ts";
 
@@ -29,6 +30,8 @@ export class Check extends BoundField {
   protected override labelPositions(): readonly LabelPosition[] { return ["above", "start", "end"]; }
 
   protected override labelBeside(): boolean { return this.labelPosition !== "above"; }
+
+  protected override showsOptional(meta: Field): boolean { return meta.type !== "Edm.Boolean" || meta.nullable; }
 
   override focus(options?: FocusOptions): void {
     this.querySelector("input")?.focus(options);

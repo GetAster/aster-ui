@@ -73,16 +73,22 @@ effect(() => render(html\`
 `,
   },
   {
-    name: "Pickers: search, columns, chips",
-    about: "One picker per person, bound to a task; another holds several people as chips and reports them.",
+    name: "Pickers: descriptions, columns and chips",
+    about: "The assignee field shows each person's email beneath their name. The reviewer picker shows email in a sortable column and uses the same name presentation in its options and chips.",
     code: `${setup}
-const people = new PickerOptions(ctx, { set: "People", columns: ["email"] });
+const people = new PickerOptions(ctx, {
+  set: "People", columns: ["email"],
+  presentation: {
+    display: ({ value }) => html\`<span class="aster-status" data-tone="accent">\${value}</span>\`,
+  },
+});
+const assignees = new PickerOptions(ctx, { set: "People", description: "email" });
 await ctx.reload("Tasks", keyText([1]));
 const task = new EditModel(ctx, "Tasks", keyText([1]));
 let chosen = [];
 
 effect(() => render(html\`
-  <aster-picker .model=\${task} .field=\${"assigneeId"} .options=\${people} .labelled=\${true}></aster-picker>
+  <aster-form .model=\${task} .sections=\${[{ items: [{ field: "assigneeId", options: assignees }] }]}></aster-form>
   <aster-picker .options=\${people} .multiple=\${true} .values=\${chosen} .label=\${"Reviewers"} .labelled=\${true}
     @change=\${(e) => { chosen = e.detail; document.querySelector("#chosen").textContent = chosen.join(", ") || "none"; }}></aster-picker>
   <p>Reviewer ids: <span id="chosen">none</span></p>

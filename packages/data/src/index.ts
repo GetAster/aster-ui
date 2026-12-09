@@ -1,5 +1,8 @@
 export { ProgressState, progressPolicy, DEFAULT_PROGRESS_POLICY, type ProgressPhase, type ProgressPolicy, type ProgressWork } from "./progress/status.ts";
 export type * from "./schema/model.ts";
+export type { AsterEntitySets } from "./entity-sets.ts";
+export type { EntitySetName, FieldName, FieldPath, Loaded, NavigationName, Row, ToManyName, ToOneName, TypedCriteria, TypedQuery, TypedSort } from "./typed.ts";
+
 export { Preferences, type PreferenceBackend, type SyncPreferenceBackend } from "./preferences/preferences.ts";
 export { Lifetime } from "./composition/lifetime.ts";
 export { Command, command, type CommandOptions } from "./composition/command.ts";
@@ -40,7 +43,7 @@ export { aggregate, countBy, countWhere, subtractExact, sum, sumValues } from ".
 export { apply, creatable, diff, invert, merge, writable, type ChangeSet, type FieldChange, type OwnedChanges } from "./changes/changeset.ts";
 export { validateEntity, validateField, type FieldErrors } from "./validate/validate.ts";
 export { EditModel, type Conflict, type EditDraft, type EditFieldPolicy, type EditOptions, type EditPolicy, type FieldRules, type RecordError, type Rule } from "./edit/edit-model.ts";
-export { DataContext, type DataContextOptions, type Reachability, type ReachabilitySource, type Saved } from "./context.ts";
+export { DataContext, type DataContextOptions, type Reachability, type ReachabilitySource, type Saved, type SessionData } from "./context.ts";
 export { Selection, selectionOptionsError, type SelectionOptions } from "./selection/selection.ts";
 export {
   PageScope,

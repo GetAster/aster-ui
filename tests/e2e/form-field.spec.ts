@@ -32,8 +32,17 @@ const FIXTURE = {
             { Value: "archived", "@Core.Description": "Archived" },
           ],
         },
+        installType: {
+          $Nullable: true,
+          "@Core.Description": "Install type",
+          "@Validation.AllowedValues": [
+            { Value: "single_server", "@Core.Description": "Single server" },
+            { Value: "multi_server", "@Core.Description": "Multiple servers" },
+          ],
+        },
         due: { $Type: "Edm.Date", $Nullable: true, "@Core.Description": "Due" },
         done: { $Type: "Edm.Boolean", "@Core.Description": "Done" },
+        overrides: { $Type: "Edm.Boolean", $Nullable: true, "@Core.Description": "Use overrides" },
         budget: { $Type: "Edm.Decimal", $Precision: 12, $Scale: 2, "@Core.Description": "Budget", "@Validation.Minimum": 0 },
         behindDays: { $Type: "Edm.Int32", $Nullable: true, "@Core.Description": "Days behind", "@Validation.Minimum": 1 },
         clientId: { $Type: "Edm.Int32", $Nullable: true, "@Core.Description": "Client" },
@@ -454,6 +463,99 @@ test("choice filters, clears and explains an empty result; a bound select clears
   await expect(select.locator(".aster-choice-empty")).toHaveText("No client matches");
 });
 
+test("Form checkboxes have optional labels only for nullable flags and can label inline", async ({ page }) => {
+  await dataPage(page);
+  const positions = await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const edit = new lib.EditModel(ctx, "FormRecords", undefined, { done: null, overrides: null, pin: false });
+    const element = document.createElement("aster-form") as HTMLElement & Record<string, any>;
+    element.id = "e2e-form";
+    element.model = edit;
+    element.sections = [{ items: ["done", "overrides", { field: "pin", labelPosition: "end" }] }];
+    document.body.append(element);
+    const validates = (item: object) => lib.asterComponents.Form.props.sections.validate([{ items: [item] }]);
+    return [
+      validates({ field: "pin", control: "check", labelPosition: "end" }),
+      validates({ field: "name", control: "text", labelPosition: "end" }),
+      validates({ field: "pin", labelPosition: "beside" }),
+    ];
+  });
+  const done = form(page).locator('[data-field="done"]');
+  const overrides = form(page).locator('[data-field="overrides"]');
+  const pin = form(page).locator('[data-field="pin"]');
+  await expect(done.getByText("Optional", { exact: true })).toHaveCount(0);
+  await expect(overrides.getByText("Optional", { exact: true })).toBeVisible();
+  await expect(overrides.getByRole("checkbox")).toHaveJSProperty("indeterminate", true);
+  await pin.locator("label.aster-check").getByText("Pinned").click();
+  await expect(pin.getByRole("checkbox", { name: "Pinned" })).toBeChecked();
+  expect(positions).toEqual([true, false, false]);
+});
+
+test("a Form select shows its null prompt and keeps None as the selected clear option", async ({ page }) => {
+  await dataPage(page);
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).e2eCtx;
+    const edit = new lib.EditModel(ctx, "FormRecords", undefined, { installType: null });
+    const element = document.createElement("aster-form") as HTMLElement & Record<string, any>;
+    element.id = "e2e-form";
+    element.model = edit;
+    element.sections = [{ items: [{ field: "installType", placeholder: "Choose one" }, "status"] }];
+
+    const select = document.createElement("aster-select") as HTMLElement & Record<string, any>;
+    select.id = "e2e-install-select";
+    select.model = edit;
+    select.field = "installType";
+    select.clearable = true;
+    document.body.append(element, select);
+    (globalThis as any).e2e = { edit };
+  });
+
+  const combo = form(page).getByRole("combobox", { name: "Install type" });
+  const standalone = page.locator("#e2e-install-select");
+  const standaloneCombo = standalone.getByRole("combobox");
+  await expect(combo).toHaveText("Choose one");
+  await expect(combo).toHaveAttribute("data-placeholder", "");
+  await expect(form(page).getByRole("combobox", { name: "Status" })).toHaveText("Choose…");
+  await expect(standaloneCombo).toHaveText("None");
+
+  await combo.press("ArrowDown");
+  const none = form(page).getByRole("option", { name: "None" });
+  await expect(none).toHaveAttribute("aria-selected", "true");
+  await expect(none).toHaveAttribute("data-active", "");
+  await combo.press("ArrowDown");
+  await combo.press("Enter");
+  await expect(combo).toHaveText("Single server");
+  await expect(combo).not.toHaveAttribute("data-placeholder");
+  await combo.press("ArrowDown");
+  await none.click();
+  await expect(combo).toHaveText("Choose one");
+  expect(await page.evaluate(() => (globalThis as any).e2e.edit.values.value.installType)).toBeNull();
+
+  await form(page).evaluate(el => Object.assign(el, { policy: { readOnly: true } }));
+  await expect(combo).toHaveAttribute("aria-readonly", "true");
+  await expect(combo).toHaveText("None");
+  await expect(combo).not.toHaveAttribute("data-placeholder");
+  await form(page).evaluate(el => Object.assign(el, { policy: { disabled: true } }));
+  await expect(combo).toHaveAttribute("aria-disabled", "true");
+  await expect(combo).toHaveText("None");
+  await expect(combo).not.toHaveAttribute("data-placeholder");
+  await form(page).evaluate(el => Object.assign(el, { policy: {} }));
+  await expect(combo).toHaveText("Choose one");
+
+  await standalone.evaluate(el => Object.assign(el, { placeholder: "Choose…" }));
+  await expect(standaloneCombo).toHaveText("Choose…");
+  await standaloneCombo.press("ArrowDown");
+  await standalone.getByRole("option", { name: "Single server" }).click();
+  await standalone.getByRole("button", { name: /^Clear/ }).click();
+  await expect(standaloneCombo).toHaveText("Choose…");
+  expect(await page.evaluate(() => (globalThis as any).e2e.edit.values.value.installType)).toBeNull();
+
+  await standalone.evaluate(el => Object.assign(el, { choices: [{ value: null, label: "No preference" }] }));
+  await expect(standaloneCombo).toHaveText("No preference");
+});
+
 test("button tone, size and native disabled", async ({ page }) => {
   await dataPage(page);
   await page.evaluate(async () => {
@@ -516,7 +618,7 @@ test("an icon-only button is square, centres its icon and is named by its label"
   await page.evaluate(() => { (document.querySelector("#e2e-zoom") as HTMLElement & { busy: boolean }).busy = true; });
   await expect(page.getByRole("button", { name: "Zooming" })).toHaveAttribute("title", "Zooming");
   await page.evaluate(() => { Object.assign(document.querySelector("#e2e-zoom")!, { busy: false, reason: "Already at full zoom" }); });
-  await expect(zoom).toHaveAttribute("title", "Already at full zoom");
+  await expect(zoom).toHaveAccessibleDescription("Already at full zoom");
 
   // Without an icon there is nothing else to show, so the label stays.
   await expect(page.locator("#e2e-plain .aster-label-swap")).toHaveText("Plain");

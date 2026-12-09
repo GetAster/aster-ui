@@ -53,6 +53,81 @@ host.adapter = echartsAdapter({
 
 Here `host` is an `aster-component` element and `groups` is a grouped query created through the data context. The complete example handles its loading/error states and accessible data table too. Reading signals inside `option` makes those reads part of the host’s reactive update; the application does not need to call `setOption` after every write.
 
+## Recipe: a line chart over a collection
+
+Aster UI has no built-in line chart; use the adapter. This recipe charts daily
+revenue against a target over thirty days. It draws only once the whole range
+has loaded, because a line over part of the range would join days that haven't
+arrived yet. For one small trend in text or a grid cell, use
+[`aster-sparkline`](../reference/#class:Sparkline) instead.
+
+```javascript
+import { computed } from "@preact/signals-core";
+import { html } from "lit-html";
+import { echartsAdapter, echartsColors } from "@getaster/elements";
+
+// Thirty days: the start is included, the end is not. Edm.Date values arrive
+// as "YYYY-MM-DD" text and Edm.Decimal values as exact decimal text.
+const days = ctx.collection({
+  set: "DailyTotals",
+  filter: { op: "and", args: [
+    { op: "ge", field: "day", value: "2026-11-06" },
+    { op: "lt", field: "day", value: "2026-12-06" },
+  ] },
+  orderBy: [{ field: "day" }],
+  select: ["day", "revenue", "target"],
+});
+// A failure shows through days.status and days.error; call loadAll again to retry.
+days.loadAll().catch(() => {});
+const rows = computed(() => days.complete.value ? days.items.value : []);
+// null stays null, so ECharts leaves a gap instead of drawing a zero.
+const figure = value => value === null ? null : Number(value);
+
+const host = document.querySelector("#revenue"); // an aster-component
+host.label = "Revenue against target, 6 November to 5 December";
+host.alternative = () => html`<table>
+  <caption>Daily revenue and target</caption>
+  <thead><tr><th scope="col">Day</th><th scope="col">Revenue</th><th scope="col">Target</th></tr></thead>
+  <tbody>${days.complete.value
+    ? rows.value.map(row => html`<tr><td>${row.day}</td><td>${row.revenue ?? "No figure"}</td><td>${row.target ?? "No figure"}</td></tr>`)
+    : html`<tr><td colspan="3">${days.status.value === "error" ? "Unable to load the daily totals." : "Loading the daily totals…"}</td></tr>`}</tbody>
+</table>`;
+host.adapter = echartsAdapter({
+  load: () => import("./vendor/echarts.js"),
+  updateMode: "merge",
+  option(environment) {
+    const colors = echartsColors(environment);
+    const axis = { axisLabel: { color: colors.muted }, axisLine: { lineStyle: { color: colors.rule } } };
+    const line = (id, name, field, color, type) => ({
+      id, name, type: "line", showSymbol: false,
+      data: rows.value.map(row => [row.day, figure(row[field])]),
+      lineStyle: { color, type, width: 2 }, itemStyle: { color },
+    });
+    return {
+      grid: { left: 56, right: 16, top: 36, bottom: 32 },
+      legend: { top: 0, textStyle: { color: colors.text } },
+      xAxis: { type: "time", ...axis },
+      yAxis: { type: "value", ...axis, splitLine: { lineStyle: { color: colors.rule } } },
+      series: [
+        line("revenue", "Revenue", "revenue", colors.accent, "solid"),
+        line("target", "Target", "target", colors.muted, "dashed"),
+      ],
+    };
+  },
+});
+```
+
+The recipe expects one row per day. Loading every returned record can't
+supply a day the source has no row for, and on a time axis the line simply
+joins that day's neighbours. If days can be missing, fill in the dates before
+charting, with `null` measures so they show as gaps. The series differ in dash
+as well as colour, so the legend works without colour. The table is the
+accessible alternative: it carries every value and the loading or error state,
+and the host shows it in forced colours. Because the option function reads
+`rows`, the chart redraws when the range finishes loading or a record changes.
+ECharts adds zoom (`dataZoom`), more series, stacking and export when the chart
+needs them.
+
 ## What the adapter actually does
 
 The explorer now shows the actual adapter implementation, including its vendor API calls. Follow these points through `echarts-adapter.ts`:

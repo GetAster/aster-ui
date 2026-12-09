@@ -11,6 +11,8 @@ export interface TreeChoicesSpec {
   readonly searchFields?: readonly string[];
   /** Siblings' order. */
   readonly orderBy?: readonly SortKey[];
+  /** Limits the candidate tree, including ancestors shown while searching. */
+  readonly base?: Criteria | ReadonlySignal<Criteria | undefined>;
   /** Whether a node can be chosen; one that can't (a group) only opens. All can by default. */
   readonly choosable?: (entity: Entity) => boolean;
 }
@@ -61,10 +63,12 @@ export class TreeChoices {
   tree(search: ReadonlySignal<string>): Tree {
     const fields = this.spec.searchFields ?? [this.display];
     const orderBy = this.spec.orderBy ?? [];
+    const base = this.spec.base;
     return new Tree(this.ctx, {
       set: this.spec.set,
       parentField: this.spec.parentField,
       orderBy: computed(() => orderBy),
+      ...(base === undefined ? {} : { base: "peek" in base ? base : computed(() => base) }),
       filter: computed((): Criteria | undefined => {
         const text = search.value.trim();
         if (!text) return undefined;

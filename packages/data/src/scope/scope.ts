@@ -1,6 +1,8 @@
 import { computed, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import type { DataContext } from "../context.ts";
 import type { Preferences } from "../preferences/preferences.ts";
+import type { Lifetime } from "../composition/lifetime.ts";
+import type { SessionActivity } from "../composition/activity.ts";
 import type { Criteria } from "../criteria/ast.ts";
 import { matches } from "../criteria/evaluate.ts";
 import { isRelative, resolveRelative } from "../criteria/relative.ts";
@@ -156,14 +158,22 @@ export class PageScope {
   readonly ctx: DataContext | undefined;
   /** Where remembered view state is kept; a child scope has its parent's. */
   readonly preferences: Preferences | undefined;
+  /** Owns publications opened in this scope and its children, if provided. */
+  readonly lifetime: Lifetime | undefined;
+  /** Work in this scope follows its parent session's activity. */
+  readonly activity: SessionActivity | undefined;
   readonly #rules: Registered[] = [];
   readonly #derivations = new Map<string, () => Explanation>();
 
-  constructor(parent?: PageScope, options: { now?: () => number; ctx?: DataContext; preferences?: Preferences } = {}) {
+  constructor(parent?: PageScope, options: {
+    now?: () => number; ctx?: DataContext; preferences?: Preferences; lifetime?: Lifetime; activity?: SessionActivity;
+  } = {}) {
     this.parent = parent;
     this.now = options.now ?? parent?.now ?? Date.now;
     this.ctx = options.ctx ?? parent?.ctx;
     this.preferences = options.preferences ?? parent?.preferences;
+    this.lifetime = options.lifetime ?? parent?.lifetime;
+    this.activity = options.activity ?? parent?.activity;
   }
 
   child(options: { preferences?: Preferences } = {}): PageScope {
@@ -172,17 +182,21 @@ export class PageScope {
 
   /** Publishes under `key`; returns the function that withdraws it. */
   publish(key: string, publication: Publication): () => void {
+    this.lifetime?.signal.throwIfAborted();
     if (key.includes(".")) throw new Error(`a scope key can't contain '.': ${key}`);
     const entries = this.#entries.peek();
     if (entries.has(key)) throw new Error(`'${key}' is already published in this scope`);
     this.#entries.value = new Map(entries).set(key, publication);
-    return () => {
+    const withdraw = () => {
+      this.lifetime?.signal.removeEventListener("abort", withdraw);
       const now = this.#entries.peek();
       if (now.get(key) !== publication) return;
       const next = new Map(now);
       next.delete(key);
       this.#entries.value = next;
     };
+    this.lifetime?.signal.addEventListener("abort", withdraw, { once: true });
+    return withdraw;
   }
 
   /** The published keys, nearest scope first. */

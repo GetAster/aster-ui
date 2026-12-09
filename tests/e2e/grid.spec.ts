@@ -116,7 +116,65 @@ test.describe("layout", () => {
   });
 });
 
-test("the grid settles in the frame it's resized in: new rows are measured before paint", async ({ page }) => {
+test("a grid can draw more wrapping rows as its scroll container grows", async ({ page }) => {
+  const errors: string[] = [];
+  await page.addInitScript(() => {
+    window.addEventListener("error", event => console.error(event.message));
+  });
+  page.on("console", message => {
+    if (message.type() === "error" && message.text().includes("ResizeObserver")) errors.push(message.text());
+  });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto("/playground/control-states.html");
+  await page.evaluate(async () => {
+    const ui = await import("/lib/aster-ui.js" as string);
+    const { createMockService } = await import("/lib/aster-ui-mock.js" as string);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Request: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, topic: {}, summary: {}, organisation: {}, createdAt: { $Type: "Edm.DateTimeOffset" }, staff: { $Type: "Edm.Boolean" } },
+      Container: { $Kind: "EntityContainer", Requests: { $Collection: true, $Type: "Test.Request" } },
+    } };
+    const Requests = Array.from({ length: 11 }, (_, index) => ({
+      id: index + 1,
+      topic: index % 2 ? "Sessions or workspaces not working or slow › Performance" : "Login",
+      summary: "Support request " + (index + 1), organisation: "Test organisation", createdAt: "2026-01-01T12:00:00Z", staff: false,
+    }));
+    const mock = await createMockService({ metadata, data: { Requests }, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await ui.DataContext.connect(mock.transport);
+    const host = Object.assign(document.createElement("aster-grid"), {
+      id: "requests", ctx, collection: ctx.collection({ set: "Requests" }, { pageSize: 25 }),
+      view: { columns: [{ field: "id", width: 120 }, { field: "topic", width: 300 }, { field: "summary" },
+        { field: "organisation", width: 200 }, { field: "createdAt", width: 190 }, { field: "staff", width: 140 }], sort: [], filters: {}, frozen: 0 },
+    });
+    const section = document.createElement("section");
+    section.style.cssText = "height: 70dvh; width: calc(100vw - 355px)";
+    section.append(host);
+    document.body.replaceChildren(section);
+  });
+  // Drawing the final row also changes the scroll box, as can happen in a content-sized layout.
+  await page.addStyleTag({ content: `
+    #requests .aster-grid-scroll { height: 42px; }
+    #requests[data-room] .aster-grid-scroll { height: 617px; }
+    #requests[data-room] .aster-grid-scroll:has(:nth-child(11 of .aster-grid-row[data-key])) { height: 617.125px; }
+  ` });
+  const requestRows = page.locator("#requests .aster-grid-row[data-key]");
+  await expect(requestRows.first()).toBeVisible();
+  await expect.poll(() => requestRows.count()).toBeLessThan(11);
+  await page.locator("#requests").evaluate(host => host.setAttribute("data-room", ""));
+  await expect(requestRows).toHaveCount(11);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await requestRows.nth(1).evaluate(row => row.getBoundingClientRect().height)).toBeGreaterThan(
+    await requestRows.first().evaluate(row => row.getBoundingClientRect().height),
+  );
+  const section = page.locator("section:has(> #requests)");
+  await section.evaluate((element: HTMLElement) => { element.hidden = true; });
+  await expect(requestRows.first()).toBeHidden();
+  await section.evaluate((element: HTMLElement) => { element.style.width = "1100px"; element.hidden = false; });
+  await expect(requestRows.first()).toBeVisible();
+  await expect(requestRows).toHaveCount(11);
+  expect(errors).toEqual([]);
+});
+
+test("new rows are measured promptly on scroll and resize without observer errors", async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 800 });
   await time(page);
   // Compact rows are shorter than the grid's estimate, so rows it hasn't shown change height when measured.
@@ -144,15 +202,25 @@ test("the grid settles in the frame it's resized in: new rows are measured befor
   const errors: string[] = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   await page.evaluate(() => addEventListener("error", (e) => console.error((e as ErrorEvent).message)));
+  const jump = "(g) => (g.querySelector('.aster-grid-scroll').scrollTop = 30000)";
+  expect((await changedIn(jump)).every((f) => f <= 1), jump).toBe(true);
+  // Resize delivery schedules the viewport update for the following frame.
   for (const change of [
-    "(g) => (g.querySelector('.aster-grid-scroll').scrollTop = 30000)",
     "(g) => (g.querySelector('.aster-grid-scroll').style.height = '1400px')",
     "(g) => (g.querySelector('.aster-grid-scroll').style.height = '200px')",
     "(g) => (g.querySelector('.aster-grid-scroll').style.height = '')",
     "(g) => (g.style.width = '700px')",
     "(g) => (g.style.width = '')",
   ]) {
-    expect((await changedIn(change)).every((f) => f <= 1), change).toBe(true);
+    expect((await changedIn(change)).every((f) => f <= 2), change).toBe(true);
+    const covered = await grid(page).evaluate(scroll => {
+      const bounds = scroll.getBoundingClientRect();
+      const visibleRows = scroll.querySelectorAll(".aster-grid-row[data-key]");
+      const first = visibleRows[0]?.getBoundingClientRect();
+      const last = visibleRows[visibleRows.length - 1]?.getBoundingClientRect();
+      return !!first && !!last && first.top <= bounds.top && last.bottom >= bounds.top + scroll.clientHeight;
+    });
+    expect(covered, change).toBe(true);
   }
   expect(errors).toEqual([]);
 });

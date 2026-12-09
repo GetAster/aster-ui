@@ -169,6 +169,9 @@ export abstract class BoundField extends AsterElement {
   /** True when the control draws a shown label itself, on its own line, instead of the head above. */
   protected labelBeside(): boolean { return false; }
 
+  /** Whether the heading can describe this field as optional. */
+  protected showsOptional(_meta: FieldMeta): boolean { return true; }
+
   /** The frame and anything beside it; a subclass can wrap the control. */
   protected row(c: ControlContext): View {
     return this.control(c);
@@ -276,7 +279,7 @@ export abstract class BoundField extends AsterElement {
     return html`${this.#labelled.value && !beside
         ? html`<div class="aster-field-head">
             <label class="aster-field-label" id=${`${this.#uid}-label`} for=${this.#uid}>${label}</label>
-            ${meta && !state.required && !state.readOnly ? html`<span class="aster-optional">Optional</span>` : nothing}
+            ${meta && this.showsOptional(meta) && !state.required && !state.readOnly ? html`<span class="aster-optional">Optional</span>` : nothing}
             ${revert}
           </div>`
         : nothing}

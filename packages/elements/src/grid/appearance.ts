@@ -1,3 +1,5 @@
+import { validateValueStatus } from "../field/presentation.ts";
+import type { StatusKind } from "../status/glyphs.ts";
 import type { Entity, Field, KeyText, Value } from "@getaster/data";
 import { type DateFormat } from "../date/dates.ts";
 import { validateValueFormat, type ValueFormat } from "../format.ts";
@@ -44,7 +46,7 @@ export type ColumnFormat =
       readonly kind: "number";
     } & ValueFormat);
 
-/** A value-map entry: display text alone, or text with a tone and classes. */
+/** A value-map entry: display text alone, or text with a tone, classes and a status flag. */
 export type ValueMapValue = string | {
   /** The display text for the raw value. */
   readonly label: string;
@@ -52,6 +54,12 @@ export type ValueMapValue = string | {
   readonly tone?: PresentationTone;
   /** Extra classes for the cell. */
   readonly class?: ClassNames;
+  /** A status glyph shown with the text. */
+  readonly status?: StatusKind;
+  /** Why the status applies: the glyph's description, shown as its tooltip. */
+  readonly reason?: string;
+  /** `both` (default): glyph and text. `icon`: the glyph alone, named by the text. Needs `status`. */
+  readonly display?: "both" | "icon";
 };
 
 /**
@@ -143,6 +151,8 @@ export type Hilite = {
 export type ColumnPresentation = {
   /** Header text; the metadata title by default. */
   readonly title?: string;
+  /** What the column means, shown as the header's tooltip and description. */
+  readonly hint?: string;
   /** Alignment for the header and cells; numeric fields default to the end. */
   readonly align?: ColumnAlign;
   /** Raw-value display overrides; metadata allowed values are the base. */
@@ -341,6 +351,7 @@ export const GRID_LABEL_DEFAULTS = {
   treePickedUpReorder: "Picked up {field}. Drop it before or after a sibling to change its order.",
   treePickedUpBoth: "Picked up {field}. Drop it near the edge of a sibling to change its order, or onto a row to move it under that row.",
   treeMoved: "Moved {field}.",
+  treeRefreshAfterMoveFailed: "The move was saved. Refresh to see the latest tree.",
   foldersLimit: "Opened {limit} folders. Narrow the tree to open more.",
   foldersOpened: "All folders opened.",
   foldersClosed: "All folders closed.",
@@ -469,10 +480,11 @@ function validateValueMap(value: unknown, path: string): void {
     const at = `${path}[${JSON.stringify(key)}]`;
     if (typeof entry === "string") continue;
     if (!plainObject(entry)) fail(at, "must be a string or an object");
-    onlyKeys(entry, at, ["label", "tone", "class"]);
+    onlyKeys(entry, at, ["label", "tone", "class", "status", "reason", "display"]);
     if (typeof entry.label !== "string") fail(`${at}.label`, "must be a string");
     if (entry.tone !== undefined && (typeof entry.tone !== "string" || !TONES.includes(entry.tone))) fail(`${at}.tone`, `must be one of ${TONES.join(", ")}`);
     if (entry.class !== undefined) validateClasses(entry.class, `${at}.class`);
+    validateValueStatus(entry, at, fail);
   }
 }
 
@@ -490,8 +502,9 @@ function validateFormat(value: unknown, path: string): void {
 
 function validateColumn(value: unknown, path: string, allowFunctions: boolean): void {
   if (!plainObject(value)) fail(path, "must be an object");
-  onlyKeys(value, path, ["title", "align", "valueMap", "format", "cellClass"]);
+  onlyKeys(value, path, ["title", "hint", "align", "valueMap", "format", "cellClass"]);
   optionalString(value.title, `${path}.title`);
+  optionalString(value.hint, `${path}.hint`);
   if (value.align !== undefined && (typeof value.align !== "string" || !ALIGNS.includes(value.align))) fail(`${path}.align`, `must be one of ${ALIGNS.join(", ")}`);
   if (value.valueMap !== undefined) validateValueMap(value.valueMap, `${path}.valueMap`);
   if (value.format !== undefined) validateFormat(value.format, `${path}.format`);

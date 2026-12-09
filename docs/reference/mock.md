@@ -16,6 +16,10 @@ control. A set of faults (latency, a failure on the next request) and
 cases easy to produce. Tests in this repository run against it, and the demo
 runs it in a worker with its data kept in IndexedDB.
 
+To start from a running service's model, `aster-model pull <url>` saves its
+`$metadata` as the JSON file the mock reads and, with `--watch`, keeps it current
+(see "The aster-model command" in [[group:data]]).
+
 What goes in: a CSDL JSON `$metadata` document and a seed, an object with each
 entity set's name and an array of records in their JSON form. What comes out is
 a [[object:MockService]] with a `transport`, the fault controls and the change

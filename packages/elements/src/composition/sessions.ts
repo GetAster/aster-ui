@@ -1,11 +1,13 @@
 import { effect } from "@preact/signals-core";
-import { KeyedSessions, type PageScope, type SessionActivity, type SessionDescriptor } from "@getaster/data";
+import { KeyedSessions, type KeyedSessionsOptions, type PageScope, type SessionActivity, type SessionDescriptor } from "@getaster/data";
 import { provideScope } from "../base/element.ts";
 import { checkContract, type CompositeResolver, type CompositeSession } from "./registry.ts";
 
 export interface CompositeSessionsOptions {
   readonly parentScope?: PageScope;
   readonly activity?: SessionActivity;
+  readonly onError?: NonNullable<KeyedSessionsOptions<SessionDescriptor, CompositeKeyedSession>["onError"]>;
+  readonly retention?: NonNullable<KeyedSessionsOptions<SessionDescriptor, CompositeKeyedSession>["retention"]>;
 }
 export interface CompositeKeyedSession extends CompositeSession {
   /** Stable host for placement in Tabs, renderers or ordinary DOM. */
@@ -35,13 +37,16 @@ export class CompositeSessions extends KeyedSessions<SessionDescriptor, Composit
         const type = registry.component(descriptor.type);
         const create = await registry.load(descriptor.type);
         mount.lifetime.signal.throwIfAborted();
-        const session = await create({ props: descriptor.inputs ?? {}, ...mount });
-        mount.lifetime.defer(() => session.dispose?.());
-        mount.lifetime.signal.throwIfAborted();
         const element = document.createElement("div");
         element.className = "aster-composite-session";
         element.dataset.session = descriptor.key;
-        provideScope(element, session.scope ?? mount.scope);
+        provideScope(element, mount.scope);
+        // Detach during abort, before any registered resource cleanup runs.
+        mount.lifetime.signal.addEventListener("abort", () => element.remove(), { once: true });
+        const session = await mount.runFactory(() => create({ props: descriptor.inputs ?? {}, ...mount }));
+        mount.lifetime.defer(() => session.dispose?.());
+        mount.lifetime.signal.throwIfAborted();
+        if (session.scope) provideScope(element, session.scope);
         element.append(session.element);
         mount.lifetime.defer(effect(() => {
           const active = mount.activity.active.value;
@@ -52,8 +57,8 @@ export class CompositeSessions extends KeyedSessions<SessionDescriptor, Composit
         }));
         return { element, ...(session.scope ? { scope: session.scope } : {}),
           ...(session.canClose ? { canClose: signal => session.canClose!(signal) } : {}),
+          ...(session.canEvict ? { canEvict: () => session.canEvict!() } : {}),
           ...(session.setActive ? { setActive: active => session.setActive!(active) } : {}),
-          dispose: () => element.remove(),
         };
       },
       update: (resource, _previous, next) => {

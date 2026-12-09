@@ -43,9 +43,10 @@ export class Dashboard extends AsterElement {
     let registered = true;
     return () => {
       if (!registered) return;
-      if (this.#widgets.peek().some(widget => widget.type === name)) throw new Error("Remove widgets before unregistering their type");
+      if (this.isConnected && this.#widgets.peek().some(widget => widget.type === name)) throw new Error("Remove widgets before unregistering their type");
       registered = false;
       this.#types.delete(name);
+      this.#registryVersion.value++;
     };
   }
 

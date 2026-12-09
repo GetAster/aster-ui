@@ -4,9 +4,35 @@ import type { View } from "../base/element.ts";
 import { formatValue } from "./values.ts";
 import { formatDate, type DateFormat } from "../date/dates.ts";
 import { absoluteTime, formatFigure, isNumericField, validateValueFormat, type ValueFormat } from "../format.ts";
+import { STATUS_KINDS, type StatusKind } from "../status/glyphs.ts";
 
 export type FieldFormat = { readonly kind: "date"; readonly style?: DateFormat } | ({ readonly kind: "number" } & ValueFormat);
-export type FieldValueMap = Readonly<Record<string, string | { readonly label: string }>>;
+/** A mapped value: its text, and optionally a status glyph with a reason. */
+export interface FieldValueMapEntry {
+  readonly label: string;
+  readonly status?: StatusKind;
+  readonly reason?: string;
+  /** `both` (default): glyph and text. `icon`: the glyph alone, named by the text. */
+  readonly display?: "both" | "icon";
+}
+export type FieldValueMap = Readonly<Record<string, string | FieldValueMapEntry>>;
+
+/** Checks a value-map entry's `status`, `reason` and `display`. */
+export function validateValueStatus(entry: Record<string, unknown>, at: string, fail: (path: string, message: string) => never): void {
+  if (entry.status !== undefined && (typeof entry.status !== "string" || !STATUS_KINDS.includes(entry.status as StatusKind))) fail(`${at}.status`, `must be one of ${STATUS_KINDS.join(", ")}`);
+  if (entry.reason !== undefined && typeof entry.reason !== "string") fail(`${at}.reason`, "must be a string");
+  if (entry.display !== undefined && entry.display !== "both" && entry.display !== "icon") fail(`${at}.display`, "must be both or icon");
+  if (entry.display === "icon" && entry.status === undefined) fail(`${at}.display`, "icon needs a status");
+}
+
+/** A mapped value's view: its text, with the status glyph in front when it names one. */
+export function mappedView(entry: string | FieldValueMapEntry): View | string {
+  if (typeof entry === "string") return entry;
+  if (!entry.status) return entry.label;
+  const icon = entry.display === "icon";
+  return html`<span class="aster-value-status"><aster-status-icon .status=${entry.status} .reason=${entry.reason ?? ""}
+    .label=${icon ? entry.label : ""} .labelled=${icon}></aster-status-icon>${icon ? "" : html`<span class="aster-value-status-text">${entry.label}</span>`}</span>`;
+}
 /** Callbacks receive only loaded, visible values in a frozen record projection. */
 export interface FieldPresentationContext {
   readonly field: Field | undefined;
@@ -47,16 +73,39 @@ export function resolveFieldPresentation(field: Field | undefined, name: string,
   return result as FieldPresentation;
 }
 
-/** Display only: values retain their original types in queries, edits and exports. */
-export function presentField(context: FieldPresentationContext & { readonly hidden?: ReadonlySet<string> | undefined; readonly known?: ReadonlySet<string> | undefined }, presentation: FieldPresentation = {}): View | string {
-  if (context.value === undefined || context.hidden?.has(context.name) || context.known && !context.known.has(context.name)) return "";
+type LoadedField = FieldPresentationContext & { readonly hidden?: ReadonlySet<string> | undefined; readonly known?: ReadonlySet<string> | undefined };
+
+function visibleField(context: LoadedField): FieldPresentationContext | undefined {
+  if (context.value === undefined || context.hidden?.has(context.name) || context.known && !context.known.has(context.name)) return undefined;
   const entity = Object.freeze(Object.fromEntries(Object.entries(context.entity).filter(([name, value]) => (value === null || ["string", "number", "boolean"].includes(typeof value)) && !context.hidden?.has(name) && (!context.known || context.known.has(name))))) as Entity;
   const safe: FieldPresentationContext = { field: context.field, name: context.name, value: context.value, key: context.key, entity };
   if (context.hidden?.size) hiddenScopes.set(safe, new Set(context.hidden));
+  return safe;
+}
+
+function mappedField(value: Value | undefined, map: FieldValueMap | undefined): string | FieldValueMapEntry | undefined {
+  const key = String(value);
+  return map && Object.hasOwn(map, key) ? map[key] : undefined;
+}
+
+/** Plain label for controls that cannot place markup in their value. */
+export function presentedFieldText(context: LoadedField, presentation: FieldPresentation, fallback: string): string {
+  const safe = visibleField(context);
+  if (!safe) return "";
+  if (presentation.formatter) return presentation.formatter(safe);
+  const mapped = mappedField(safe.value, presentation.valueMap);
+  return (typeof mapped === "string" ? mapped : mapped?.label)
+    ?? (presentation.format ? fieldText(safe.field, safe.value, presentation.format) : fallback);
+}
+
+/** Display only: values retain their original types in queries, edits and exports. */
+export function presentField(context: LoadedField, presentation: FieldPresentation = {}): View | string {
+  const safe = visibleField(context);
+  if (!safe) return "";
   if (presentation.display) return presentation.display(safe);
   if (presentation.formatter) return presentation.formatter(safe);
-  const mapped = presentation.valueMap?.[String(context.value)];
-  if (presentation.valueMap && Object.hasOwn(presentation.valueMap, String(context.value)) && mapped !== undefined) return typeof mapped === "string" ? mapped : mapped.label;
+  const mapped = mappedField(context.value, presentation.valueMap);
+  if (mapped !== undefined) return mappedView(mapped);
   const text = fieldText(context.field, context.value, presentation.format);
   if (presentation.treatment === "email" && typeof context.value === "string" && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(context.value)) {
     return html`<a class="aster-field-link" href=${`mailto:${encodeURIComponent(context.value).replace(/%40/gi, "@")}`}>${text}</a>`;
@@ -85,6 +134,9 @@ export function validateFieldPresentation(value: unknown, path = "fieldPresentat
       }
       case "valueMap":
         if (!member || typeof member !== "object" || Array.isArray(member) || !Object.values(member).every(v => typeof v === "string" || !!v && typeof v === "object" && "label" in v && typeof v.label === "string")) throw new TypeError(`${at} must map raw values to labels`);
+        for (const [raw, entry] of Object.entries(member)) {
+          if (typeof entry !== "string") validateValueStatus(entry as Record<string, unknown>, `${at}[${JSON.stringify(raw)}]`, (path, message) => { throw new TypeError(`${path} ${message}`); });
+        }
         break;
       default: throw new TypeError(`${at} is not a presentation member`);
     }

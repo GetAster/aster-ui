@@ -367,14 +367,17 @@ function lintDeclarations(text: string, base: number, selectors: readonly Select
     const value = part.slice(colon + 1);
     const offset = base + start + part.search(/\S/);
     if (!property || /\s/.test(property)) continue;
-    if (property.startsWith("--aster-") && !options.theme && !COMPONENT_VARS.has(property)) report(offset, CSS_RULES.token, `${property} is a theme token; set it in a theme file (aster-lint --theme), not here.`);
+    const asterToken = property.startsWith("--aster-");
+    if (asterToken && !options.theme && !COMPONENT_VARS.has(property)) report(offset, CSS_RULES.token, `${property} is a theme token; set it in a theme file (aster-lint --theme), not here.`);
     const host = selectors.find(s => s.host)?.host;
     if (host && !property.startsWith("--") && !LAYOUT_PROPERTIES.has(property)) report(offset, CSS_RULES.restyle, `${property} on ${host} restyles it; app CSS may only place Aster elements (size, position, grid and flex placement).`);
-    const plain = value.replace(/"[^"]*"|'[^']*'|url\([^)]*\)/g, m => " ".repeat(m.length));
-    for (const match of plain.matchAll(COLOUR)) {
-      if (/^[a-z]+\(/i.test(match[0]) && /var\(/.test(match[0])) continue;
-      report(offset, CSS_RULES.colour, `${property}: ${match[0]} is a fixed colour; use a theme token such as var(--aster-accent) or var(--aster-text-2).`);
-      break;
+    if (!options.theme || !asterToken) {
+      const plain = value.replace(/"[^"]*"|'[^']*'|url\([^)]*\)/g, m => " ".repeat(m.length));
+      for (const match of plain.matchAll(COLOUR)) {
+        if (/^[a-z]+\(/i.test(match[0]) && /var\(/.test(match[0])) continue;
+        report(offset, CSS_RULES.colour, `${property}: ${match[0]} is a fixed colour; use a theme token such as var(--aster-accent) or var(--aster-text-2).`);
+        break;
+      }
     }
     if (!context.fontFace) {
       const v = value.trim();

@@ -58,6 +58,42 @@ test("typing searches by code or name, keeping the groups that lead to each matc
   await expect(page.getByRole("tree", { name: "Account" }).getByText("Nothing matches")).toBeVisible();
 });
 
+test("a reactive tree picker base limits browsing and the ancestors shown during search", async ({ page }) => {
+  await open(page);
+  const baseline = await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui.js" as string);
+    const ctx = (globalThis as any).finance.ctx;
+    const edit = new lib.EditModel(ctx, "JournalLines");
+    const base = lib.signal({ op: "in", field: "code", values: ["5000", "5100", "5130"] });
+    const options = new lib.TreeChoices(ctx, { set: "Accounts", parentField: "parentId", display: "label", base });
+    const form = document.createElement("aster-form") as HTMLElement & Record<string, any>;
+    form.id = "filtered-account-form";
+    form.model = edit;
+    form.sections = [{ items: [{ field: "accountId", title: "Filtered account", options }] }];
+    document.body.append(form);
+    Object.assign(globalThis, { accountBase: base });
+    return ctx.liveCollections;
+  });
+  const combo = page.getByRole("combobox", { name: "Filtered account" });
+  await combo.click();
+  const tree = page.getByRole("tree", { name: "Filtered account" });
+  await expect(tree.getByRole("treeitem", { name: /^5000 / })).toBeVisible();
+  await expect(tree.getByRole("treeitem", { name: /^1000 / })).toHaveCount(0);
+  await combo.fill("Salaries");
+  await expect(tree.getByRole("treeitem", { name: /5130 Salaries/ })).toBeVisible();
+  await page.evaluate(() => {
+    (globalThis as any).accountBase.value = { op: "in", field: "code", values: ["5100", "5130"] };
+  });
+  await expect(tree.getByRole("treeitem")).toHaveCount(0);
+  await expect(tree).not.toHaveAttribute("aria-busy", "true");
+  await combo.fill("");
+  await expect(tree.getByRole("treeitem")).toHaveCount(0);
+  await combo.press("Escape");
+  await expect(tree).toBeHidden();
+  await page.locator("#filtered-account-form").evaluate(el => el.remove());
+  await expect.poll(() => page.evaluate(() => (globalThis as any).finance.ctx.liveCollections)).toBe(baseline);
+});
+
 test("the keyboard opens the tree, walks it, chooses a leaf and keeps Escape for the open tree first", async ({ page }) => {
   await open(page);
   await account(page).focus();

@@ -215,18 +215,19 @@ export class ODataSource {
       readonly groupBy?: readonly string[];
       readonly aggregates?: readonly Aggregate[];
       readonly orderBy?: readonly SortKey[];
+      readonly signal?: AbortSignal;
     },
   ): Promise<Record<string, Value>[]> {
     const entitySet = this.schema.set(set);
     const apply = toApply(entitySet.type, request.filter, request.groupBy ?? [], request.aggregates ?? [], entitySet, this.schema, request.compute);
     const order = request.orderBy?.length ? `&$orderby=${encodeURIComponent(request.orderBy.map((k) => `${k.field}${k.descending ? " desc" : ""}`).join(","))}` : "";
-    let body = await this.#json("GET", `${set}?$apply=${encodeURIComponent(apply)}${order}`);
+    let body = await this.#json("GET", `${set}?$apply=${encodeURIComponent(apply)}${order}`, undefined, undefined, request.signal);
     const values: Record<string, unknown>[] = [];
     for (;;) {
       if (Array.isArray(body.value)) values.push(...body.value as Record<string, unknown>[]);
       const next = body["@odata.nextLink"];
       if (typeof next !== "string") break;
-      body = await this.#json("GET", this.#resolve(next));
+      body = await this.#json("GET", this.#resolve(next), undefined, undefined, request.signal);
     }
     return values.map((row) => {
       const out: Record<string, Value> = {};

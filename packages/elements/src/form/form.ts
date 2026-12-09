@@ -6,10 +6,12 @@ import { html, nothing } from "lit-html";
 import { styles } from "../base/styles.ts";
 import type { PickerOptions } from "../picker/options.ts";
 import type { TreeChoices } from "../picker/tree-choices.ts";
+import type { LabelPosition } from "../field/bound-field.ts";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import "../field/field.ts";
 import "../section/section.ts";
 import { controlFor, type FormControl } from "./controls.ts";
+import type { RadioConfig } from "../radio/config.ts";
 import {
   savesOnEnter,
   validationOn,
@@ -51,11 +53,15 @@ export interface FormField {
   readonly disabled?: boolean;
   /** A typed editor override, or a renderer for a custom control (JavaScript only). */
   readonly control?: FormControl;
+  /** Options and appearance for `control: "radio"`. */
+  readonly radio?: RadioConfig;
   /** A custom control's saved value as plain text, for change and revert descriptions. */
   readonly describeValue?: (value: Value | undefined) => string;
   readonly presentation?: FieldPresentation;
   /** Draw the label. Default `true`; `false` keeps it as the control's accessible name only. */
   readonly labelled?: boolean;
+  /** Where the label sits. Default "above". Only a checkbox also accepts "end". */
+  readonly labelPosition?: LabelPosition;
   /** An action beside a text field, such as an Invite button (JavaScript only). Ignored by other controls. */
   readonly trailing?: View;
 }
@@ -308,6 +314,7 @@ export class Form extends AsterElement {
       disabled: this.#policy.value.disabled === true || configured?.disabled === true,
       options: configured?.options,
       labelled: configured?.labelled ?? true,
+      labelPosition: configured?.labelPosition,
       span,
       sharedReasons: this.#shared,
       title: configured?.title,
@@ -315,6 +322,7 @@ export class Form extends AsterElement {
       placeholder: configured?.placeholder,
       actions: configured?.actions,
       control: configured?.control,
+      radio: configured?.radio,
       describeValue: configured?.describeValue,
       trailing: configured?.trailing,
       validateOn: timing,

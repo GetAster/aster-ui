@@ -6,6 +6,8 @@ import { removeSort, sortDirection, type GridView } from "./view.ts";
 export interface GridHeaderControlsOptions {
   readonly title: string;
   readonly hint: string;
+  /** What the column means. With one, the header's tooltip shows it above the hint, in place of the native title. */
+  readonly description?: string | undefined;
   readonly refusal?: string | undefined;
   /** One-based priority among effective sort keys. */
   readonly sort?: { readonly descending: boolean; readonly index: number; readonly total: number } | undefined;
@@ -18,14 +20,15 @@ export interface GridHeaderControlsOptions {
 
 /** The host owns the columnheader wrapper, sort semantics and layout. */
 export function gridHeaderControls(options: GridHeaderControlsOptions): View {
-  const { title, hint, refusal, sort, tabIndex = -1, onSort, onPointerDown, menu, resize } = options;
-  return html`<button type="button" class="aster-grid-sort" tabindex=${tabIndex} title=${hint}
+  const { title, hint, description, refusal, sort, tabIndex = -1, onSort, onPointerDown, menu, resize } = options;
+  const described = !!description?.trim();
+  return html`<aster-tooltip .content=${described ? () => html`${description}<span class="aster-tooltip-note">${hint}</span>` : undefined}><button type="button" class="aster-grid-sort" tabindex=${tabIndex} title=${described ? nothing : hint}
     @pointerdown=${onPointerDown} @click=${onSort}>
     <span>${title}</span>
     ${sort ? html`<svg class="aster-grid-sort-mark" viewBox="0 0 10 10" aria-hidden="true">
       <path d=${sort.descending ? "M2 3.5 5 6.5l3-3" : "M2 6.5 5 3.5l3 3"}/></svg>
       ${sort.total > 1 ? html`<small>${sort.index}</small>` : nothing}` : nothing}
-  </button>
+  </button></aster-tooltip>
   ${refusal ? html`<span class="aster-sr-only">${refusal}</span>` : nothing}
   ${menu ? html`<button type="button" class="aster-grid-header-menu" tabindex=${tabIndex} aria-label=${menu.label} @click=${menu.open}>
     <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>

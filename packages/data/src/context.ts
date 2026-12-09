@@ -5,14 +5,21 @@ import { Summary } from "./collection/summary.ts";
 import { Groups } from "./collection/groups.ts";
 import { Grouping, type GroupingOptions } from "./collection/grouping.ts";
 import { sameQuery, type Aggregate } from "./criteria/compile.ts";
-import type { Query } from "./criteria/ast.ts";
+import type { ComputeColumn, Query } from "./criteria/ast.ts";
 import { ODataError } from "./odata/errors.ts";
 import { ODataSource, type ActionParameters, type ActionResult, type Deltas, type ODataSourceOptions } from "./odata/source.ts";
 import { TrackedQuery, type TrackedQueryDefinition, type TrackOptions } from "./tracked/tracked-query.ts";
 import type { Entity, Schema, Value } from "./schema/model.ts";
+import type { AsterEntitySets } from "./entity-sets.ts";
+import type { EntitySetName, Loaded, TypedQuery } from "./typed.ts";
 import { keyFromText, keyOf, keyText, keyValues, type KeyText } from "./store/keys.ts";
 import { RecordStore, type StoredRecord } from "./store/store.ts";
 import type { Transport } from "./transport.ts";
+import type { Lifetime } from "./composition/lifetime.ts";
+import { releasedCollection, warnUnownedAcquisition } from "./composition/session-diagnostics.ts";
+
+/** Data resources acquired for a single mount attempt. */
+export type SessionData = Pick<DataContext, "collection" | "groups">;
 
 /** What the host knows about the network, fed from `online` and `offline` events without the data core touching the DOM. */
 export interface ReachabilitySource {
@@ -130,10 +137,28 @@ export class DataContext {
   /**
    * A live collection. Given a signal, the collection follows it: each new
    * query replaces the rows and loads again.
+   *
+   * For a set registered in `AsterEntitySets` (see `aster-model types`) the
+   * field names in `filter`, `orderBy` and `select` are checked and the rows
+   * are typed. Other sets, and queries with `compute` columns, keep the
+   * untyped signature.
    */
+  /** A registered set never reaches this signature, so a misspelt field is an error and not a fall-through. */
+  collection<S extends string>(query: Query & { readonly set: S extends EntitySetName ? never : S }, options?: CollectionOptions): Collection;
+  /** A query that computes columns: its aliases are not in the model, so any set takes it untyped. */
+  collection(query: Query & { readonly compute: readonly ComputeColumn[] }, options?: CollectionOptions): Collection;
+  collection(query: ReadonlySignal<Query>, options?: CollectionOptions): Collection;
+  /** The typed signature, last so that a misspelt field is reported against it. */
+  collection<S extends EntitySetName>(query: TypedQuery<S> | ReadonlySignal<TypedQuery<S>>, options?: CollectionOptions): Collection<Loaded<AsterEntitySets[S]>>;
   collection(query: Query | ReadonlySignal<Query>, options?: CollectionOptions): Collection {
+    const collection = this.#collection(query, options);
+    warnUnownedAcquisition(this, "collection", collection);
+    return collection;
+  }
+
+  #collection(query: Query | ReadonlySignal<Query>, options?: CollectionOptions, active?: ReadonlySignal<boolean>): Collection {
     const following = "set" in query ? undefined : query;
-    const c = new Collection(this.store, this.source, following ? following.peek() : (query as Query), { now: this.now, ...options });
+    const c = new Collection(this.store, this.source, following ? following.peek() : (query as Query), { now: this.now, ...options }, active);
     this.#collections.add(c);
     if (following) {
       this.#following.set(
@@ -149,7 +174,25 @@ export class DataContext {
 
   /** Live group counts and aggregates of a query by one field; `dispose()` them when done. */
   groups(query: Query | ReadonlySignal<Query>, field: string, aggregates: readonly Aggregate[] = []): Groups {
-    return new Groups(this.store, this.source, query, field, aggregates, this.now);
+    const groups = new Groups(this.store, this.source, query, field, aggregates, this.now);
+    warnUnownedAcquisition(this, "groups");
+    return groups;
+  }
+
+  /** Acquires collections and groups owned by a lifetime and leaves the context borrowed. */
+  ownedBy(lifetime: Lifetime, active?: ReadonlySignal<boolean>): SessionData {
+    return {
+      collection: (query: Query | ReadonlySignal<Query>, options?: CollectionOptions) => {
+        lifetime.signal.throwIfAborted();
+        const collection = this.#collection(query, options, active);
+        lifetime.defer(() => this.release(collection));
+        return collection;
+      },
+      groups: (query, field, aggregates) => {
+        lifetime.signal.throwIfAborted();
+        return lifetime.own(new Groups(this.store, this.source, query, field, aggregates, this.now, active));
+      },
+    } as SessionData;
   }
 
   /** A lazy hierarchy of grouped queries and paged leaf records. Dispose when done. */
@@ -171,6 +214,7 @@ export class DataContext {
     this.#collections.delete(collection);
     this.#following.get(collection)?.();
     this.#following.delete(collection);
+    releasedCollection(collection);
   }
 
   /**

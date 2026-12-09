@@ -47,8 +47,8 @@ The pieces are:
 | Anything else | `aster-field`, [[class:Field]]: text, and a textarea for long text |
 
 A [[object:FormField]] may replace that choice with [[attr:FormField.control]]:
-a named editor (`"text"`, `"number"`, `"date"`, `"check"`, `"select"` or
-`"picker"`) or a JavaScript renderer for a custom control.
+a named editor (`"text"`, `"number"`, `"date"`, `"check"`, `"select"`,
+`"radio"` or `"picker"`) or a JavaScript renderer for a custom control.
 
 A set is a tree when its type has a single-valued navigation to its own set,
 constrained by one field (`Account.parent`, key `parentId`): that field is the
@@ -586,10 +586,23 @@ the control's `aria-describedby`, and doesn't replace the error.
 const item: FormField = { field: "budget", hint: "Excluding tax" };
 ```
 
+## attr:FormField.labelPosition
+
+Places a visible label above the control or at its inline start.
+A checkbox also accepts `"end"` to place the label after the box.
+The default is `"above"`. An editable two-state Boolean checkbox omits
+the Optional marker. A nullable checkbox retains its mixed state.
+
+```ts
+const item: FormField = { field: "technical", labelPosition: "end" };
+```
+
 ## attr:FormField.placeholder
 
 Placeholder text for the controls that have one: text, number, date, select
-and picker. Checkboxes ignore it. Default: the control's own placeholder.
+and picker. Checkboxes ignore it. For an editable nullable select, a
+nonblank placeholder replaces "None" in the empty frame. The "None"
+option still clears the field. The control supplies its default placeholder.
 
 ```ts
 const item: FormField = { field: "name", placeholder: "Brand refresh" };
@@ -629,7 +642,8 @@ the field's metadata; a function renders a custom editor and is JavaScript
 only — the composition validator rejects it.
 
 The names are `"text"`, `"multiline"`, `"number"`, `"slider"`, `"date"`, `"check"`,
-`"select"` and `"picker"`. `"slider"` is [[class:Slider]], with the range and step
+`"select"`, `"radio"` and `"picker"`. `"radio"` is [[class:RadioGroup]], set up by
+[[attr:FormField.radio]]. `"slider"` is [[class:Slider]], with the range and step
 from the field's metadata. `"multiline"` is a text field that edits in a
 textarea growing with the text, for unrestricted text whose metadata gives no
 length (see [[attr:Field.multiline]]). The control still reads and writes the field's value using the
@@ -655,6 +669,46 @@ items:
   - field: state
     control: text
 ```
+
+## attr:FormField.radio
+
+A [[object:RadioConfig]] for a field drawn with `control: "radio"`: which
+options the [[class:RadioGroup]] offers and how it draws them. Given with any
+other control, or none, it's refused, so a setting such as a disabled option
+never looks as if it applied to a select. Plain data; a composition catalog
+checks it.
+
+```ts
+const role: FormField = {
+  field: "role",
+  control: "radio",
+  radio: {
+    appearance: "cards",
+    choiceDetails: {
+      viewer: { description: "Reads projects and comments." },
+      admin: { description: "Manages members, billing and settings." },
+      owner: { description: "Only the current owner can hand over ownership.", disabled: true },
+    },
+  },
+};
+```
+
+```yaml
+items:
+  - field: role
+    control: radio
+    radio:
+      choiceDetails:
+        viewer: { description: Reads projects and comments. }
+        owner: { description: Only the current owner can hand over ownership., disabled: true }
+```
+
+## object:RadioConfig
+
+A form field's radio settings: `choices` ([[attr:RadioGroup.choices]]) or
+`choiceDetails` ([[attr:RadioGroup.choiceDetails]]), not both, and
+`appearance` ([[attr:RadioGroup.appearance]]). All optional; with none the
+group offers the field's allowed values as a list.
 
 ## type:FormControl
 
@@ -688,7 +742,8 @@ The description changes only what the Form says about the saved value.
 
 ## type:FormControlName
 
-One of `"text"`, `"number"`, `"date"`, `"check"`, `"select"` or `"picker"`.
+One of `"text"`, `"multiline"`, `"number"`, `"slider"`, `"date"`, `"check"`,
+`"select"`, `"radio"` or `"picker"`.
 
 ## type:FormControlRender
 

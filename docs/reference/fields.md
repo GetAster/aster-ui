@@ -15,6 +15,7 @@ screen of fields is saved with one [[method:EditModel.save]].
 | `aster-field` | [[class:Field]] | Text and numbers. Long text (over 500 characters allowed) is a textarea. |
 | `aster-check` | [[class:Check]] | A Boolean, as a checkbox. |
 | `aster-select` | [[class:Select]] | One of a field's allowed values (`Validation.AllowedValues`). |
+| `aster-radio-group` | [[class:RadioGroup]] | One of a few allowed values as radio buttons, each with an optional description. |
 | `aster-slider` | [[class:Slider]] | A number, or a range between two numbers, by dragging or keys; two thumbs make a "between" control. |
 | `aster-date` | [[class:DateField]] | An `Edm.Date`, typed or chosen from a calendar. |
 | `aster-picker` | [[class:Picker]] | A foreign key: one related record, chosen by its name. |
@@ -27,7 +28,10 @@ the server withholds. [[staticMethod:controlFor]] picks the right one from
 metadata, and [[class:Form]] lays out many (see [[group:forms]]).
 
 [[class:Meter]] (`aster-meter`) is the read-only companion: a value against a limit,
-bound to a field and, for the limit, another field.
+bound to a field and, for the limit, another field. [[class:StatusIcon]]
+(`aster-status-icon`) flags a status (OK, warning, error, information, pending,
+unknown) with a shape as well as a colour, and an optional reason. [[class:Sparkline]]
+(`aster-sparkline`) draws a word-sized trend from an array of numbers.
 
 Three controls aren't bound to an edit model:
 
@@ -427,8 +431,8 @@ parseInput(budgetField, "41,200.50"); // "41200.50" for an Edm.Decimal
 Tag `aster-select`. Bind it with [[attr:BoundField.model]] and
 [[attr:BoundField.field]] to a field with allowed values. The options are
 the allowed values with their labels, after "None" when the field is
-nullable; the frame shows [[attr:Select.placeholder]] when the value isn't
-one of them.
+nullable. An empty nullable field shows "None" in the frame. An editable
+field can show a prompt using [[attr:Select.placeholder]].
 
 It's a select-only combobox, drawn by [[staticMethod:choiceView]]: a
 focusable `role="combobox"` that opens a `role="listbox"` popover, rather
@@ -453,9 +457,13 @@ Focuses the combobox.
 
 ## attr:Select.placeholder
 
-What the frame shows when no value is chosen, or the value isn't one of the
-options. Default "Choose…". [[object:FormField]] carries it as
-`placeholder`.
+The muted prompt in an empty frame. A nonblank placeholder replaces the
+built-in "None" text for a null value while the field is editable.
+Read-only and disabled fields show "None". The "None" option stays in the
+list and clears the field. Explicit [[attr:Select.choices]] keep
+their selected labels, including a label for null. An empty value with no
+matching option shows "Choose…" by default. [[object:FormField]] carries
+this setting as `placeholder`.
 
 ```ts
 html`<aster-select .model=${edit} .field=${"health"} .placeholder=${"Pick a status"}></aster-select>`;
@@ -495,6 +503,133 @@ const operators = [
 ];
 html`<aster-select .model=${clause} .field=${"op"} .choices=${operators}></aster-select>`;
 ```
+
+## class:RadioGroup
+
+Tag `aster-radio-group`. One of a few values as native radio buttons, each
+with its label and an optional description under it. Bind it with
+[[attr:BoundField.model]] and [[attr:BoundField.field]] to a field with
+allowed values: the options are the same as a [[class:Select]]'s, labelled
+from metadata, after "None" when the field is nullable. Use it in place of a
+select when the choices are few and the person needs to compare them, such
+as a member's role. A form picks it with `control: "radio"` (see
+[[attr:FormField.radio]]); metadata alone still gives a select.
+
+[[attr:RadioGroup.choiceDetails]] adds a description, a new label or a
+disabled state to some of the allowed values. [[attr:RadioGroup.choices]]
+replaces them. Give one or the other: both at once is refused. A detail key
+that matches no allowed value is refused by name when the group draws, and
+so is a group whose field has no allowed values and no `choices`.
+
+The group is a `role="radiogroup"` named by the field's label, described by
+its hint, reason and error, with `aria-required` and `aria-invalid`. Each
+option is a real `<input type="radio">`, named by its label and described by
+its description, so a screen reader reads the description once, after the
+name. A value that is none of the options still shows, last, checked and
+disabled, described as "Not one of the choices".
+
+Keys: Tab reaches the checked option, or the first enabled one. The arrow
+keys move to the next or previous enabled option and choose it, wrapping at
+the ends; ↓ and → go forward, ↑ and ← back. Read-only, the options stay
+focusable, the group has `aria-readonly`, and clicks, arrows and Space
+change nothing. Disabled, every option is disabled and leaves the tab order.
+A disabled option is skipped.
+
+```ts
+html`<aster-radio-group .model=${member} .field=${"role"} .labelled=${true}
+  .choiceDetails=${{
+    viewer: { description: "Reads projects and comments." },
+    editor: { description: "Changes records and runs reports." },
+    owner: { description: "Only the current owner can hand over ownership.", disabled: true },
+  }}></aster-radio-group>`;
+```
+
+```yaml
+type: RadioGroup
+props:
+  field: role
+  labelled: true
+  appearance: cards
+  choiceDetails:
+    viewer: { description: Reads projects and comments. }
+    owner: { description: Only the current owner can hand over ownership., disabled: true }
+```
+
+## method:RadioGroup.focus
+
+Focuses the checked option, or the first enabled one.
+
+## attr:RadioGroup.choiceDetails
+
+A [[type:RadioChoiceDetails]]: changes to some of the field's allowed values,
+keyed by each one's raw value as text (`"editor"`, `"3"`, `"true"`), as a
+value map is keyed. Each [[object:RadioChoiceDetail]] can give a
+`description`, a `label` in place of the metadata one, and `disabled`.
+Values without a detail keep their metadata label. The generated "None"
+option has no key, so a detail keyed `"null"` reaches only an allowed value
+that is the text `null`. Default `undefined`. Not with
+[[attr:RadioGroup.choices]].
+
+## attr:RadioGroup.choices
+
+Replaces the field's allowed values with a list of [[object:RadioChoice]]s.
+The list is used as given: it adds no "None", so include
+`{ value: null, label: "None" }` for a nullable field. Each value may appear
+once, and the list can't have holes. Default `undefined`, which uses the
+allowed values. Not with [[attr:RadioGroup.choiceDetails]].
+
+```ts
+html`<aster-radio-group .model=${edit} .field=${"seats"} .choices=${[
+  { value: 1, label: "Single", description: "One person." },
+  { value: 5, label: "Team", description: "Up to five people." },
+]}></aster-radio-group>`;
+```
+
+## attr:RadioGroup.appearance
+
+A [[type:RadioAppearance]]. `"list"` (the default) puts one option per line.
+`"cards"` draws each option as a bordered card, the whole card choosing it,
+in columns at least 13rem wide that wrap to one column in a narrow
+container. A checked card takes the accent fill and border; in forced
+colours it takes a Highlight border.
+
+## object:RadioChoice
+
+One option of a [[class:RadioGroup]] given by [[attr:RadioGroup.choices]].
+
+## attr:RadioChoice.value
+
+The value written when the option is chosen: text, a finite number, `true`,
+`false` or `null`. Compared with `===`.
+
+## attr:RadioChoice.label
+
+The option's name.
+
+## attr:RadioChoice.description
+
+Optional text under the label, which describes the option to assistive
+technology.
+
+## attr:RadioChoice.disabled
+
+Optional. `true` makes the option unavailable; the arrow keys skip it. If it
+is the current value it still shows checked.
+
+## object:RadioChoiceDetail
+
+Changes to one allowed value of a [[class:RadioGroup]], in
+[[attr:RadioGroup.choiceDetails]]: optional `label`, `description` and
+`disabled`, as in [[object:RadioChoice]].
+
+## type:RadioChoiceDetails
+
+A record from an allowed value's raw value as text to its
+[[object:RadioChoiceDetail]].
+
+## type:RadioAppearance
+
+`"list"` or `"cards"`; see [[attr:RadioGroup.appearance]].
 
 ## class:Choice
 
@@ -678,6 +813,11 @@ The chosen value. `undefined` and `null` both match an option whose value is
 When the value is `null` or `undefined` and no option has that value. A
 value that isn't among the options shows as its text instead.
 
+## attr:ChoiceProps.nullPrompt
+
+Optional muted frame text when the value is null. A matching null option
+keeps its own label and selection in the open list.
+
 ## attr:ChoiceProps.readOnly
 
 When `true`, the list doesn't open and the combobox is `aria-readonly`; it
@@ -775,6 +915,10 @@ in the empty input removes the last chip. Focus stays in the input, which is
 
 With a [[class:PickerOptions]] the picker also shows:
 
+- **Descriptions.** [[attr:OptionsSpec.description]] shows a wrapping second
+  line under each option name, for example a severity definition.
+- **Presentation.** [[attr:OptionsSpec.presentation]] formats names and can
+  render a custom, non-interactive option label.
 - **Columns.** With [[attr:OptionsSpec.columns]], a header row of buttons
   that sort the options on the server by that field; a second press reverses
   the sort. The header is outside the listbox and reached with Tab; the list
@@ -1062,11 +1206,58 @@ headers replaces it until the options are made again.
 Shown as the option's name in the list and in the input, and searched by
 default.
 
+## attr:OptionsSpec.description
+
+Optional field on the option entity type. Its formatted value wraps under the
+option name and is available as the option's accessible description. Empty
+values take up no space. With columns, it wraps within the name column. The
+picker continues to show the short name in the input and selection chips.
+Add the description field to [[attr:OptionsSpec.searchFields]] to search it.
+
+```ts
+const priorities = new PickerOptions(ctx, {
+  set: "Priorities",
+  display: "name",
+  description: "meaning",
+  orderBy: [{ field: "rank" }],
+});
+```
+
+In YAML composition, expose `priorities` from the model and reference it in
+the picker's `options` with `{ ref: model.priorities }`.
+
 ## attr:OptionsSpec.searchFields
 
 Typing matches any of them with `contains`. Default `[display]`. Searching
 on the server needs the fields to support `contains` in the service's
 `$filter`.
+
+## attr:OptionsSpec.presentation
+
+The shared field presentation for the option's display field. `format`,
+`valueMap`, and `formatter` can supply its plain name. The value map is keyed
+by the raw display-field value. A JavaScript `display` callback can render
+the name with additional visual detail in the option and selected chips.
+The callback receives the same loaded, visible record fields as Grid and Form
+presentation callbacks. Its view is decorative and cannot receive focus.
+The option keeps the plain accessible name and any configured description.
+The input shows the plain name. Searching still uses `searchFields` and
+selecting still writes the record key.
+
+```ts
+const projects = new PickerOptions(ctx, {
+  set: "Projects",
+  display: "name",
+  presentation: {
+    display: ({ value, entity }) => html`<span class="aster-status"
+      data-tone=${entity.featured ? "accent" : "neutral"}>${value}</span>`,
+  },
+});
+```
+
+For YAML composition, validate the presentation when constructing the
+`PickerOptions` source in the model. Pass the source to `options` by model
+reference, for example `{ ref: model.projects }`.
 
 ## attr:OptionsSpec.columns
 
@@ -1304,6 +1495,21 @@ Typing matches any of them. Default `[display]`.
 
 [[object:SortKey]]s applied within each level. Default none, which is the
 server's order.
+
+## attr:TreeChoicesSpec.base
+
+A fixed [[type:Criteria]] or a signal of criteria that limits the whole
+candidate tree, including ancestors shown during a search. Search narrows
+this tree further. A saved selection still shows its resolved label when
+the base excludes it.
+
+```ts
+const choices = new TreeChoices(ctx, {
+  set: "Categories",
+  parentField: "parentId",
+  base: { op: "eq", field: "active", value: true },
+});
+```
 
 ## attr:TreeChoicesSpec.choosable
 
@@ -2049,6 +2255,218 @@ A number, or text such as `"80%"`, a share of `max - min`.
 ## type:MeterState
 
 `"optimum"`, `"suboptimum"` or `"poor"`.
+## class:StatusIcon
+
+Tag: `aster-status-icon`. A status flag: one of six glyphs whose outline and mark
+say the status, so it is never colour alone. Its accessible name is the status word
+and its tone comes from the positive, caution and negative colours; in forced
+colours the shape carries the meaning alone. A [[attr:StatusIcon.reason]] says why
+the status applies: it becomes the accessible description and the icon takes focus.
+
+```ts
+const flag = document.createElement("aster-status-icon") as StatusIcon;
+Object.assign(flag, { status: "warning", reason: "Payment is 12 days past due" });
+```
+
+Beside text that already says the status, set `labelled` to `false` so the glyph
+is not read twice. In a grid, a value-map entry's `status` draws the icon in the
+cell ([[type:ValueMapValue]]). There is no policy or feature layer (it only
+displays).
+
+```yaml
+children:
+  overdue:
+    type: StatusIcon
+    props:
+      status: warning
+      reason: Payment is 12 days past due
+```
+
+Use the `.aster-status` class to add a dot beside visible words. Its
+`data-tone` accepts `neutral`, `positive`, `caution`, `negative`, and `accent`.
+The default is neutral. The theme supplies the dot colour, including
+`--aster-accent` for the accent tone. Use the icon where the status needs a shape.
+
+## attr:StatusIcon.status
+
+`"ok"`, `"warning"`, `"error"`, `"info"`, `"pending"` or `"unknown"`. Default
+`"unknown"`. Any other value is refused with a `TypeError`. Tones: OK positive,
+warning caution, error negative, the rest neutral.
+
+## attr:StatusIcon.label
+
+The accessible name. Default: the status word from [[attr:StatusIcon.labels]].
+
+## attr:StatusIcon.labels
+
+The status words, for localisation: any of `ok`, `warning`, `error`, `info`,
+`pending`, `unknown`. Defaults: OK, Warning, Error, Information, Pending, Unknown.
+
+## attr:StatusIcon.labelled
+
+`false` hides the glyph from assistive technology, for when adjacent text already
+says the status. Ignored when there is a reason, which must stay reachable.
+Default `true`.
+
+## attr:StatusIcon.reason
+
+Why the status applies. It is the icon's accessible description, and the icon
+takes keyboard focus. Default `""`: no description, not focusable.
+
+## attr:StatusIcon.size
+
+`"inline"` (default) follows the text at 1em; `"control"` is 16px, for toolbars
+and fixed layouts.
+
+## type:StatusKind
+
+`"ok" | "warning" | "error" | "info" | "pending" | "unknown"`: the statuses of
+[[class:StatusIcon]] and value-map entries.
+
+## type:StatusIconLabels
+
+The words that name each [[type:StatusKind]]; see [[attr:StatusIcon.labels]].
+
+## type:StatusIconSize
+
+`"inline" | "control"`; see [[attr:StatusIcon.size]].
+
+## class:Sparkline
+
+Tag: `aster-sparkline`. A word-sized trend: a line, or a line over a filled
+area, drawn from an array of numbers. It sits in text, a table cell or a grid
+cell. CSS sizes it (6em by 1.5em by default; set `inline-size` and
+`block-size` on the element). The drawing stretches to the box, and lines and
+dots keep their pixel size. It is one image. Its accessible name is the label
+followed by the first, last, lowest and highest values, so the trend is never
+carried by shape or colour alone. It only displays, so it has no policy layer.
+
+```ts
+const trend = document.createElement("aster-sparkline") as Sparkline;
+Object.assign(trend, { label: "Revenue", values: [12, 14, 13, 17, 19, 21], tone: "trend" });
+```
+
+```yaml
+children:
+  churn:
+    type: Sparkline
+    props:
+      label: Churn
+      values: [4.1, 3.8, 4.4, 3.6, 3.2, 2.9]
+      tone: trend
+      direction: lowerIsBetter
+      marks: { min: true, max: true }
+```
+
+For a chart with axes, zoom or several series, use the ECharts adapter (see
+[connected charts](../guide/connected-charts.md)).
+
+### In a grid
+
+A [[object:FieldPresentation]] `display` callback can return a sparkline for a
+column. The grid doesn't load the series: OData collection-valued properties
+aren't modelled, so the page supplies the numbers, for example from a grouped
+query it already runs. The callback sees only the loaded, visible fields in
+`entity`.
+
+```ts
+grid.fieldPresentation = { fields: { balance: { display: ({ entity }) => {
+  const line = document.createElement("aster-sparkline") as Sparkline;
+  Object.assign(line, { label: "Balance", values: history.get(entity.id) ?? [], tone: "trend" });
+  return line;
+} } } };
+```
+
+The sparkline fits the row height. Its name is read with the cell.
+
+## attr:Sparkline.values
+
+The series, oldest first: finite numbers, decimal text such as `"1234.50"` or
+`"1e3"`, or `null` for a gap. Text keeps its exact value: the name uses its
+digits, and the lowest, highest and `trend` compare it exactly, even beyond
+double precision. Positions are drawn in double precision, so values closer
+together than that draw level. A gap breaks the line and the area. A lone value
+between gaps is drawn as a dot. A flat series sits on the middle line.
+Anything else, including a hole in a sparse array, is refused with a
+`TypeError` naming the index.
+Default `[]`, which draws nothing and is named "No data".
+
+## attr:Sparkline.kind
+
+`"line"` (default) or `"area"`, which also fills beneath the line down to the
+lowest point of the range. Forced colours drop the fill and keep the line.
+
+## attr:Sparkline.tone
+
+`"neutral"` (default), `"positive"`, `"caution"`, `"negative"`, or `"trend"`,
+which is positive when the last value improved on the first and negative when
+it got worse, as [[attr:Sparkline.direction]] says. An unchanged series, or
+one with fewer than two values, stays neutral. Values in between don't count.
+
+## attr:Sparkline.direction
+
+Which way `trend` counts as better: `"higherIsBetter"` (default) or
+`"lowerIsBetter"`, such as for churn or open tickets.
+
+## attr:Sparkline.marks
+
+[[object:SparklineMarks]]: dots on the `last` value (default `true`) and on the
+`min` and `max` values (default `false`). Where several values tie, the first
+one gets the dot. In a flat series the lowest and highest are the same point,
+which gets one dot when either is asked for. In forced colours the last dot is `Highlight`.
+
+## attr:Sparkline.reference
+
+A level drawn as a dashed line, such as a target or zero. The vertical range
+stretches to include it, and the name ends with it ("reference 99.9"). Default
+`undefined`: no line.
+
+## attr:Sparkline.label
+
+What the series is, such as "Revenue". It starts the accessible name. Default
+`""`: the name is the summary alone.
+
+## attr:Sparkline.format
+
+How figures in the name read: an [[object:ValueFormat]], or a [[type:ValueFormatter]]
+function (JavaScript only). A percent format reads against the series' own range.
+Default: a number with up to two decimals.
+
+## attr:Sparkline.labels
+
+[[object:SparklineLabels]]: the words of the name, for localisation.
+
+## type:SparklineValue
+
+`number | string | null`; see [[attr:Sparkline.values]].
+
+## type:SparklineKind
+
+`"line" | "area"`; see [[attr:Sparkline.kind]].
+
+## type:SparklineTone
+
+A [[type:PresentationTone]] or `"trend"`; see [[attr:Sparkline.tone]].
+
+## type:SparklineDirection
+
+`"higherIsBetter" | "lowerIsBetter"`; see [[attr:Sparkline.direction]].
+
+## object:SparklineMarks
+
+`{ last?, min?, max? }`, each a boolean. Any other key is refused.
+
+## object:SparklineLabels
+
+Templates with placeholders in braces. Any other key is refused.
+
+- `summary`: two or more values. `{first}`, `{last}`, `{min}`, `{max}` and
+  `{count}`. Default "from {first} to {last}, low {min}, high {max}".
+- `single`: one value. `{last}`. Default "{last}".
+- `reference`: appended after a comma when a reference is set. `{reference}`.
+  Default "reference {reference}".
+- `empty`: no values. Default "No data".
+
 ## staticMethod:bindFieldPresentations
 
 `bindFieldPresentations(ctx, model, set, registry, overrides?)` returns

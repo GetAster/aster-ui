@@ -7,13 +7,12 @@ export const validRecipient = value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.t
 export function createMailWorkspace({ ctx, refreshCounts, sessionRegistry }, lifetime, activity) {
   const folder = signal("Inbox"), search = signal("");
   const notice = signal("Mock mail. Messages and drafts stay in this visit.");
-  const collection = ctx.collection(computed(() => ({ set: "Messages", orderBy: [{ field: "id", descending: true }],
+  const collection = ctx.ownedBy(lifetime, activity?.running).collection(computed(() => ({ set: "Messages", orderBy: [{ field: "id", descending: true }],
     filter: { op: "and", args: [{ op: "eq", field: "folder", value: folder.value }, ...(search.value.trim() ? [{ op: "contains", field: "subject", value: search.value.trim() }] : [])] },
   })), { pageSize: 20, keepPages: 3 });
-  lifetime.defer(() => ctx.release(collection));
   const selection = new Selection(ctx.store, collection, { multiple: true, fallback: false });
   const active = signal("welcome");
-  const panels = lifetime.own(new CompositeSessions(sessionRegistry, { activity }));
+  const panels = lifetime.own(new CompositeSessions(sessionRegistry, { activity, retention: { maxInactive: 3 } }));
   const sessions = computed(() => panels.sessions.value.map(handle => handle.descriptor.inputs.session));
   lifetime.defer(effect(() => panels.activate(active.value === "welcome" ? undefined : active.value)));
   const add = session => panels.reconcile([...panels.sessions.peek().map(handle => handle.descriptor),

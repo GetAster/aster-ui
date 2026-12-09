@@ -1,3 +1,4 @@
+import "../tooltip/tooltip.ts";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, read, type Bindable, type View } from "../base/element.ts";
 
@@ -18,13 +19,15 @@ export type ButtonLayout = "inline" | "stacked";
  *
  * `disabled` is the native state: the button leaves the tab order and can't
  * be pressed. Prefer `reason` for an advisory refusal: the button stays
- * focusable, says why in its title, and its click is swallowed.
+ * focusable, explains why in a tooltip, and its click is swallowed.
  *
  * With an icon, `labelled = false` draws the icon alone: the label is then
- * the button's accessible name and its hover text.
+ * the hover text and the default accessible name. `accessibleLabel` can
+ * supply a more specific name at rest.
  */
 export class Button extends AsterElement {
   readonly #label = this.prop("");
+  readonly #accessibleLabel = this.prop<string | undefined>(undefined);
   readonly #labelled = this.prop(true);
   readonly #busyLabel = this.prop<string | undefined>(undefined);
   readonly #confirmLabel = this.prop<string | undefined>(undefined);
@@ -48,7 +51,15 @@ export class Button extends AsterElement {
   set label(v: string) {
     this.#label.value = v;
   }
-  /** Show the label beside the icon. Otherwise it's the accessible name and hover text only. Default `true`; a button without an icon always shows its label. */
+  /** Overrides the accessible name while the rest label is showing. */
+  get accessibleLabel(): string | undefined {
+    return this.#accessibleLabel.value;
+  }
+  set accessibleLabel(v: string | undefined) {
+    if (v !== undefined && typeof v !== "string") throw new TypeError("accessibleLabel must be text");
+    this.#accessibleLabel.value = v;
+  }
+  /** Show the label beside the icon. An icon-only button uses the label as hover text and its default accessible name. Default `true`; a button without an icon always shows its label. */
   get labelled(): boolean {
     return this.#labelled.value;
   }
@@ -183,19 +194,21 @@ export class Button extends AsterElement {
     const iconOnly = !this.#labelled.value && icon !== nothing;
     const expanded = this.#expanded.value === undefined ? undefined : read(this.#expanded.value);
     const pressed = this.#pressed.value === undefined ? undefined : read(this.#pressed.value);
-    const name = iconOnly ? labels[showing] : undefined;
-    return html`<button class="aster-button" type=${this.#type.value} data-tone=${this.#tone.value}
+    const iconLabel = iconOnly ? labels[showing] : undefined;
+    const name = (showing === 0 ? this.#accessibleLabel.value?.trim() : undefined) || iconLabel;
+    // The reason is the button's tooltip and description; the native title only repeats an icon button's name.
+    return html`<aster-tooltip .text=${reason ?? ""}><button class="aster-button" type=${this.#type.value} data-tone=${this.#tone.value}
       data-variant=${this.#tone.value === "primary" ? "primary" : "secondary"} data-size=${this.#size.value}
       data-layout=${!iconOnly && icon !== nothing ? this.#layout.value : "inline"} ?data-icon-only=${iconOnly} ?disabled=${disabled}
       aria-busy=${busy ? "true" : "false"} aria-disabled=${reason && !disabled ? "true" : nothing}
       aria-haspopup=${this.#popup.value ?? nothing} aria-expanded=${expanded === undefined ? nothing : expanded ? "true" : "false"}
       aria-pressed=${pressed === undefined ? nothing : pressed ? "true" : "false"}
-      aria-label=${name || nothing} title=${reason ?? (name || nothing)}>
+      aria-label=${name || nothing} title=${reason ? nothing : iconLabel || nothing}>
       ${icon}
       ${iconOnly ? nothing : html`<span class="aster-label-swap">
         ${labels.map((l, i) => (l === undefined ? nothing : html`<span ?data-off=${i !== showing}>${l}</span>`))}
       </span>`}
-    </button>`;
+    </button></aster-tooltip>`;
   }
 
   #guard(e: MouseEvent): void {

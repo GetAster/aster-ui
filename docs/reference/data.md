@@ -152,6 +152,76 @@ ctx.release(active);         // stop syncing it
 - Only OData 4.01 JSON is read. Atom, CSDL XML and `odata.metadata=full`
   aren't.
 
+## The aster-model command
+
+`@getaster/data` installs one command-line tool, `aster-model`, for Bun or
+Node. It reads a service's `$metadata` and works on a file in your project;
+it adds nothing to the code that runs in the page.
+
+```sh
+aster-model pull <url> [--out src/metadata.json] [--header "Name: value"]…
+                       [--watch] [--interval 2000] [--force]
+```
+
+`pull` fetches `<url>/$metadata` (a query string on `<url>` is kept as one)
+with `Accept: application/json` and saves it
+as the JSON that [[staticMethod:createMockService]] and
+[[staticMethod:parseCsdl]] read. It is the replacement for exporting the
+metadata by hand. The file is written as received, indented by two spaces:
+members keep the order the service sent, because the order of a type's
+properties is the order grids and forms show them, and numbers keep their exact
+text, so an Int64 or Decimal default is never rounded. Pulling the same model twice leaves the file untouched, so a
+diff shows only real model changes.
+
+| Flag | Meaning |
+|---|---|
+| `--out <file>` | Where to write. Default `src/metadata.json`; folders are created. |
+| `--header "Name: value"` | A request header, such as `Authorization`. Repeat it for more. |
+| `--watch` | Keep running and poll; rewrite the file only when the metadata changed. Polls send `If-None-Match` when the service gives an ETag. |
+| `--interval <ms>` | Poll period for `--watch`. Default 2000. |
+| `--force` | On a failed first request, report it and exit 0 instead of 1. |
+
+A request that fails, a non-2xx answer, or a body that is not CSDL JSON metadata
+never touches the existing file: the tool prints the status and the start of
+the body, keeps the file, and exits 1 (or 0 with `--force`, so a dev start can
+carry on offline). Under `--watch` a failed poll is reported once and polling
+continues. A usage error exits 2.
+
+### aster-model types
+
+```sh
+aster-model types <metadata.json | url> [--out src/aster-model.d.ts] [--header "Name: value"]…
+```
+
+`types` reads a metadata file, or fetches a service URL as `pull` does, and
+writes TypeScript declarations for it. It uses the same parser as the data
+core, so the types describe what a [[class:DataContext]] holds. The output is
+sorted and depends only on the metadata, and the file is not rewritten when it
+would not change.
+
+- One exported interface per entity type, with the type's and each property's
+  `Core.Description` (and `Core.LongDescription`) as TSDoc and the key in the
+  type's comment. Names that are reserved words or not identifiers are escaped;
+  two namespaces that share a type name are qualified.
+- Values follow the [[group:schema]] table: String, Guid, Date, TimeOfDay,
+  DateTimeOffset, Duration and Binary are `string`; Boolean is `boolean`; Byte,
+  SByte, Int16, Int32, Single and Double are `number`; Int64 and Decimal are
+  `string` (exact decimal text, never `number`).
+- A nullable property is `T | null`. A property that is `Core.Computed` or
+  `Core.Immutable` is `readonly`.
+- `Validation.AllowedValues` becomes a union of literals, such as
+  `"active" | "paused"`.
+- Navigations are optional properties typed by the target, an array for a
+  collection and `T | null` otherwise: they are present only when a response
+  expanded them.
+- An `AsterEntitySets` augmentation maps each entity set name to its
+  interface, which is what types [[method:DataContext.collection]].
+
+Include the generated file in your `tsconfig.json`; the template's `src` folder
+already is. Its `bun run types` script runs `types` over `src/metadata.json`,
+and its dev server runs `pull --watch` and `types` when `ASTER_ODATA_URL` is
+set (headers in `ASTER_ODATA_HEADERS`, one `Name: value` per line).
+
 ## class:DataContext
 
 Construct one with [[classMethod:DataContext.connect]], or with
@@ -275,6 +345,27 @@ are dropped at once and, if the collection had loaded, the first page loads
 again. The signal must stay on one entity set; a query on another set throws.
 Call [[method:DataContext.release]] when the view goes away.
 
+With a generated model (`aster-model types`, see
+[the command](#the-aster-model-command)) the sets it lists are typed: a
+misspelt field in `filter`, `orderBy` or `select` is a compile error, and
+`items` and `recordAt` give typed rows (Int64 and Decimal as `string`). A path
+in `orderBy` or `select` follows to-one navigations only (`customer/name`),
+`via` takes a to-one navigation and `any`/`all` a to-many one. Each field of
+a row is typed as declared and as possibly absent: `select`, or a view that
+narrows it later (a grid does, through [[method:Collection.setQuery]]), decides
+which fields load, so the type promises none of them.
+Without one, or for a set the model does not list, nothing changes. A query
+with `compute` columns stays untyped, since its aliases are not in the model.
+Typing is by declaration only: it adds no code to the page. A typed query
+needs the set name as a literal; a query built into a `Query` variable, or a
+signal, is untyped.
+
+```ts
+// src/aster-model.d.ts declares Projects, from `aster-model types`
+const projects = ctx.collection({ set: "Projects", orderBy: [{ field: "nmae" }] });
+//                                                          ^ '"nmae"' is not assignable to ... Did you mean '"name"'?
+```
+
 ```ts
 import { computed, signal } from "@preact/signals-core";
 
@@ -302,6 +393,31 @@ doesn't apply to them: call [[method:Groups.dispose]].
 ```ts
 const byHealth = ctx.groups({ set: "Projects" }, "health", [{ field: "budget", method: "sum", as: "budget" }]);
 ```
+
+## method:DataContext.ownedBy
+
+Returns a [[type:SessionData]] handle for a Lifetime. The lifetime owns
+each resource opened through the handle and releases it even when the
+factory fails. The original context stays borrowed. An optional activity
+signal suspends reads while false. Reads deferred or cancelled while
+suspended run on resume; otherwise the loaded data is reused.
+
+Session diagnostics warn when the synchronous part of a mount factory
+acquires collections or groups directly from the borrowed context. On
+teardown, a second warning reports only those directly acquired
+collections that the factory left live. Shell work, other sessions and
+acquisitions after an asynchronous boundary are outside that check.
+Diagnostics run unless `process.env.NODE_ENV` is `"production"`.
+Bundlers that replace this value in production builds turn them off.
+Applications that load the package modules directly in a browser get
+diagnostics by default.
+
+## type:SessionData
+
+A subset of [[class:DataContext]] with the same collection overloads
+and groups signature. A session mount supplies it when its scope has
+a context. Use this handle for resources acquired by the page and pass
+shared inputs by reference.
 
 ## method:DataContext.release
 

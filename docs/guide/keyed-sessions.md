@@ -11,19 +11,24 @@ message panels and drafts; its YAML still binds ordinary Tabs items and selectio
 ## Register the panel
 
 A factory receives validated inputs, an owned lifetime, a local scope and activity.
-Inputs such as a shared DataContext are borrowed. Register only resources created
-for this panel with its lifetime.
+With a DataContext on the parent PageScope, use `data.collection()` or
+`data.groups()` to acquire resources the panel owns. Acquire them during
+mount, so the attempt can release them if setup fails. Shared inputs are
+borrowed. Use the mount's `effect()` for reactive work that ends with the
+panel and `lifetime.defer()` for other resources that need cleanup.
 
 ```ts
 const registry = new CompositeRegistry();
 registry.component("Editor", {
   props: { recordId: compositeTypes.string },
-  create: ({ props, lifetime, activity }) => {
-    const editor = createEditor(props.recordId);
+  create: ({ props, data, lifetime }) => {
+    const history = data?.collection({ set: "CustomerHistory" });
+    const editor = createEditor(props.recordId, history);
     lifetime.defer(() => editor.releaseSubscriptions());
     return {
       element: editor.element,
       canClose: async signal => !editor.dirty || await confirmDiscard(signal),
+      canEvict: () => !editor.dirty,
       dispose: () => editor.dispose(),
     };
   },
@@ -53,7 +58,11 @@ guard, while removal and owner disposal release resources unconditionally.
 
 
 ```ts
-const sessions = lifetime.own(new CompositeSessions(catalog));
+const sessions = lifetime.own(new CompositeSessions(catalog, {
+  parentScope: new PageScope(undefined, { ctx }),
+  retention: { maxInactive: 3 },
+  onError: (error, key) => reportPageError(error, key),
+}));
 sessions.reconcile([
   { key: "customer-42", type: "Editor", inputs: { recordId: "42" } },
   { key: "customer-19", type: "Editor", inputs: { recordId: "19" } },
@@ -81,6 +90,15 @@ hidden and inert when inactive; retention does not grant permission to run data 
 They do not ask a user close guard. Pending factories receive an aborted lifetime;
 a factory that finishes late still has its returned resource disposed. Use
 `requestClose` for a user action that must protect unsaved work.
+
+For page navigation, register the known routes once and call
+`activate(key)` as the route changes. A page you return to is shown again,
+not reloaded. Retention caps how many inactive pages stay mounted, without
+forgetting their routes: above the cap, the pages used longest ago are
+unmounted and load again on their next visit. Mark a descriptor
+`pinned: true` to keep its page mounted. Use `canEvict` to say whether a
+page is clean without prompting. Protected pages can take the count above
+the cap.
 
 ## Choose background activity
 
@@ -110,8 +128,10 @@ an aborted run cannot clear a newer run's staleness. Check the signal before
 publishing results when an underlying library cannot cancel its operation. Errors
 are exposed through `task.error`; the application chooses its recovery UI.
 
-Activity manages work explicitly registered through `run`. It does not cancel a
-shared collection or dispose a borrowed context merely because a panel is hidden.
+Owned collections and groups follow the session's activity automatically.
+When a hidden page becomes active, its valid data is reused and deferred
+refreshes run. Use `run` for custom polling and subscriptions. Shared
+collections and the borrowed context remain usable throughout.
 The mail sample owns a polling timer through this hook and pauses its workspace
 activity when the document becomes hidden. Document visibility is an application
 choice, rather than an implicit rule for every component.

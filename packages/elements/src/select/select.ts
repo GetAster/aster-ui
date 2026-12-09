@@ -11,7 +11,7 @@ import { ChoiceState, choiceView, type Option } from "./choice.ts";
 export class Select extends BoundField {
   readonly #state = new ChoiceState();
   readonly #choices = this.prop<readonly Option[] | undefined>(undefined);
-  readonly #placeholder = this.prop("Choose…");
+  readonly #placeholder = this.prop<string | undefined>(undefined);
   readonly #filter = this.prop(false);
   readonly #clearable = this.prop(false);
   readonly #noResults = this.prop("No matches");
@@ -22,9 +22,9 @@ export class Select extends BoundField {
   set choices(v: readonly Option[] | undefined) {
     this.#choices.value = v;
   }
-  /** Shown when no value is chosen. Default "Choose…". */
+  /** Prompt for an empty value. A nonblank prompt replaces "None" in an editable frame. Default "Choose…". */
   get placeholder(): string {
-    return this.#placeholder.value;
+    return this.#placeholder.value ?? "Choose…";
   }
   set placeholder(v: string) {
     this.#placeholder.value = v;
@@ -56,14 +56,20 @@ export class Select extends BoundField {
   }
 
   protected control(c: ControlContext): View {
+    const choices = this.#choices.value;
+    const placeholder = this.#placeholder.value;
+    const prompt = placeholder?.trim() ? placeholder : undefined;
+    const editable = c.state.enabled && !c.state.readOnly;
+    const nullPrompt = editable && choices === undefined && c.meta?.nullable ? prompt : undefined;
     return choiceView(this.#state, {
       id: c.id,
-      options: this.#choices.value ?? [
+      options: choices ?? [
         ...(c.meta?.nullable ? [{ value: null, label: "None" }] : []),
         ...(c.meta?.allowedValues ?? []).map((a) => ({ value: a.value, label: a.label ?? String(a.value) })),
       ],
       value: c.value,
-      placeholder: this.#placeholder.value,
+      placeholder: prompt ?? "Choose…",
+      ...(nullPrompt === undefined ? {} : { nullPrompt }),
       readOnly: c.state.readOnly,
       disabled: !c.state.enabled,
       filter: this.#filter.value,

@@ -44,8 +44,9 @@ set with its `base`, the view's filters and the view's sort, and exposes it as
 - [[method:Grid.reveal]] opens the path to a record, loads levels until its row
   exists, selects it and scrolls it to the top: the way to support deep links.
 
-With `draggable` and [[attr:Grid.editable]] on, the **Move** grip sits next to
-the tree chevron and follows the row's indent.
+With [[attr:GridTree.draggable]] on and a permitted move available,
+the **Move** grip sits next to the tree chevron and follows the row's
+indent.
 Drag the grip or the row onto another row to move underneath it. With touch
 or pen, hold still to lift. Activate the grip for **Move to…** to browse
 destinations. For a nested row, choose **Move to top level** in the grip menu
@@ -62,8 +63,9 @@ offers **Move up** and **Move down** when a neighbour is loaded. With
 
 While dragging, the label names the destination. A drop onto the current
 parent leaves the row where it is. A refused or failed drop shows a toast.
-A successful reparent saves through [[method:Tree.move]], opens the new
-parent, and fires [[event:Grid.moved]].
+Reparenting saves through [[attr:GridTree.saveReparent]] when supplied.
+The built-in save uses [[method:Tree.move]]. After a successful save the
+Grid opens the new parent and fires [[event:Grid.moved]].
 
 The toolbar has Expand all and Collapse all in a tree grid, unless
 [[attr:GridToolbar.expandAll]] is false. Expand all opens every folder on the
@@ -182,13 +184,18 @@ together with everything under it, even matching descendants. See
 
 ## attr:GridTree.draggable
 
-`true` enables the grip, move menu and drag while [[attr:Grid.editable]] is
-on. Default: off. Moves save immediately.
+`true` enables the grip, move menu and drag for supported operations.
+Default off. Moves save immediately. A save callback can enable its
+operation without enabling inline editing. An explicit
+`policy.editable: false` vetoes all tree moves and hides the grip,
+move menu and drop targets. `draggable`, `reparent` and `canMove`
+can restrict moves further.
 
 ## attr:GridTree.reparent
 
 `false` permits only sibling ordering through [[attr:GridTree.reorder]].
-Default `true`.
+Default `true`. Changing a parent requires an editable Grid or
+[[attr:GridTree.saveReparent]].
 
 ## attr:GridTree.dropOnLeaves
 
@@ -219,6 +226,27 @@ Use a view sorted by the stored order and use `canMove` to refuse sibling
 moves when the active sort or filter makes the placement ambiguous. Save
 any changes to sibling positions together. YAML compositions can supply both
 callbacks through a registered factory or input.
+
+## attr:GridTree.saveReparent
+
+`(move: GridTreeReparent) => Promise<void>`. Saves a parent change through
+application code, such as a bound service action on a read-only set.
+Without this callback, an editable Grid updates the parent field directly.
+A configured callback owns the save. Reject its promise to report a failure.
+The Grid reloads the moved record and refreshes the visible tree after success.
+If that refresh fails, the Grid reports that the move was saved and the
+view needs a refresh.
+
+```ts
+grid.tree = {
+  parentField: "parentId",
+  draggable: true,
+  saveReparent: ({ key, toParent }) => moveCategory(key, toParent),
+};
+```
+
+The Grid checks for invalid destinations before calling the callback.
+The service action must enforce authorization and reject cycles when saving.
 
 ## type:GridTreeMove
 

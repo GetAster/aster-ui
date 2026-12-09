@@ -22,6 +22,8 @@ export interface ChoiceProps {
   readonly value: Value | undefined;
   /** Shown when the value isn't one of the options. */
   readonly placeholder: string;
+  /** Replaces the frame text for null while preserving its selected option. */
+  readonly nullPrompt?: string;
   readonly readOnly?: boolean;
   readonly disabled?: boolean;
   readonly label?: string;
@@ -58,7 +60,8 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
   const current = p.value ?? null;
   const chosenAll = all.findIndex((o) => o.value === current);
   const chosen = choices.findIndex((o) => o.value === current);
-  const shownValue = chosenAll >= 0 ? all[chosenAll]!.label : current === null || current === "" ? p.placeholder : String(current);
+  const nullPrompt = current === null ? p.nullPrompt : undefined;
+  const shownValue = nullPrompt ?? (chosenAll >= 0 ? all[chosenAll]!.label : current === null || current === "" ? p.placeholder : String(current));
   const shown = filter && state.open.peek() && query !== "" ? query : shownValue;
   const open = state.open.value && !readOnly && !locked;
   const active = choices.length ? Math.min(state.active.value, choices.length - 1) : -1;
@@ -98,7 +101,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
         aria-required=${p.required ? "true" : nothing}
         aria-invalid=${p.invalid ? "true" : nothing}
         aria-describedby=${p.describedBy ?? nothing}
-        ?data-placeholder=${chosenAll < 0 && !(filter && query !== "")}
+        ?data-placeholder=${(nullPrompt !== undefined || chosenAll < 0) && !(filter && query !== "")}
         @blur=${() => close()}
           @keydown=${(e: KeyboardEvent) => {
             if (readOnly || locked) return;

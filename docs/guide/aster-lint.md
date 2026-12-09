@@ -69,8 +69,9 @@ tags, dynamically assembled HTML or tag names, JSX, or framework template
 syntaxes. A `.tsx` filename does not make JSX markup checked. Keep linted Lit
 templates tagged `html` and review other rendering paths separately.
 
-Radio inputs, ranges, file inputs, links, headings and layout elements have no
-Aster replacement and aren't flagged. A panel a host gives `role="tabpanel"`
+Radio and range inputs aren't flagged, though a field bound to a model can use
+`aster-radio-group` or `aster-slider` instead. File inputs, links, headings and
+layout elements have no Aster replacement and aren't flagged either. A panel a host gives `role="tabpanel"`
 for `aster-tabs` is expected and isn't flagged either.
 
 In CSS files, `<style>` blocks, `style` attributes and lit `css` templates:
@@ -78,7 +79,7 @@ In CSS files, `<style>` blocks, `style` attributes and lit `css` templates:
 | Rule | Finds |
 |---|---|
 | `css-restyle` | Selectors that reach into Aster's own markup: an `.aster-*` class, a descendant of an Aster element that isn't the application's own content, or a pseudo-element on one. Also any property on an Aster element other than placing it: size, position, margin, and grid or flex placement. Its custom properties, such as `--split-handle`, may be set. |
-| `css-colour` | Fixed colours: hex values, colour functions and colour names. A colour worked out from a token, such as `oklch(from var(--aster-accent) l c h / .2)` or `color-mix()` with tokens, is fine. |
+| `css-colour` | Fixed colours: hex values, colour functions and colour names. A file passed with `--theme` may use fixed colours in its `--aster-*` declarations. Colours derived from tokens, such as `oklch(from var(--aster-accent) l c h / .2)` or `color-mix()` with tokens, are also allowed. |
 | `css-font` | Font families and weights given directly instead of `--aster-font-ui`, `--aster-font-figure`, `--aster-font-mono` and the `--aster-weight` tokens. `@font-face` rules are exempt. |
 | `css-token` | Setting an `--aster-*` token outside a theme file passed with `--theme`. Component variables ([[constant:COMPONENT_VARS]]), such as `--aster-window-header-height`, may be set on one placement, and so may the host properties [[constant:HOST_VAR_NAMES]], such as `--aster-title-bar-inset-start`. |
 

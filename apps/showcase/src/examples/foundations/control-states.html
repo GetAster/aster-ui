@@ -8,13 +8,27 @@
 body { height: auto; min-height: 100dvh; padding: 24px; }
 main { max-width: 1000px; margin: auto; }
 .appearance, .samples { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
-#controls, #measures { display: grid; gap: 24px; padding: 16px; }
+#controls, #measures, #statuses, #sparklines { display: grid; gap: 24px; padding: 16px; }
+.status-row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.status-row > span { display: inline-flex; align-items: center; gap: 6px; }
+.spark-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.spark-table :is(th, td) { padding: 4px 12px 4px 0; text-align: start; font-weight: inherit; }
+.spark-table th { color: var(--aster-text-2); }
+.spark-wide { inline-size: min(100%, 20rem); block-size: 3rem; }
 section { display: grid; gap: 12px; }
 h2 { margin: 0; font-size: 1.2rem; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
-#field-action-states { padding: 16px; }
+#field-action-states, #named-button-states { padding: 16px; }
+#radio-groups, #tooltips { padding: 16px; }
+.tooltip-figure { font-variant-numeric: tabular-nums; color: var(--aster-negative); }
+.tooltip-name { display: inline-block; max-inline-size: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.radio-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 24px; }
 #field-actions { max-inline-size: 26rem; }
-@media (max-width: 480px) { body { padding: 12px; } #controls, #measures { padding: 8px; } }
+.named-button-list { display: grid; gap: var(--aster-gap); max-inline-size: 22rem; padding: 0; margin: 0; list-style: none; }
+.named-button-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--aster-gap); }
+#named-button-result { min-block-size: 1lh; }
+#tree-controls aster-grid { block-size: 20rem; }
+@media (max-width: 480px) { body { padding: 12px; } #controls, #measures, #statuses, #sparklines { padding: 8px; } }
 </style></head><body><main>
 <h1>Control states</h1>
 <p>Compare native inputs and shared Aster controls. Tab through the examples to inspect keyboard focus.</p>
@@ -55,9 +69,41 @@ h2 { margin: 0; font-size: 1.2rem; }
 <section aria-labelledby="meter-heading"><h2 id="meter-heading">Meters</h2><div class="fields" id="meters"></div></section>
 <section aria-labelledby="slider-heading"><h2 id="slider-heading">Sliders</h2><div class="fields" id="sliders"></div></section>
 </div>
+<div id="statuses" aria-label="Status icons">
+<section aria-labelledby="status-heading"><h2 id="status-heading">Status icons</h2>
+<div class="status-row" id="status-words"></div>
+<div class="status-row" id="status-controls"></div>
+<div class="status-row" id="status-reasons"></div>
+</section>
+</div>
+<div id="sparklines" aria-label="Sparklines">
+<section aria-labelledby="sparkline-heading"><h2 id="sparkline-heading">Sparklines</h2>
+<table class="spark-table" id="sparkline-table"></table>
+<div class="status-row" id="sparkline-wide"></div>
+</section>
+</div>
+<section id="radio-groups" aria-labelledby="radio-group-heading">
+<h2 id="radio-group-heading">Radio groups</h2>
+<p>A member's role as a form field: the role's allowed values with a description each, as a list and as cards, and the read-only, disabled and invalid states.</p>
+<div class="radio-groups" id="radio-group-forms"></div>
+</section>
 <section id="field-selection-states" aria-labelledby="field-selection-heading">
 <h2 id="field-selection-heading">Field selection states</h2>
 <div id="field-selection"></div>
 <output id="field-selection-status" aria-live="polite">Selected fields: Identifier, Project name, Budget</output>
+</section>
+<section id="named-button-states" aria-labelledby="named-button-heading">
+<h2 id="named-button-heading">Repeated buttons with distinct names</h2>
+<div id="named-buttons"></div>
+</section>
+<section id="tooltips" aria-labelledby="tooltip-heading">
+<h2 id="tooltip-heading">Tooltips</h2>
+<p>Hints that say something the screen doesn't: what a figure means, a name cut short, and a breakdown. Hover, focus with the keyboard or long-press each value.</p>
+<div class="status-row" id="tooltip-samples"></div>
+</section>
+<section id="tree-controls" aria-labelledby="tree-controls-heading">
+<h2 id="tree-controls-heading">Task hierarchy controls</h2>
+<p>The picker browses one project. The Grid saves parent changes through a simulated service action.</p>
+<div id="tree-controls-example"></div>
 </section>
 </main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./control-states.js"></script></body></html>

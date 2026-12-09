@@ -1,5 +1,6 @@
 // Which sets the metadata makes a tree, and so which foreign keys a form gives a tree picker.
 import { expect, test } from "bun:test";
+import { signal } from "@preact/signals-core";
 import { DataContext } from "@getaster/data";
 import { createMockService } from "@getaster/mock";
 import { TreeChoices } from "../../packages/elements/src/picker/tree-choices.ts";
@@ -28,4 +29,18 @@ test("the choices are shared per context and set, and the answer is remembered",
   expect(TreeChoices.of(one, "Tasks")).not.toBe(TreeChoices.of(other, "Tasks"));
   expect(TreeChoices.of(one, "Projects")).toBeUndefined();
   expect(TreeChoices.of(one, "Projects")).toBeUndefined();
+});
+
+test("a fixed tree choice base limits the top level", async () => {
+  const ctx = await connect();
+  const choices = new TreeChoices(ctx, { set: "Tasks", parentField: "parentId", base: { op: "eq", field: "id", value: 1 } });
+  const tree = choices.tree(signal(""));
+  try {
+    const root = tree.level(undefined);
+    await root.ensure(0, 2);
+    expect(root.keys.value).toEqual(["[1]"]);
+  } finally {
+    tree.dispose();
+  }
+  expect(ctx.liveCollections).toBe(0);
 });

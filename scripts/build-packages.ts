@@ -77,6 +77,15 @@ for (const name of packages) {
       manifest.bin = { "aster-theme-check": "./bin/aster-theme-check.js", "aster-lint": "./bin/aster-lint.js", "aster-skill": "./bin/aster-skill.js" };
       break;
     }
+    case "data": {
+      manifest.files.push("bin");
+      const cli = await Bun.build({ entrypoints: [join(source, "tools/aster-model.ts")], target: "node", outdir: join(destination, "bin"), minify: false });
+      if (!cli.success) throw new AggregateError(cli.logs, "aster-model build failed");
+      const path = join(destination, "bin/aster-model.js");
+      writeFileSync(path, readFileSync(path, "utf8").replace(/^#![^\n]+/, "#!/usr/bin/env node"), { mode: 0o755 });
+      manifest.bin = { "aster-model": "./bin/aster-model.js" };
+      break;
+    }
     case "elements-preview":
       cpSync(join(source, "src/styles"), join(destination, "styles"), { recursive: true });
       manifest.files.push("styles");

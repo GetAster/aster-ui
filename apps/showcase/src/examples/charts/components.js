@@ -6,9 +6,12 @@ import { createMockService } from "@getaster/mock";
 
 const metadata = { $Version:"4.01", $EntityContainer:"C.Container", C:{
   Device: { $Kind:"EntityType", $Key:["id"], "@AsterData.TitleField":"name", id:{$Type:"Edm.Int32"}, name:{}, platform:{"@Validation.AllowedValues":[{Value:"Linux"},{Value:"macOS"},{Value:"Windows"}]}, online:{$Type:"Edm.Boolean"}, cost:{$Type:"Edm.Int32"} },
-  Container: { $Kind:"EntityContainer", Devices:{$Collection:true,$Type:"C.Device"} },
+  DailyCost: { $Kind:"EntityType", $Key:["day"], day:{$Type:"Edm.Date"}, spend:{$Type:"Edm.Decimal",$Nullable:true,$Precision:10,$Scale:2}, budget:{$Type:"Edm.Decimal",$Precision:10,$Scale:2} },
+  Container: { $Kind:"EntityContainer", Devices:{$Collection:true,$Type:"C.Device"}, DailyCosts:{$Collection:true,$Type:"C.DailyCost"} },
 } };
-const data = { Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:["Linux","macOS","Windows"][i%3], online:i%2===0, cost:20+i%50 })) };
+// 28 October to 11 December, with no meter reading on 20 November.
+const dailyCosts=Array.from({length:45},(_,i)=>{const day=new Date(Date.UTC(2026,9,28+i)).toISOString().slice(0,10);return {day,spend:day==="2026-11-20"?null:(5200+i*18+(i%7)*90-(i%5===0?260:0)).toFixed(2),budget:"6000.00"};});
+const data = { DailyCosts:dailyCosts, Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:["Linux","macOS","Windows"][i%3], online:i%2===0, cost:20+i%50 })) };
 const mock = await createMockService({metadata,data,wasm:new URL("../lib/odata_mock.wasm",document.baseURI)});
 const requests=[];
 const ctx=await DataContext.connect(r=>{requests.push(r);return mock.transport(r);});
@@ -69,6 +72,25 @@ costs.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const selected=selection.keys.value;
   return {animation:true,animationDuration:250,animationDurationUpdate:200,animationEasing:"cubicOut",grid:{left:45,right:15,top:25,bottom:50},xAxis:{type:"category",data:loaded.value.map(r=>String(r.entity.id)),axisLabel:{color:colors.muted}},yAxis:{type:"value",axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"device-costs",type:"bar",data:loaded.value.map(({key,entity})=>({id:key,name:key,key,value:entity.cost,itemStyle:{color:selected.includes(key)?colors.text:colors.accent}}))}]};
 },click:event=>{if(event.componentType==="series"&&typeof event.data?.key==="string")chooseDevice(event.data.key);}});
+// The line chart from the connected-charts guide's recipe: thirty days, drawn once the whole range has loaded.
+const days=ctx.collection({set:"DailyCosts",filter:{op:"and",args:[{op:"ge",field:"day",value:"2026-11-06"},{op:"lt",field:"day",value:"2026-12-06"}]},orderBy:[{field:"day"}],select:["day","spend","budget"]});
+days.loadAll().catch(()=>{});
+const dayRows=computed(()=>days.complete.value?days.items.value:[]);
+// null stays null, so ECharts leaves a gap instead of drawing a zero.
+const figure=value=>value===null?null:Number(value);
+const spend=document.querySelector("#daily-cost");
+spend.label="Fleet running cost against budget, 6 November to 5 December";
+// aster-allow native-table: the chart's data view is thirty static rows; aster-grid draws a Collection of records and this table follows the chart's loaded range
+spend.alternative=()=>html`<table><caption>Daily running cost and budget</caption><thead><tr><th scope="col">Day</th><th scope="col">Cost</th><th scope="col">Budget</th></tr></thead><tbody>${days.complete.value
+  ?dayRows.value.map(row=>html`<tr><td>${row.day}</td><td>${row.spend??"No reading"}</td><td>${row.budget}</td></tr>`)
+  :html`<tr><td colspan="3">${days.status.value==="error"?"Unable to load the daily costs.":"Loading the daily costs…"}</td></tr>`}</tbody></table>`;
+spend.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
+  const colors=echartsColors(env);
+  const axis={axisLabel:{color:colors.muted},axisLine:{lineStyle:{color:colors.rule}}};
+  const line=(id,name,field,color,type)=>({id,name,type:"line",showSymbol:false,data:dayRows.value.map(row=>[row.day,figure(row[field])]),lineStyle:{color,type,width:2},itemStyle:{color}});
+  return {grid:{left:56,right:16,top:36,bottom:32},legend:{top:0,textStyle:{color:colors.text}},xAxis:{type:"time",...axis},yAxis:{type:"value",...axis,splitLine:{lineStyle:{color:colors.rule}}},
+    series:[line("spend","Cost","spend",colors.accent,"solid"),line("budget","Budget","budget",colors.muted,"dashed")]};
+}});
 const availability=document.querySelector("#online");
 Object.assign(availability,{label:"Online only",labelled:true,labelPosition:"end"});
 availability.addEventListener("change",event=>event.currentTarget.checked?filters.set({by:"online",label:"Online only",set:"Devices",criteria:{op:"eq",field:"online",value:true}}):filters.remove("online"));
@@ -117,5 +139,5 @@ for(const [id,platform] of [["add-linux","Linux"],["add-windows","Windows"]])doc
   return `Added ${platform} device ${number}. Only devices matching the current filters appear in the grid.`;
 }));
 // The page owns borrowed data models; individual hosts dispose only their sessions.
-window.addEventListener("pagehide",()=>{stopShare();groups.dispose();ctx.release(collection);},{once:true});
+window.addEventListener("pagehide",()=>{stopShare();groups.dispose();ctx.release(collection);ctx.release(days);},{once:true});
 if(new URLSearchParams(location.search).has("debug"))globalThis.componentDemo={ctx,mock,requests,collection,selection,filters,groups,platforms,costs,loaded,platform};

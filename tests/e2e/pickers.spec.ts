@@ -23,6 +23,120 @@ async function project(page: Page, id = 2) {
   return client;
 }
 
+test("a composed picker wraps option descriptions and commits the same key", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 720 });
+  await page.goto("/playground/composition.html");
+  const definition = "Production is down or unusable for most users, and there is no workaround.";
+  await page.evaluate(async (definition) => {
+    const ui = await import("/lib/aster-ui.js" as string);
+    const { createMockService } = await import("/lib/aster-ui-mock.js" as string);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Severity: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, name: {}, definition: { $Nullable: true } },
+      Request: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, severityId: { $Type: "Edm.Int32" } },
+      Container: { $Kind: "EntityContainer", Severities: { $Collection: true, $Type: "Test.Severity" }, Requests: { $Collection: true, $Type: "Test.Request" } },
+    } };
+    const mock = await createMockService({ metadata, wasm: new URL("/lib/odata_mock.wasm", location.href),
+      data: { Requests: [], Severities: [{ id: 1, name: "Critical", definition }, { id: 2, name: "Low", definition: null }] },
+    });
+    const ctx = await ui.DataContext.connect(mock.transport);
+    const editor = new ui.EditModel(ctx, "Requests");
+    const options = new ui.PickerOptions(ctx, { set: "Severities", display: "name", description: "definition" });
+    const exports = { editor: ui.compositeTypes.instance(ui.EditModel), options: ui.compositeTypes.instance(ui.PickerOptions) };
+    const authoring = ui.defineCompositeRegistry({
+      models: { request: ui.defineCompositeModel({ inputs: {}, exports, create: () => ({ values: { editor, options } }) }) },
+      components: { Picker: ui.asterComponents.Picker },
+    });
+    const composition = authoring.validate({ version: 1, name: "Severity", model: { type: "request" },
+      children: { field: { type: "Picker", props: { model: { ref: "model.editor" }, options: { ref: "model.options" },
+        field: "severityId", label: "Severity", labelled: true } } }, layout: { child: "field" },
+    });
+    const host = document.createElement("section");
+    host.id = "test-severity";
+    document.querySelector("main")!.prepend(host);
+    new ui.Composite(composition, authoring.registry).mount(host);
+  }, definition);
+
+  const picker = page.locator("#test-severity aster-picker");
+  const input = picker.getByRole("combobox", { name: "Severity" });
+  await input.click();
+  const list = picker.getByRole("listbox");
+  const critical = list.getByRole("option", { name: "Critical", exact: true });
+  await expect(critical).toHaveAccessibleDescription(definition);
+  const description = critical.getByText(definition, { exact: true });
+  expect(await description.evaluate(element => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getClientRects().length;
+  })).toBeGreaterThan(1);
+  const bounds = (await list.boundingBox())!;
+  expect(bounds.x).toBeGreaterThanOrEqual(0);
+  expect(bounds.x + bounds.width).toBeLessThanOrEqual(375);
+  await expect(list.getByRole("option", { name: "Low", exact: true })).toHaveAccessibleDescription("");
+  await page.emulateMedia({ forcedColors: "active" });
+  await input.press("Home");
+  if (await page.evaluate(() => matchMedia("(forced-colors: active)").matches)) {
+    await expect(critical).toHaveCSS("outline-style", "solid");
+  }
+  await input.press("Enter");
+  await expect(input).toHaveValue("Critical");
+  expect(await picker.evaluate((element: import("@getaster/elements").Picker) => element.model?.values.value.severityId)).toBe(1);
+
+  await page.emulateMedia({ forcedColors: "none" });
+  await page.setViewportSize({ width: 600, height: 720 });
+  const invalid = await picker.evaluate(async (element: import("@getaster/elements").Picker) => {
+    const { PickerOptions } = await import("/lib/aster-ui.js" as string);
+    const { ctx, spec } = element.options as import("@getaster/elements").PickerOptions;
+    element.options = new PickerOptions(ctx, { ...spec, columns: ["id"], widths: { name: "minmax(0, 1fr)", id: "4rem" } });
+    try {
+      new PickerOptions(ctx, { ...spec, description: "missing" });
+    } catch (error) {
+      return (error as Error).message;
+    }
+  });
+  expect(invalid).toContain("PickerOptions.description");
+  await input.click();
+  await expect(picker.getByRole("button", { name: "Sort by id" })).toBeVisible();
+  await expect(critical).toHaveAccessibleDescription(`${definition} 1`);
+  await list.getByRole("option", { name: "Low 2", exact: true }).click();
+  expect(await picker.evaluate((element: import("@getaster/elements").Picker) => element.model?.values.value.severityId)).toBe(2);
+
+  const badPresentation = await picker.evaluate(async (element: import("@getaster/elements").Picker) => {
+    const { PickerOptions, html } = await import("/lib/aster-ui.js" as string);
+    const { ctx, spec } = element.options as import("@getaster/elements").PickerOptions;
+    element.options = new PickerOptions(ctx, { ...spec, columns: [], presentation: {
+      display: ({ entity }: import("@getaster/elements").FieldPresentationContext) => html`<span class="aster-status" data-tone="accent"><span aria-hidden="true">◆</span> ${entity.name}</span>`,
+    } });
+    try {
+      new PickerOptions(ctx, { ...spec, presentation: { display: "unregistered" } });
+    } catch (error) {
+      return (error as Error).message;
+    }
+  });
+  await input.click();
+  await expect(critical.locator(".aster-status")).toHaveText("◆ Critical");
+  await expect(critical).toHaveAccessibleName("Critical");
+  await expect(critical).toHaveAccessibleDescription(definition);
+  const dotColor = await critical.locator(".aster-status").evaluate(element => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--aster-accent)";
+    document.body.append(probe);
+    const matches = getComputedStyle(element, "::before").backgroundColor === getComputedStyle(probe).color;
+    probe.remove();
+    return matches;
+  });
+  expect(dotColor).toBe(true);
+  expect(badPresentation).toContain("PickerOptions.presentation.display");
+  await critical.click();
+  await expect(input).toHaveValue("Critical");
+  expect(await picker.evaluate((element: import("@getaster/elements").Picker) => element.model?.values.value.severityId)).toBe(1);
+  await picker.evaluate((element: import("@getaster/elements").Picker) => {
+    element.multiple = true;
+    element.values = [1];
+  });
+  await expect(picker.locator(".aster-chip .aster-status")).toHaveText("◆ Critical");
+  await expect(picker.getByRole("button", { name: "Remove Critical" })).toBeVisible();
+});
+
 test("over 100,000 clients the picker searches on the server while typing, and says how many match", async ({ page }) => {
   const client = await project(page);
   await client.click();

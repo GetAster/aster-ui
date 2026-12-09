@@ -1,4 +1,4 @@
-import type { Command, Lifetime, PageScope, Publication, SessionActivity } from "@getaster/data";
+import type { Command, Lifetime, PageScope, Publication, SessionActivity, SessionData, SessionMount } from "@getaster/data";
 import { CompositeError } from "./definition.ts";
 
 export type CompositeValues = Readonly<Record<string, unknown>>;
@@ -50,10 +50,13 @@ export interface CompositeMount {
   readonly props: CompositeValues;
   readonly lifetime: Lifetime;
   readonly scope: PageScope;
+  readonly data?: SessionData | undefined;
+  readonly effect?: SessionMount["effect"];
 }
 export interface CompositeSession {
   readonly setActive?: (active: boolean) => void;
   readonly canClose?: (signal: AbortSignal) => boolean | Promise<boolean>;
+  readonly canEvict?: () => boolean;
   readonly element: HTMLElement;
   readonly dispose?: () => void;
   /** A nested composite's local namespace, preserved when it is placed. */

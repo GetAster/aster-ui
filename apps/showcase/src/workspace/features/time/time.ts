@@ -1,5 +1,5 @@
 import type { Entity, FieldRules, KeyText, Saved } from "@getaster/data";
-import type { GridView, Lookup, MenuItem, Toaster } from "@getaster/elements";
+import type { GridPresentation, GridView, Lookup, MenuItem, Toaster } from "@getaster/elements";
 import { AsterElement, define, type View } from "@getaster/elements";
 import { html } from "lit-html";
 import type { AppSetup } from "../../setup.ts";
@@ -17,6 +17,14 @@ const VIEW: GridView = {
   sort: [{ field: "date", descending: true }],
   filters: {},
   frozen: 2,
+};
+
+/** Where an entry stands, flagged beside its status; a draft has no flag because nothing waits on it. */
+const PRESENTATION: GridPresentation = {
+  columns: {
+    status: { valueMap: { draft: "Draft", submitted: { label: "Submitted", status: "pending" }, approved: { label: "Approved", status: "ok" } } },
+    billable: { hint: "Billable time is charged to the project's client" },
+  },
 };
 
 const LOOKUPS: Readonly<Record<string, Lookup>> = {
@@ -72,7 +80,7 @@ export class TimePage extends AsterElement {
 
   protected render(): View {
     return html`<div class="head"><h1>Time</h1></div><div></div>
-      <aster-grid class="time-grid" .ctx=${this.#setup.ctx} .set=${"TimeEntries"} .view=${VIEW} .lookups=${LOOKUPS}
+      <aster-grid class="time-grid" .ctx=${this.#setup.ctx} .set=${"TimeEntries"} .view=${VIEW} .presentation=${PRESENTATION} .lookups=${LOOKUPS}
         .label=${"Time entries"} .publish=${"time"} .persist=${"time"} .editable=${true} .rules=${RULES} .rowMenu=${this.#rowMenu} .empty=${"No time entries match."}></aster-grid>`;
   }
 }

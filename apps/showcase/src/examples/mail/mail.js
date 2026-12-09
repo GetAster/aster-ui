@@ -131,7 +131,7 @@ try {
       MailPanel: { props: { session: t.custom("mail session", value => !!value?.id) },
         create: ({ props }) => {
           const element = document.createElement("aster-mail-panel"); element.session = props.session;
-          return { element, canClose: async signal => {
+          return { element, canEvict: () => !props.session.dirty.peek() && !props.session.busy?.peek(), canClose: async signal => {
             const session = props.session;
             if (session.busy?.peek()) return false;
             const accepted = !session.dirty.peek() || await confirmDiscard(signal);

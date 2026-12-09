@@ -12,6 +12,7 @@ body { height:auto; min-height:100dvh; padding:24px; background:var(--aster-surf
 #devices { display:flex; height:28rem; min-width:0; flex-direction:column; }
 a { color:var(--aster-accent); }
 .chart-pick { width:100%; }
+.trend-chart { display:block; block-size:18rem; margin-block:16px; }
 @media(max-width:760px) { .charts { grid-template-columns:minmax(0,1fr); } body { padding:12px; } }
 </style><link rel="stylesheet" href="../../shared/navigation/showcase.css"></head><body><main>
 <h1>Third-party components</h1>
@@ -38,5 +39,8 @@ a { color:var(--aster-accent); }
 <h2>Charts</h2>
 <div class="charts" id="charts"><aster-component id="platforms"></aster-component><aster-component id="costs"></aster-component></div>
 <h2>Devices</h2><aster-grid id="devices"></aster-grid>
+<h2>Running cost</h2>
+<p>A line chart over a collection, as in the <a href="../guide/connected-charts.html#recipe-a-line-chart-over-a-collection">connected-charts recipe</a>: thirty days of the fleet's cost against its budget. The line waits until the whole range has loaded, and the day without a meter reading is a gap, not a zero.</p>
+<aster-component id="daily-cost" class="trend-chart"></aster-component>
 <p><a href="./">Back to the playground</a></p>
 </main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./components.js"></script></body></html>

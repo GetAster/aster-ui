@@ -7,10 +7,11 @@ import { html, nothing, render } from "lit-html";
 import { seller } from "./finance-mock.js";
 import { GBP, lineAmount, pounds, percentOf, pence } from "./finance-amounts.js";
 
-const STATUS = { paid: ["Paid", "positive"], pending: ["Pending", "caution"], overdue: ["Overdue", "negative"] };
-export const statusView = status => {
-  const [label, tone] = STATUS[status] ?? [String(status ?? ""), undefined];
-  return html`<span class="aster-status" data-tone=${tone ?? nothing}>${label}</span>`;
+const STATUS = { paid: ["Paid", "ok"], pending: ["Pending", "pending"], overdue: ["Overdue", "error"] };
+/** The status as a flag and its word. A reason makes the flag focusable, so the list rows leave it out. */
+export const statusView = (status, reason = "") => {
+  const [label, kind] = STATUS[status] ?? [String(status ?? ""), "unknown"];
+  return html`<span class="finance-status"><aster-status-icon .status=${kind} .labelled=${false} .reason=${reason}></aster-status-icon><span>${label}</span></span>`;
 };
 
 export function mountInvoices(root, finance, { toast, showEntry }) {
@@ -138,7 +139,7 @@ export function mountInvoices(root, finance, { toast, showEntry }) {
       <article class="paper" aria-labelledby="paper-title">
         <header class="paper-head">
           <div><p class="finance-eyebrow">Invoice</p><h2 id="paper-title">${values.number ?? ""}</h2></div>
-          ${statusView(values.status)}
+          ${statusView(values.status, values.status === "overdue" ? `Due ${formatDate(String(values.dueDate))} and not paid.` : "")}
         </header>
         <div class="paper-parties">
           ${party("From", seller.name, [...seller.address, seller.email, `Tax no. ${seller.taxNumber}`])}

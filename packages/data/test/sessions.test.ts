@@ -2,6 +2,46 @@ import { expect, test } from "bun:test";
 import { KeyedSessions, SessionActivity, type SessionDescriptor, type ActivityRun } from "../src/index.ts";
 const tick = async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); };
 
+test("throwing cleanup is reported once and cannot interrupt navigation", async () => {
+  const reported: unknown[] = [];
+  const released: string[] = [];
+  const sessions = new KeyedSessions({
+    onError: (error: unknown) => reported.push(error),
+    create: (descriptor: SessionDescriptor, mount) => {
+      mount.lifetime.defer(() => released.push(descriptor.key));
+      return { dispose() { if (descriptor.key === "old") throw new Error("cleanup failed"); } };
+    },
+  });
+  sessions.reconcile([{ key: "old", type: "page" }]);
+  await sessions.ensure("old");
+  sessions.reconcile([{ key: "next", type: "page" }]);
+  sessions.activate("next");
+  await sessions.ensure("next");
+  expect(sessions.get("next")!.activity.active.value).toBe(true);
+  expect(released).toEqual(["old"]);
+  expect(reported).toHaveLength(1);
+  expect(reported[0]).toBeInstanceOf(AggregateError);
+  sessions.dispose();
+});
+
+test("a failed mount keeps its error even when cleanup also throws", async () => {
+  const reported: unknown[] = [];
+  const failure = new Error("mount failed");
+  const sessions = new KeyedSessions({
+    onError: (error: unknown) => reported.push(error),
+    create: (_descriptor: SessionDescriptor, mount): { dispose(): void } => {
+      mount.lifetime.defer(() => { throw new Error("cleanup failed"); });
+      throw failure;
+    },
+  });
+  sessions.reconcile([{ key: "page", type: "page" }]);
+  await expect(sessions.ensure("page")).rejects.toBe(failure);
+  expect(sessions.get("page")!.status.value).toBe("error");
+  expect(sessions.get("page")!.error.value).toBe(failure);
+  expect(reported).toHaveLength(1);
+  sessions.dispose();
+});
+
 test("keyed sessions create lazily, retain identity across reorder, bound resources on removal", async () => {
   let created = 0; let released = 0;
   const sessions = new KeyedSessions({ create: () => ({ id: ++created, dispose: () => { released++; } }) });
@@ -25,6 +65,24 @@ test("removing pending creation aborts owned work and disposes a late resource e
   sessions.remove("a"); expect(aborted.aborted).toBe(true); expect(owned).toBe(1);
   finish({ dispose() { late++; } }); await expect(pending).rejects.toThrow();
   expect(late).toBe(1); expect(borrowed).toBe(0);
+});
+
+test("a late resource that fails disposal reports the failure", async () => {
+  const reported: unknown[] = [];
+  const failure = new Error("late cleanup failed");
+  let finish!: (value: { dispose(): void }) => void;
+  const sessions = new KeyedSessions({
+    onError: error => reported.push(error),
+    create: () => new Promise<{ dispose(): void }>(resolve => { finish = resolve; }),
+  });
+  sessions.reconcile([{ key: "late", type: "page" }]);
+  const pending = sessions.ensure("late");
+  await tick();
+  sessions.remove("late");
+  finish({ dispose() { throw failure; } });
+  await expect(pending).rejects.toBe(failure);
+  expect(reported).toEqual([failure]);
+  sessions.dispose();
 });
 
 test("guarded close coalesces callers and owner disposal bypasses guard", async () => {

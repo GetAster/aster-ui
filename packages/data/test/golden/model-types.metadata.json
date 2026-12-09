@@ -1,0 +1,145 @@
+{
+  "$Version": "4.01",
+  "$Reference": {
+    "https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Core.V1.json": {
+      "$Include": [{ "$Namespace": "Org.OData.Core.V1", "$Alias": "Core" }]
+    },
+    "https://oasis-tcs.github.io/odata-vocabularies/vocabularies/Org.OData.Validation.V1.json": {
+      "$Include": [{ "$Namespace": "Org.OData.Validation.V1", "$Alias": "Validation" }]
+    },
+    "https://aster.dev/vocabularies/Aster.Data.V1.json": {
+      "$Include": [{ "$Namespace": "Aster.Data.V1", "$Alias": "AsterData" }]
+    }
+  },
+  "$EntityContainer": "Shop.Container",
+  "Shop": {
+    "Scalars": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "@Core.Description": "One property of every Edm type",
+      "id": { "$Type": "Edm.Int32", "@Core.Computed": true },
+      "text": { "$Type": "Edm.String", "@Core.Description": "Text", "@Core.LongDescription": "Free text.\nSecond line, with a */ in it." },
+      "flag": { "$Type": "Edm.Boolean" },
+      "byteValue": { "$Type": "Edm.Byte" },
+      "sbyteValue": { "$Type": "Edm.SByte" },
+      "shortValue": { "$Type": "Edm.Int16" },
+      "intValue": { "$Type": "Edm.Int32" },
+      "longValue": { "$Type": "Edm.Int64" },
+      "singleValue": { "$Type": "Edm.Single" },
+      "doubleValue": { "$Type": "Edm.Double" },
+      "money": { "$Type": "Edm.Decimal", "$Precision": 12, "$Scale": 2 },
+      "day": { "$Type": "Edm.Date" },
+      "clock": { "$Type": "Edm.TimeOfDay" },
+      "stamp": { "$Type": "Edm.DateTimeOffset" },
+      "elapsed": { "$Type": "Edm.Duration" },
+      "guid": { "$Type": "Edm.Guid" },
+      "blob": { "$Type": "Edm.Binary" }
+    },
+    "Nullables": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" },
+      "text": { "$Nullable": true },
+      "count": { "$Type": "Edm.Int32", "$Nullable": true },
+      "total": { "$Type": "Edm.Int64", "$Nullable": true },
+      "price": { "$Type": "Edm.Decimal", "$Nullable": true },
+      "flag": { "$Type": "Edm.Boolean", "$Nullable": true }
+    },
+    "Flags": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32", "@Core.Computed": true },
+      "created": { "$Type": "Edm.DateTimeOffset", "@Core.Computed": true, "$Nullable": true },
+      "code": { "@Core.Immutable": true },
+      "plain": {}
+    },
+    "Choices": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" },
+      "state": {
+        "@Validation.AllowedValues": [
+          { "Value": "active", "@Core.Description": "Active" },
+          { "Value": "paused" },
+          { "Value": "it's \"quoted\"" }
+        ]
+      },
+      "rank": {
+        "$Type": "Edm.Int32",
+        "$Nullable": true,
+        "@Validation.AllowedValues": [{ "Value": 1 }, { "Value": 2 }, { "Value": 3 }]
+      },
+      "tier": {
+        "$Type": "Edm.Int64",
+        "@Validation.AllowedValues": [{ "Value": "10" }, { "Value": "20" }]
+      }
+    },
+    "Order": {
+      "$Kind": "EntityType",
+      "$Key": ["tenant", "number"],
+      "@Core.Description": "Order",
+      "tenant": { "$Type": "Edm.String" },
+      "number": { "$Type": "Edm.Int32" },
+      "customerId": { "$Type": "Edm.Int32", "$Nullable": true },
+      "customer": {
+        "$Kind": "NavigationProperty",
+        "$Type": "Shop.Customer",
+        "$Nullable": true,
+        "@Core.Description": "Who ordered"
+      },
+      "lines": {
+        "$Kind": "NavigationProperty",
+        "$Collection": true,
+        "$Type": "Shop.Line",
+        "@AsterData.Owned": true
+      }
+    },
+    "Line": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" },
+      "quantity": { "$Type": "Edm.Int32" }
+    },
+    "Customer": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" },
+      "orders": { "$Kind": "NavigationProperty", "$Collection": true, "$Type": "Shop.Order" }
+    },
+    "class": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" },
+      "default": {},
+      "a-b": {},
+      "0day": { "$Type": "Edm.Int32" },
+      "with space": { "$Nullable": true },
+      "quote\"d": {}
+    },
+    "string": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Int32" }
+    },
+    "Container": {
+      "$Kind": "EntityContainer",
+      "Scalars": { "$Collection": true, "$Type": "Shop.Scalars" },
+      "Nullables": { "$Collection": true, "$Type": "Shop.Nullables" },
+      "Flags": { "$Collection": true, "$Type": "Shop.Flags" },
+      "Choices": { "$Collection": true, "$Type": "Shop.Choices" },
+      "Orders": { "$Collection": true, "$Type": "Shop.Order", "$NavigationPropertyBinding": { "customer": "Customers", "lines": "Lines" } },
+      "Lines": { "$Collection": true, "$Type": "Shop.Line" },
+      "Customers": { "$Collection": true, "$Type": "Shop.Customer", "$NavigationPropertyBinding": { "orders": "Orders" } },
+      "Classes": { "$Collection": true, "$Type": "Shop.class" },
+      "Strings": { "$Collection": true, "$Type": "Shop.string" },
+      "order-archive": { "$Collection": true, "$Type": "Shop.Order" }
+    }
+  },
+  "Other": {
+    "Customer": {
+      "$Kind": "EntityType",
+      "$Key": ["id"],
+      "id": { "$Type": "Edm.Guid" }
+    }
+  }
+}

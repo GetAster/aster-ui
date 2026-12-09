@@ -274,10 +274,20 @@ exported value, not a function. Contracts cover the controls' public writable
 properties, including inherited field bindings. Omitted properties preserve the
 element's own defaults; explicit `undefined` is accepted only where supported.
 
-Includes Button, Field, Check, Select, Picker, TreePicker, DateField, Choice,
-Switch, Grid, TileGrid, Listbox, Form, ListEditor, RuleEditor, FilterBuilder,
-TreeNavigator, Tabs, Section, Accordion, Split, Carousel, Slicer, ComponentHost,
-Window, Dialog, Menu, Dashboard, CommandBar, Sidebar and ProgressStatus.
+It includes:
+
+- Fields: Field, NumberField, CompositeField, Check, Select, RadioGroup, Picker,
+  TreePicker, DateField, Choice, Switch, Slider and FieldSelection.
+- Values: Meter, StatusIcon and Sparkline.
+- Collections and editors: Grid, TileGrid, Listbox, Form, ListEditor,
+  RuleEditor, FilterBuilder, TreeNavigator and Slicer.
+- Layout and navigation: Stack, HorizontalLayout, VerticalLayout, Section,
+  Accordion, Disclosure, Split, Tabs, Breadcrumbs, Carousel, Sidebar and
+  Dashboard.
+- Actions and overlays: Button, CommandBar, Menu, Dialog, Window, Toaster and
+  ProgressStatus.
+- ComponentHost, for vendor content.
+
 Callbacks, templates and borrowed
 models enter through registered renderers or model/input references. They are
 ordinary JavaScript values; YAML cannot supply executable code.
@@ -322,13 +332,37 @@ are aborted and late resources are released. Inputs and services remain borrowed
 `requestClose(key)` consults the resource's optional asynchronous `canClose(signal)`
 guard. Concurrent requests share the guard; a stale result cannot close a replacement
 session. `remove(key)`, reconciliation removal and owner disposal bypass guards.
+Cleanup errors go to the optional `onError(error, key)` handler. Without
+a handler, the error is thrown in a microtask after teardown. Factory
+failures remain on the session even when their cleanup also reports an error.
+
+With `retention: { maxInactive }`, activation unmounts the eligible
+inactive sessions used longest ago until at most `maxInactive` remain.
+The descriptor stays registered and becomes idle until visited again. Pinned descriptors and resources
+that refuse `canEvict()` stay retained. A resource with a close guard
+needs an explicit silent `canEvict` check to be eligible. A close
+already in progress protects the resource from eviction.
+
+## object:SessionMount
+
+Each creation attempt owns its lifetime, scope and activity. When the
+scope has a DataContext, `data` supplies [[type:SessionData]]. `effect(run)`
+starts a reactive effect that stops with the attempt. `runFactory(factory)`
+runs a delegated factory's synchronous part under the same development
+diagnostics. Scope
+publications and mount effects are cleaned up with the attempt. A child
+session manager made with this scope inherits activity and is disposed
+before the parent releases its data.
 
 ## class:CompositeSessions
 
 Elements bridge over KeyedSessions using a CompositeResolver's existing component
 contracts, lazy loader and factories. Descriptors have key, type, inputs, optional
-lazy and inactive policy. Creation is lazy by default. Each ready resource exposes
-a stable host element, hidden/inert when inactive. The registry declares mutableInputs
+lazy, inactive policy and `pinned`, which protects the view from retention. Creation is lazy by default. Each ready resource exposes
+a stable host element, hidden/inert when inactive. Teardown detaches the
+host before disposing resources registered by the factory.
+Pass the same `retention` and `onError` options as KeyedSessions.
+The registry declares mutableInputs
 and an apply hook; other inputs retain their original identity. State updates
 through borrowed signals do not require replacing the descriptor.
 

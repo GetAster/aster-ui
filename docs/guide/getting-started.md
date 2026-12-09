@@ -99,7 +99,13 @@ Keep the rendering code, change `Projects` and its fields to match your metadata
 
 ## Use Web Data metadata in the mock
 
-Run the Web Data service, then [export its metadata as JSON](https://webdata.getaster.now/guide/model-your-data.html#export-metadata-for-an-aster-ui-mock). Save it as `src/metadata.json` in the consumer template. In `src/mock.ts`, replace the hand-written metadata with the imported file and supply sample rows for the published sets. For the Web Data quickstart shop:
+Run the Web Data service, then pull its metadata into the consumer template with the `aster-model` command that `@getaster/data` installs:
+
+```sh
+bunx aster-model pull http://127.0.0.1:8080/shop
+```
+
+This writes `src/metadata.json`. Add `--header "Authorization: Bearer ..."` for a protected service, and `--watch` to keep the file current while you change the model. In `src/mock.ts`, replace the hand-written metadata with the imported file and supply sample rows for the published sets. For the Web Data quickstart shop:
 
 ```ts
 import metadata from "./metadata.json";
@@ -111,7 +117,7 @@ export const seed = {
 };
 ```
 
-The template already passes both exports to `createMockService`. In `src/model.ts`, change the collection to `Customer`. In `src/screen.ui.yaml`, use the corresponding set and fields, such as `name` and `region`. Re-export the JSON when the Web Data model changes. The fixture rows stay in the app and you can edit them independently.
+The template already passes both exports to `createMockService`. In `src/model.ts`, change the collection to `Customer`. In `src/screen.ui.yaml`, use the corresponding set and fields, such as `name` and `region`. The template's dev server runs `pull --watch` for you when `ASTER_ODATA_URL` is set (and `ASTER_ODATA_HEADERS`, one `Name: value` per line, for headers). The fixture rows stay in the app and you can edit them independently.
 
 ## Continue building
 

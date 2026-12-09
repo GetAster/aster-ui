@@ -283,6 +283,192 @@ test("a sibling-only tree saves the position by anchor from both the grip and ke
   expect((await all(page)).find(task => task.id === moving!.id)).toMatchObject({ due: "1900-01-01", parentId: null });
 });
 
+test("tree move callbacks work without cell editing and explicit policy can veto them", async ({ page }) => {
+  await tasks(page);
+  const data = await all(page);
+  const parent = data.find(task => task.parentId === null && data.filter(child => child.parentId === task.id).length >= 2)!;
+  const [moving, sibling] = data.filter(task => task.parentId === parent.id).slice(0, 2) as [Task, Task];
+  const element = page.locator("aster-grid").first();
+  await element.evaluate(async (el, ids) => {
+    const grid = el as Grid;
+    const mock = (globalThis as any).aster.mock;
+    const changes: { set: string; external: boolean }[] = [];
+    const patch = async (key: string, changes: object) => {
+      const response = await mock.external({
+        method: "PATCH", url: `Tasks(${JSON.parse(key)[0]})`,
+        headers: { "content-type": "application/json" }, body: JSON.stringify(changes),
+      });
+      if (response.status >= 400) throw new Error(JSON.stringify(response.body));
+    };
+    await patch(JSON.stringify([ids.moving]), { due: "1900-01-01" });
+    await patch(JSON.stringify([ids.sibling]), { due: "1900-01-02" });
+    mock.onChange((change: { set: string; external: boolean }) => changes.push(change));
+    (globalThis as any).treeSaveCalls = [];
+    (globalThis as any).treeChanges = changes;
+    grid.base = { op: "in", field: "id", values: [ids.parent, ids.moving, ids.sibling] };
+    grid.view = { ...grid.view!, sort: [{ field: "due" }] };
+    grid.policy = {};
+    grid.tree = { ...grid.tree!, async reorder(move) {
+      await patch(move.key, { due: move.position === "after" ? "1900-01-03" : "1900-01-01" });
+    } };
+    (globalThis as any).enableReparent = () => {
+      grid.tree = { ...grid.tree!, async saveReparent(move) {
+        (globalThis as any).treeSaveCalls.push(move);
+        await patch(move.key, { parentId: move.toParent === undefined ? null : JSON.parse(move.toParent)[0] });
+      } };
+    };
+  }, { parent: parent.id, moving: moving.id, sibling: sibling.id });
+  await row(page, parent.id).locator(".aster-grid-opener").click();
+  await expect(row(page, moving.id)).toBeVisible();
+  const grip = row(page, moving.id).getByRole("button", { name: `Move ${moving.title}`, exact: true });
+  await expect(grip).toBeEnabled();
+  await element.evaluate(el => { (el as Grid).expansion = undefined; });
+  await row(page, moving.id).locator("[data-col='0']").dblclick();
+  await expect(row(page, moving.id)).not.toHaveAttribute("data-editing");
+  await grip.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Move to…" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: "Move down" }).press("Enter");
+  await expect(row(page, moving.id)).toHaveAttribute("aria-posinset", "2");
+  await page.evaluate(() => (globalThis as any).enableReparent());
+  await grip.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Move to top level" })).toBeVisible();
+  await element.evaluate(el => { (el as Grid).policy = { editable: false }; });
+  await expect(element.locator(".aster-grid-tree-handle")).toHaveCount(0);
+  await expect(element.locator(".aster-grid-root-drop")).toHaveCount(0);
+  await expect(element.locator("[data-draggable]")).toHaveCount(0);
+  await expect(page.getByRole("menuitem", { name: /^Move (up|down|to)/ })).toHaveCount(0);
+  await grid(page).press("Shift+F10");
+  await expect(page.getByRole("menuitem", { name: /^Move (up|down|to)/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  expect(await page.evaluate(() => (globalThis as any).treeSaveCalls)).toEqual([]);
+  await element.evaluate(el => { (el as Grid).policy = {}; });
+  await grip.press("Enter");
+  await page.getByRole("menuitem", { name: "Move to top level" }).press("Enter");
+  await expect(row(page, moving.id)).toHaveAttribute("aria-level", "1");
+  expect(await element.evaluate((el, id) => (el as Grid).ctx!.store.get("Tasks", JSON.stringify([id]))?.entity.parentId, moving.id)).toBeNull();
+  const from = (await grip.boundingBox())!;
+  const to = (await row(page, parent.id).locator("[data-col='0']").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await expect(row(page, parent.id)).toHaveAttribute("data-drop", "ok");
+  await page.mouse.up();
+  await expect(row(page, moving.id)).toHaveAttribute("aria-level", "2");
+  expect(await page.evaluate(() => (globalThis as any).treeSaveCalls)).toEqual([
+    { kind: "reparent", key: JSON.stringify([moving.id]), fromParent: JSON.stringify([parent.id]) },
+    { kind: "reparent", key: JSON.stringify([moving.id]), toParent: JSON.stringify([parent.id]) },
+  ]);
+  expect(await page.evaluate(() => (globalThis as any).treeChanges.map((change: { external: boolean }) => change.external))).toEqual([true, true, true]);
+});
+
+test("a callback reparent refuses a cycle through an ancestor missing from the cache", async ({ page }) => {
+  await tasks(page);
+  const data = await all(page);
+  const path: Task[] = [];
+  for (let node = data.find(task => task.title.startsWith("Level 9")); node; node = data.find(task => task.id === node!.parentId)) {
+    path.unshift(node);
+  }
+  const [root, middle, target] = path as [Task, Task, Task, ...Task[]];
+  const element = page.locator("aster-grid").first();
+  await element.evaluate(async (el, ids) => {
+    const grid = el as Grid;
+    (globalThis as any).cycleSaveCalls = 0;
+    grid.base = { op: "in", field: "id", values: [ids.root, ids.middle, ids.target] };
+    grid.tree = { ...grid.tree!, async saveReparent() { (globalThis as any).cycleSaveCalls++; } };
+    await grid.refresh();
+    await grid.reveal(JSON.stringify([ids.target]));
+  }, { root: root.id, middle: middle.id, target: target.id });
+  await expect(row(page, target.id)).toBeVisible();
+  const from = (await row(page, root.id).locator(".aster-grid-tree-handle").boundingBox())!;
+  const to = (await row(page, target.id).locator("[data-col='0']").boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await expect(row(page, target.id)).toHaveAttribute("data-drop", "refused");
+  // Evict only the cached record. The loaded level still supplies the drawn row keys.
+  const cached = await element.evaluate((el, keys) => {
+    const grid = el as Grid;
+    const tree = grid.treeModel!;
+    grid.ctx!.store.remove(grid.set, JSON.stringify([keys.middle]), {
+      kind: "fetch", collection: tree.level(JSON.stringify([keys.root])),
+    });
+    return [tree.entity(JSON.stringify([keys.middle])) === undefined, tree.entity(JSON.stringify([keys.target])) !== undefined];
+  }, { root: root.id, middle: middle.id, target: target.id });
+  expect(cached).toEqual([true, true]);
+  await page.mouse.up();
+  await expect(page.locator('.aster-toast[data-variant="warning"]')).toContainText("A row can’t move under itself or its own subtree.");
+  expect(await page.evaluate(() => (globalThis as any).cycleSaveCalls)).toBe(0);
+});
+
+test("callback reparent keeps move restrictions and separates a rejected save from a failed refresh", async ({ page }) => {
+  await tasks(page);
+  const data = await all(page);
+  const parent = data.find(task => task.projectId === 1 && task.parentId === null && data.some(child => child.parentId === task.id))!;
+  const moving = data.find(task => task.parentId === parent.id)!;
+  const leaf = data.find(task => task.projectId === 1 && task.parentId === null && !data.some(child => child.parentId === task.id))!;
+  const element = page.locator("aster-grid").first();
+  await element.evaluate((el, ids) => {
+    const grid = el as Grid;
+    const mock = (globalThis as any).aster.mock;
+    const state = { attempts: 0, moved: 0 };
+    Object.assign(globalThis, { moveGuardTest: state });
+    grid.addEventListener("moved", () => state.moved++);
+    grid.base = { op: "in", field: "id", values: ids };
+    grid.expansion = undefined;
+    grid.tree = {
+      ...grid.tree!, reparent: false, dropOnLeaves: false, async reorder() {},
+      async saveReparent(move) {
+        if (++state.attempts === 1) throw new Error("The move was rejected.");
+        const response = await mock.external({
+          method: "PATCH", url: `Tasks(${JSON.parse(move.key)[0]})`,
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ parentId: null }),
+        });
+        if (response.status >= 400) throw new Error(JSON.stringify(response.body));
+        mock.faults.failNext(503, { code: "MockFault", message: "Refresh failed." });
+      },
+    };
+  }, [parent.id, moving.id, leaf.id]);
+  await row(page, parent.id).locator(".aster-grid-opener").click();
+  const grip = row(page, moving.id).getByRole("button", { name: `Move ${moving.title}`, exact: true });
+  await grip.press("Enter");
+  await expect(page.getByRole("menuitem", { name: /^Move to/ })).toHaveCount(0);
+  await expect(element.locator(".aster-grid-root-drop")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await element.evaluate(el => {
+    const grid = el as Grid;
+    grid.tree = { ...grid.tree!, reparent: true, canMove: move => move.kind === "reparent" && move.toParent === undefined ? "Keep this task in its group." : undefined };
+    grid.editable = true;
+    grid.editMode = "cell";
+  });
+  await row(page, moving.id).locator("[data-col='0']").dblclick();
+  await expect(row(page, moving.id)).toHaveAttribute("data-editing", "");
+  await expect(grip).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(grip).toBeEnabled();
+  await grip.press("Enter");
+  await expect(page.getByRole("menuitem", { name: "Move to top level" })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Move to…" }).press("Enter");
+  const dialog = page.getByRole("dialog", { name: `Move ${moving.title}` });
+  await expect(dialog.getByRole("button", { name: `Move under ${leaf.title}` })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).press("Enter");
+  expect(await page.evaluate(() => (globalThis as any).moveGuardTest.attempts)).toBe(0);
+  await element.evaluate(el => {
+    const grid = el as Grid;
+    grid.tree = { ...grid.tree!, canMove: () => undefined };
+  });
+  await grip.press("Enter");
+  await page.getByRole("menuitem", { name: "Move to top level" }).press("Enter");
+  await expect(page.locator('.aster-toast[data-variant="error"]')).toContainText("The move was rejected.");
+  await expect(row(page, moving.id)).toHaveAttribute("aria-level", "2");
+  await expect(grip).toBeEnabled();
+  await grip.press("Enter");
+  await page.getByRole("menuitem", { name: "Move to top level" }).press("Enter");
+  await expect(page.locator('.aster-toast[data-variant="warning"]')).toContainText("The move was saved. Refresh to see the latest tree.");
+  await expect(page.locator('.aster-toast[data-variant="error"]')).toHaveCount(0);
+  expect(await page.evaluate(() => (globalThis as any).moveGuardTest)).toEqual({ attempts: 2, moved: 1 });
+  expect((await all(page)).find(task => task.id === moving.id)?.parentId).toBeNull();
+});
+
 test("dragging the grip left on its row previews each depth and saves the chosen parent on release", async ({ page }) => {
   await tasks(page);
   const data = await all(page);

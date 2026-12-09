@@ -1,3 +1,4 @@
+import "../tooltip/tooltip.ts";
 import { signal } from "@preact/signals-core";
 import type { Entity, KeyText, Tree } from "@getaster/data";
 import { html, nothing, svg } from "lit-html";
@@ -138,12 +139,12 @@ export class TreeNavigator extends AsterElement {
             const folder = tree.hasChildren(key, parent);
             const why = entity && this.#choosable.value ? this.#choosable.value(entity) : undefined;
             return html`<li class="aster-drill-row" data-key=${key}>
-              <button type="button" class="aster-drill-choose" aria-disabled=${why ? "true" : nothing} title=${why ?? nothing}
+              <aster-tooltip .text=${why ?? ""}><button type="button" class="aster-drill-choose" aria-disabled=${why ? "true" : nothing}
                 aria-label=${`${this.#chooseLabel.value} ${name}`}
                 @click=${() => !why && this.emit("choose", key)}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">${folder ? svg`<path d="M2 4.5h4.5l1.5 1.5h6v6.5H2z"/>` : svg`<path d="M4 2.5h5.5l3 3v8H4zM9.5 2.5v3h3"/>`}</svg>
                 <span>${name}</span>
-              </button>
+              </button></aster-tooltip>
               ${folder !== false
                 ? html`<button type="button" class="aster-drill-open" aria-label=${`Open ${name}`} title=${`Open ${name}`}
                     @click=${() => this.#move([...path, key], 1)}>${arrow(false)}</button>`
