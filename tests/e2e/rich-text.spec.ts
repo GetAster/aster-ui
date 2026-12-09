@@ -28,7 +28,7 @@ test("rich text ranges target a snapshot of the editor document", async ({ page 
     return { text: element.testSnapshot.text, frozen: Object.isFrozen(element.testSnapshot) };
   });
   expect(snapshot).toEqual({
-    text: "Check & revise\nFirst 🚀 repeat\nafter\n\nSecond repeat\nNested\nbefore\uFFFCafter\n  x\n y",
+    text: "Check & revise\nFirst 🚀 repeat\nafter\n\nSecond repeat\nNested\nbefore\uFFFCafter\n  x\n y\n",
     frozen: true,
   });
   const chosen = await field.evaluate((element: RangeTestField) => {
@@ -159,6 +159,143 @@ async function pasteHtml(editor: Locator, html: string, text: string): Promise<v
   }, { html, text });
 }
 
+test("an uploaded final image leaves a clickable line for the next paragraph", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/playground/rich-text.html");
+  const field = page.locator("#attachments aster-rich-text");
+  const editor = field.getByRole("textbox");
+  await expect(editor).toBeVisible();
+  await editor.evaluate(node => {
+    const data = new DataTransfer();
+    const bytes = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZQAAAAASUVORK5CYII="), char => char.charCodeAt(0));
+    data.items.add(new File([bytes], "screen.png", { type: "image/png" }));
+    const bounds = node.getBoundingClientRect();
+    const drop = new DragEvent("drop", { dataTransfer: data, clientX: bounds.x + 12, clientY: bounds.y + 12, bubbles: true, cancelable: true });
+    node.dispatchEvent(drop);
+  });
+  await expect(editor.getByRole("img", { name: "screen.png" })).toBeVisible();
+  const status = field.getByRole("status");
+  await expect(status).toContainText("Attachments added.");
+  await expect(status).toHaveCSS("font-size", "12px");
+  const paragraphs = editor.locator(":scope > p");
+  await expect(paragraphs).toHaveCount(2);
+  await expect(paragraphs.last()).toHaveText("");
+  expect(await field.evaluate((element: import("@getaster/elements-preview/rich-text").RichTextField) => element.value)).not.toMatch(/<p>(?:<br[^>]*>)?<\/p>$/u);
+  await field.getByRole("button", { name: "Undo" }).click();
+  await expect(editor.locator("img")).toHaveCount(0);
+  await expect(paragraphs).toHaveCount(1);
+  await field.getByRole("button", { name: "Redo" }).click();
+  await expect(paragraphs).toHaveCount(2);
+  await paragraphs.last().click();
+  await insertText(page, "After the image");
+  await expect(paragraphs.last()).toHaveText("After the image");
+
+  const saved = '<ol><li><p><img src="attachment:1" alt="screen.png"></p></li></ol>';
+  await field.evaluate((element: import("@getaster/elements-preview/rich-text").RichTextField, value) => {
+    element.formats = [...element.formats, "orderedList"];
+    element.value = value;
+    element.addEventListener("value-change", () => { element.dataset.changedOnLoad = "yes"; }, { once: true });
+  }, saved);
+  await expect(editor.locator(":scope > ol > li img")).toBeVisible();
+  await expect(paragraphs).toHaveCount(1);
+  await expect(paragraphs.first()).toHaveText("");
+  await expect(field).toHaveJSProperty("value", saved);
+  await expect(field).not.toHaveAttribute("data-changed-on-load");
+  await expect(field.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await paragraphs.first().click();
+  await editor.press("Backspace");
+  await expect.poll(() => editor.evaluate(element => {
+    const selection = document.getSelection();
+    const imageBlock = element.querySelector("li p:has(img)");
+    return imageBlock?.contains(selection?.anchorNode ?? null) ?? false;
+  })).toBe(true);
+  await expect(paragraphs).toHaveCount(1);
+  await expect(field.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await expect(field).toHaveJSProperty("value", saved);
+  await paragraphs.first().click();
+  await insertText(page, "Outside the list");
+  await expect(paragraphs.first()).toHaveText("Outside the list");
+  expect(errors).toEqual([]);
+});
+
+test("cutting and pasting a selected image preserves the attachment reference", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const field = document.createElement("aster-rich-text") as import("@getaster/elements-preview/rich-text").RichTextField;
+    field.id = "image-move";
+    field.formats = ["image"];
+    field.value = '<p>Earlier</p><p><img src="attachment:screen" alt="Screenshot"></p><p>Later</p>';
+    const response = await fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZQAAAAASUVORK5CYII=");
+    const png = await response.blob();
+    field.attachments = { referenceSchemes: ["attachment"], resolve: () => png,
+      upload: async () => { field.dataset.reuploaded = "true"; return "attachment:duplicate"; } };
+    document.body.prepend(field);
+  });
+  const field = page.locator("#image-move");
+  const editor = field.getByRole("textbox");
+  const image = editor.getByRole("img", { name: "Screenshot" });
+  await expect(image).toHaveAttribute("src", /^blob:/u);
+  await expect(image).toHaveAttribute("draggable", "false");
+  await editor.locator(".aster-rich-image-preview").click();
+  const clipboard = await editor.evaluate(node => {
+    const data = new DataTransfer();
+    const cut = new ClipboardEvent("cut", { clipboardData: data, bubbles: true, cancelable: true });
+    if (!cut.clipboardData) Object.defineProperty(cut, "clipboardData", { value: data });
+    node.dispatchEvent(cut);
+    return cut.clipboardData!.getData("text/html");
+  });
+  expect(clipboard).toContain('src="attachment:screen"');
+  expect(clipboard).not.toContain("blob:");
+  await expect(image).toHaveCount(0);
+  await editor.getByText("Later", { exact: true }).click();
+  await editor.press("End");
+  await pasteHtml(editor, clipboard, "Screenshot");
+  await expect(image).toBeVisible();
+  await expect(field).not.toHaveAttribute("data-reuploaded");
+  const value = await field.evaluate((element: import("@getaster/elements-preview/rich-text").RichTextField) => element.value);
+  expect(value.indexOf("Later")).toBeLessThan(value.indexOf("attachment:screen"));
+  expect(value).toContain('alt="Screenshot"');
+
+  await page.evaluate(() => {
+    const target = document.createElement("aster-rich-text") as import("@getaster/elements-preview/rich-text").RichTextField;
+    target.id = "other-policy";
+    target.formats = ["image"];
+    target.attachments = { referenceSchemes: ["other"] };
+    document.body.prepend(target);
+  });
+  const target = page.locator("#other-policy").getByRole("textbox");
+  await target.click();
+  await pasteHtml(target, clipboard, "Screenshot");
+  await expect(target).toHaveText("Screenshot");
+  await expect(target.locator("img")).toHaveCount(0);
+});
+
+test("typing after a final code block, quote or list starts a plain paragraph", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  const field = page.locator("#attachments aster-rich-text");
+  const editor = field.getByRole("textbox");
+  const endings = [
+    { html: "<pre>Command</pre>", text: "Command" },
+    { html: "<blockquote><p>Quote</p></blockquote>", text: "Quote" },
+    { html: "<ol><li><p>Item</p></li></ol>", text: "Item" },
+  ];
+  for (const ending of endings) {
+    await field.evaluate((element: RichTextField, html) => {
+      element.formats = ["codeBlock", "blockquote", "orderedList"];
+      element.value = html;
+    }, ending.html);
+    await expect(editor.getByText(ending.text, { exact: true })).toBeVisible();
+    const last = editor.locator(":scope > p").last();
+    await expect(last).toHaveText("");
+    await last.click();
+    await insertText(page, "Continuation");
+    await expect(last).toHaveText("Continuation");
+    await expect(field).toHaveJSProperty("value", ending.html + "<p>Continuation</p>");
+  }
+});
+
 test("rich attachments preserve references and keep previews out of the draft", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -222,8 +359,9 @@ test("rich attachments preserve references and keep previews out of the draft", 
   await expect(page.getByRole("dialog", { name: "Image" })).toBeVisible();
   await page.getByLabel("Upload files").setInputFiles({ name: "notes.log", mimeType: "text/plain", buffer: Buffer.from("log") });
   await expect.poll(() => field.evaluate(element => (element as any).value)).toContain("attachment:notes.log");
-  await expect(editor.locator("p")).toHaveCount(2);
-  await expect(editor.locator("p").last().getByRole("link", { name: "notes.log" })).toBeVisible();
+  const linkParagraph = editor.locator("p:has(img) + p");
+  await expect(linkParagraph.getByRole("link", { name: "notes.log" })).toBeVisible();
+  await expect(editor.locator("p").last()).toHaveText("");
   await editor.evaluate(node => {
     const data = new DataTransfer();
     data.items.add(new File(["log"], "reject.log", { type: "text/plain" }));

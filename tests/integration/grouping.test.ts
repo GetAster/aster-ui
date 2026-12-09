@@ -118,6 +118,45 @@ test("filters prune absent paths, sorting preserves open groups, and saved membe
   } finally { g.dispose(); }
 });
 
+test("refresh recounts open branches, prunes vanished paths and leaves closed branches unloaded", async () => {
+  const g = ctx.grouping({ set: "Items" }, ["region", "state"], aggregates);
+  try {
+    await ready(g);
+    const a = header(g, ["A"]).id;
+    await g.expand(a); await ready(g);
+    const on = header(g, ["A", "on"]).id;
+    const off = header(g, ["A", "off"]).id;
+    await g.expand(on); await g.expand(off);
+    g.collapse(off);
+
+    const response = await mock.external({
+      method: "PATCH", url: "Items(3)", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state: "on" }),
+    });
+    expect(response.status).toBe(204);
+    requests.length = 0;
+    await g.refresh();
+
+    expect(header(g, ["A", "off"])).toBeUndefined();
+    expect(header(g, ["A", "on"]).group.count).toBe(3);
+    expect(g.rows.value.filter((r) => r.kind === "row").map((r) => r.key)).toEqual(["[1]", "[2]", "[3]"]);
+    expect([...g.open.value]).toEqual([a, on]);
+    expect(requests.filter((r) => r.url.startsWith("Items?") && r.url.includes("$apply"))).toHaveLength(2);
+    expect(requests.filter((r) => r.url.startsWith("Items?") && !r.url.includes("$apply"))).toHaveLength(1);
+
+    await g.expand(header(g, [null]).id);
+    await ready(g);
+    const vanished = header(g, [null, "on"]).id;
+    await g.expand(vanished);
+    const removal = await mock.external({ method: "DELETE", url: "Items(6)", headers: {} });
+    expect(removal.status).toBe(204);
+    await g.refresh();
+    expect(g.total.value).toBe(5);
+    expect(header(g, [null])).toBeUndefined();
+    expect([...g.open.value]).toEqual([a, on]);
+  } finally { g.dispose(); }
+});
+
 test("aggregate changes keep open paths and leaf collection identity", async () => {
   const g = ctx.grouping({ set: "Items" }, ["region", "state"]);
   try {
@@ -134,6 +173,72 @@ test("aggregate changes keep open paths and leaf collection identity", async () 
   } finally { g.dispose(); }
 });
 
+test("overlapping refreshes keep the newer answer for a viewed leaf page", async () => {
+  const saved = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let delayNextLeaf = false;
+  const other = await DataContext.connect(async (request) => {
+    const response = await mock.transport(request);
+    if (delayNextLeaf && request.url.startsWith("Items?") && !request.url.includes("$apply")) {
+      delayNextLeaf = false;
+      saved.resolve();
+      await release.promise;
+    }
+    return response;
+  });
+  const g = other.grouping({ set: "Items", orderBy: [{ field: "id" }] }, ["region"], aggregates, { pageSize: 1, keepPages: 1 });
+  try {
+    await ready(g);
+    await g.expand(header(g, ["A"]).id);
+    const leaf = g.rows.value.find((r) => r.kind === "row")!.collection;
+    await leaf.view(1, 2);
+    expect(leaf.keys.value).toEqual([undefined, "[2]", undefined]);
+
+    delayNextLeaf = true;
+    const older = g.refresh();
+    await saved.promise;
+    const response = await mock.external({
+      method: "PATCH", url: "Items(2)", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ team: "new" }),
+    });
+    expect(response.status).toBe(204);
+    await g.refresh();
+    expect(leaf.keys.value).toEqual([undefined, "[2]", undefined]);
+    expect(other.store.get("Items", "[2]")?.entity.team).toBe("new");
+    release.resolve();
+    await older;
+    expect(other.store.get("Items", "[2]")?.entity.team).toBe("new");
+  } finally { release.resolve(); g.dispose(); }
+});
+
+test("refresh rejects failed leaf reads and the branch can be retried independently", async () => {
+  let failLeaf = false;
+  const other = await DataContext.connect((request) => {
+    if (failLeaf && request.url.startsWith("Items?") && !request.url.includes("$apply")) {
+      failLeaf = false;
+      return Promise.resolve({ status: 503, headers: {}, body: "" });
+    }
+    return mock.transport(request);
+  });
+  const g = other.grouping({ set: "Items" }, ["region"], aggregates);
+  try {
+    await ready(g);
+    const a = header(g, ["A"]).id;
+    await g.expand(a);
+    failLeaf = true;
+    await expect(g.refresh()).rejects.toBeInstanceOf(AggregateError);
+    expect(g.root.status.value).toBe("idle");
+    expect(header(g, ["A"]).error).toBeDefined();
+    await g.retry(a);
+    expect(header(g, ["A"]).error).toBeUndefined();
+
+    mock.faults.failNext(503);
+    const rootFailure = await g.refresh().catch((error) => error);
+    expect(rootFailure).toBeInstanceOf(Error);
+    expect(rootFailure).toBe(g.root.error.value);
+  } finally { g.dispose(); }
+});
+
 test("root and child failures are retryable; closed or disposed branches ignore late answers", async () => {
   mock.faults.failNext(503);
   const g = ctx.grouping({ set: "Items" }, ["region", "state"]);
@@ -145,16 +250,17 @@ test("root and child failures are retryable; closed or disposed branches ignore 
   await wait(() => header(g, ["A"]).error !== undefined);
   await g.retry(a); await ready(g);
   expect(header(g, ["A", "on"]).group.count).toBe(2);
+  await g.expand(header(g, ["A", "on"]).id);
   mock.faults.latencyMs = 40;
-  const pending = g.retry(a);
+  const pending = g.refresh();
   g.collapse(a);
   await pending;
   expect(headers(g).some((h) => h.level > 1)).toBe(false);
-  const late = g.retry();
+  const late = g.refresh();
   g.dispose();
   await late;
   const count = requests.length;
-  await g.retry(); await g.expand(a);
+  await g.refresh(); await g.retry(); await g.expand(a);
   expect(requests.length).toBe(count);
 });
 

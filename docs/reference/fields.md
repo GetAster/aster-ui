@@ -1779,14 +1779,17 @@ html`<aster-field .label=${"Access token"} .labelled=${true}
 Optional completions for a single-line, unmasked string field. Typing
 keeps the ordinary Field value and validation. Open the list with
 **Show suggestions** or an arrow key. Use the arrow keys to move and Enter
-to choose. Escape closes the list, and leaving the field keeps the typed
-value. Choosing a different suggestion emits one bubbling `input` event.
+to choose. With no active suggestion, Enter closes the list, keeps the
+typed value and allows the form to submit as usual. Escape closes the list,
+and leaving the field keeps the typed value. Choosing a different suggestion
+emits one bubbling `input` event.
 A choice equal to the current text does not emit an input event.
 
 Supply a string array or a [[class:PickerOptions]] source, as
 [[type:TextSuggestions]]. For an array, suggestions match a case-insensitive
-substring in array order, with at most 50 matches shown. For a record
-source, the string in its `display` field is what the control writes.
+substring in array order, with at most 50 matches shown. Assign a new
+array to `suggestions` to update the list. For a record source, the
+string in its `display` field is what the control writes.
 Search uses the source's filter and search fields. The list skips blank,
 hidden and unavailable values and keeps the first occurrence of each
 exact string.

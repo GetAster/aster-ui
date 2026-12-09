@@ -162,7 +162,7 @@ export class RichTextField extends AsterElement {
         @close=${() => { this.#referenceDialog.value = undefined; this.#editor?.closeMedia(); }}>
       </aster-dialog>` : nothing}
       <div class="aster-rich-text-feedback">
-        <div class="aster-rich-text-status" role="status">${status}${attachmentStatus?.href ? html` <a href=${attachmentStatus.href} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>
+        <div class="aster-rich-text-status aster-hint" role="status">${status}${attachmentStatus?.href ? html` <a href=${attachmentStatus.href} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>
         ${attachmentStatus?.busy ? html`<aster-button .label=${"Cancel uploads"} @click=${() => this.#editor?.cancelUploads()}></aster-button>` : nothing}
       </div>
       ${this.#failed.value ? html`<p class="aster-rich-text-error" role="alert">The rich text editor could not load.</p>` : nothing}

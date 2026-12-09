@@ -35,6 +35,16 @@ test("string suggestions preserve free text and choose only the active option", 
   await input.fill("2.");
   await list.getByRole("option", { name: "2.0.0", exact: true }).click();
   await expect(input).toHaveValue("2.0.0");
+  await input.fill("1.");
+  await expect(list.getByRole("option")).toHaveText(["1.17.0", "1.16.1"]);
+  await expect(input).not.toHaveAttribute("aria-activedescendant");
+  await input.press("Enter");
+  await expect(list).toBeHidden();
+  await expect(input).toHaveAttribute("aria-expanded", "false");
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("1.");
+  await input.press("1");
+  await expect(list.getByRole("option")).toHaveText(["1.17.0", "1.16.1"]);
   await input.fill("private build");
   await expect(list).toContainText("No suggestions.");
   await input.press("Escape");
@@ -70,9 +80,17 @@ test("a modal Form suggests records from its configured list and keeps ordinary 
     } });
     const dialog = document.createElement("dialog");
     const ctx = await ui.DataContext.connect(async (request: import("@getaster/data").ODataRequest) => {
-      if (decodeURIComponent(request.url).includes("debian")) {
+      const url = decodeURIComponent(request.url);
+      if (url.includes("debian")) {
         dialog.dataset.slowSearch = "started";
         await new Promise(resolve => setTimeout(resolve, 450));
+      }
+      if (url.includes("custom unix")) {
+        const response = await mock.transport(request);
+        dialog.dataset.customSearch = "started";
+        await new Promise<void>(resolve => dialog.addEventListener("release-suggestions", () => resolve(), { once: true }));
+        dialog.dataset.customSearch = "finished";
+        return response;
       }
       return mock.transport(request);
     });
@@ -97,7 +115,11 @@ test("a modal Form suggests records from its configured list and keeps ordinary 
     document.body.append(dialog);
     dialog.showModal();
     new ui.Composite(composition, authoring.registry).mount(dialog);
-    dialog.addEventListener("form-submit", event => { event.preventDefault(); (event.target as Form).dataset.submitted = "yes"; });
+    dialog.addEventListener("form-submit", event => {
+      event.preventDefault();
+      const form = event.target as Form;
+      form.dataset.submitted = String(Number(form.dataset.submitted ?? 0) + 1);
+    });
   });
   const dialog = page.getByRole("dialog");
   const input = dialog.getByRole("combobox", { name: "Operating system" });
@@ -122,8 +144,20 @@ test("a modal Form suggests records from its configured list and keeps ordinary 
   await expect(input).toHaveAttribute("aria-invalid", "true");
   await input.fill("Custom Unix");
   await expect(input).not.toHaveAttribute("aria-invalid");
+  await expect(dialog).toHaveAttribute("data-custom-search", "started");
+  await expect(list).toBeVisible();
+  await expect(input).not.toHaveAttribute("aria-activedescendant");
   await input.press("Enter");
-  await expect(form).toHaveAttribute("data-submitted", "yes");
+  await expect(form).toHaveAttribute("data-submitted", "1");
+  await expect(input).toHaveValue("Custom Unix");
+  await expect(list).toBeHidden();
+  await dialog.dispatchEvent("release-suggestions");
+  await expect(dialog).toHaveAttribute("data-custom-search", "finished");
+  await expect(list).toBeHidden();
+  await input.press("Backspace");
+  await expect(list).toBeVisible();
+  await input.fill("ubuntu");
+  await expect(list.getByRole("option")).toHaveText(["Ubuntu"]);
   await form.evaluate((element: Form) => { element.disabled = true; });
   await expect(list).toBeHidden();
   await expect(dialog.getByRole("textbox", { name: "Operating system" })).toBeDisabled();

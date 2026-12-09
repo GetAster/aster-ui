@@ -24,6 +24,9 @@ from the commit count at the release commit (see `VERSION`).
 
 - Replacing a rich text editor's attachment settings now immediately applies
   the new policy and expires text snapshots from the previous editor.
+- Rich text drafts ending with an image, code block, quotation or list
+  now offer a clickable line for typing below it. Attachment status
+  messages use the field hint style.
 
 ## 0.5.94
 

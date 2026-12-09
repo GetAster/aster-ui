@@ -1512,9 +1512,10 @@ grid.exactCount = true;
 ## method:Grid.refresh
 
 Reloads the rows the grid shows, keeping the current rows visible until the
-answer arrives: the root collection, the group headers of a grouped grid, or
-every open level of a tree grid. With [[attr:Grid.autoFetch]] false it also
-starts the first load.
+answer arrives. This reloads the flat collection, the group headers and open
+record groups of a grouped grid, or the loaded levels of a tree grid. Grouped
+grids use [[method:Grouping.refresh]], including its branch error reporting.
+With [[attr:Grid.autoFetch]] false it also starts the first load.
 
 Returns a promise that rejects when the load fails; the failure is already
 reported through [[attr:Grid.error]] and the collection's `status` and `error`

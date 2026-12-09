@@ -74,6 +74,7 @@ export class Grouping {
   readonly #stop: () => void;
   #aggregates: readonly Aggregate[];
   #disposed = false;
+  #refreshVersion = 0;
 
   /** Open headers; collapsing a branch closes and releases its descendants. */
   readonly open: ReadonlySignal<ReadonlySet<string>> = this.#open;
@@ -157,6 +158,33 @@ export class Grouping {
   async toggle(id: string): Promise<void> {
     if (this.#open.peek().has(id)) this.collapse(id);
     else await this.expand(id);
+  }
+
+  /** Reloads group headers and the loaded windows of open leaves. */
+  async refresh(): Promise<void> {
+    if (this.#disposed) return;
+    const version = ++this.#refreshVersion;
+    const root = this.root;
+    const branches = [...this.#branches].map(([id, branch]) => ({
+      id, part: (branch.groups ?? branch.collection)!,
+    }));
+    const reload = async (part: Groups | Collection): Promise<void> => {
+      await part.refresh();
+      const error = part.error.peek();
+      if (error !== undefined) throw error;
+    };
+    const [rootResult, ...results] = await Promise.allSettled([
+      reload(root), ...branches.map(({ part }) => reload(part)),
+    ]);
+    if (this.#disposed || version !== this.#refreshVersion) return;
+    if (root === this.root && rootResult.status === "rejected") throw rootResult.reason;
+    const errors = branches.flatMap(({ id, part }, index) => {
+      const branch = this.#branches.get(id);
+      if (part !== (branch?.groups ?? branch?.collection)) return [];
+      const result = results[index]!;
+      return result.status === "rejected" ? [result.reason] : [];
+    });
+    if (errors.length) throw new AggregateError(errors, "Could not refresh open groups");
   }
 
   /** Retries a branch's group list or visible leaf pages; omit the ID to retry root groups. */

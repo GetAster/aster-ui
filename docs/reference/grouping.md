@@ -111,6 +111,18 @@ In-flight responses cannot recreate collapsed paths. Other open branches remain.
 
 Opens or collapses the named visible header. Returns the expansion promise.
 
+## method:Grouping.refresh
+
+Reloads the root and open group headers and refreshes each open record
+collection. Each leaf reloads its viewed page window, including retained
+positions, or its loaded pages when no window has been set. Surviving paths
+stay open. Closed branches are queried when opened.
+
+Results appear as each request completes. The promise waits for all refresh
+requests it starts. A root failure rejects with the root error. Otherwise,
+failures in still-open branches reject with an `AggregateError`. The root
+and group headers continue to report their own errors for scoped retries.
+
 ## method:Grouping.retry
 
 - `id`: optional branch ID; omit to retry the root group list.

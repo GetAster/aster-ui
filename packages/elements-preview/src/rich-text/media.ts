@@ -60,7 +60,7 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
         return link;
       }
       const container = document.createElement("span");
-      imageViews.set(container, imagePreview(container, value.alt, failed => failures.set(container, failed)));
+      imageViews.set(container, imagePreview(container, value.alt, failed => failures.set(container, failed), false));
       return container;
     },
     connect(value, node) {

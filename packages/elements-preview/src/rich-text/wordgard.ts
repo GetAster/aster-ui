@@ -1,10 +1,10 @@
 import { Command, setTextblockType } from "wordgard/command";
-import { serialize, type ChangeSet } from "wordgard/doc";
+import { Plot, serialize, type ChangeSet } from "wordgard/doc";
 import { Wordgard } from "wordgard/editor";
 import { history, undo, redo, undoDepth, redoDepth } from "wordgard/history";
 import { blockDoc, blockquote, bulletList, code, codeBlock, emphasis, heading, lineBreak, orderedList, paragraph, strikethrough, strong } from "wordgard/schema";
-import { GardSelection, GardState } from "wordgard/state";
-import { Heading, Paragraph } from "wordgard/types";
+import { GardSelection, GardState, Transaction } from "wordgard/state";
+import { Heading, Image, Paragraph } from "wordgard/types";
 import { editorHtml } from "./html.ts";
 import { richMedia, type AttachmentStatus } from "./media.ts";
 import type { RichTextAttachments, RichTextReferenceKind } from "./references.ts";
@@ -58,6 +58,30 @@ function fieldState(settings: RichTextSettings): GardState.Extension {
   ];
 }
 
+function needsContinuation(block: Plot.Doc["lastChild"] | undefined): boolean {
+  if (!block) return false;
+  return block.type !== Paragraph.type
+    || (block.isPlot && block.content.length > 0 && block.content.every(node => node.type === Image));
+}
+
+function trailingCaret(doc: Plot.Doc): ChangeSet.Change | undefined {
+  return needsContinuation(doc.lastChild) ? { from: doc.length, insert: [Paragraph, Plot.End] } : undefined;
+}
+
+function leaveTrailingCaret(event: KeyboardEvent, editor: Wordgard): boolean {
+  if (event.key !== "Backspace" || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+    || !editor.editable || !editor.state.selection.empty) return false;
+  const { doc, sel } = editor.state;
+  const last = doc.lastChild;
+  if (!last?.isPlot || last.type !== Paragraph.type || last.content.length
+    || !needsContinuation(doc.content[doc.content.length - 2])) return false;
+  const boundary = doc.length - last.length;
+  if (sel.head.pos !== boundary + 1) return false;
+  event.preventDefault();
+  editor.dispatch({ selection: GardSelection.near(editor.state, boundary - 1, -1), scrollIntoView: true });
+  return true;
+}
+
 export function mountWordgard(host: HTMLElement, value: string, settings: RichTextSettings, enabled: readonly RichTextFormat[],
   change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void,
   policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void) {
@@ -75,13 +99,18 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
       canClear: removeMarks(state, true).length > 0,
     });
   };
-  const editor = Wordgard.create({
-    parent: host,
+  const start = GardState.create({
     doc: editorHtml(value, enabled, policy),
     config: [
       blockDoc(), paragraph(), lineBreak(), history(), editorChrome, field.of(fieldState(settings)),
       enabledToggles.map(name => toggles[name].extension()), enabled.includes("heading") ? heading() : [],
       media.extensions,
+      Transaction.extender.of(transaction => {
+        if (!transaction.docChanged || transaction.annotation(Transaction.remote)) return null;
+        const changes = trailingCaret(transaction.newDoc);
+        return changes ? { changes, sequential: true } : null;
+      }),
+      Wordgard.domEventHandler("keydown", leaveTrailingCaret),
       Wordgard.clipboardInputHTMLFilter.of(value => editorHtml(value, enabled, policy, () =>
         report({ message: "Embedded images were skipped. Paste an image file or use the file picker.", busy: false }))),
       Wordgard.domEventHandler("beforeinput", (event, view) => {
@@ -102,6 +131,9 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
       }),
     ],
   });
+  const caret = trailingCaret(start.doc);
+  const state = caret ? start.update({ changes: caret, annotations: Transaction.addToHistory.of(false) }).state : start;
+  const editor = Wordgard.create({ parent: host, state });
   update(editor.state);
   /**
    * Focuses the editor for a toolbar command without losing the selection.

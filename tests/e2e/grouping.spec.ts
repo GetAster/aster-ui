@@ -142,6 +142,34 @@ test("filters and live membership moves update every prefix; removed paths relea
   await expect(page.locator(".aster-grid-summary dd").first()).toHaveText("119");
 });
 
+test("refresh updates an open group after an external save and retains an inline draft", async ({ page }) => {
+  await open(page, "platform,online");
+  await expand(page, ["Linux"]);
+  await expand(page, ["Linux", true]);
+  const record = page.locator('.aster-grid-row[data-key="[1]"]');
+  await expect(record).toContainText("Device 001");
+  await page.evaluate(() => { (globalThis as any).reportDemo.grouped.editable = true; });
+  const edited = page.locator('.aster-grid-row[data-key="[7]"]');
+  await edited.locator('[aria-colindex="1"]').dblclick();
+  const draft = edited.locator('[aria-colindex="4"] input');
+  await draft.fill("123.45");
+  const status = await page.evaluate(async () => {
+    const { grouped, mock } = (globalThis as any).reportDemo;
+    const response = await mock.external({
+      method: "PATCH", url: "Devices(1)", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ name: "Renamed elsewhere", cost: "20.20" }),
+    });
+    await grouped.refresh();
+    return response.status;
+  });
+  expect(status).toBe(204);
+  await expect(record).toContainText("Renamed elsewhere");
+  await expect(group(page, ["Linux", true])).toContainText("Total cost: 414.10");
+  await expect(group(page, ["Linux"])).toContainText("Total cost: 818.10");
+  await expect(group(page, ["Linux", false])).toHaveAttribute("aria-expanded", "false");
+  await expect(draft).toHaveValue("123.45");
+});
+
 test("nested groups retain bounded DOM and page windows on a large leaf", async ({ page }) => {
   await open(page, "platform,online", false, 100_000);
   await expand(page, ["Linux"]);

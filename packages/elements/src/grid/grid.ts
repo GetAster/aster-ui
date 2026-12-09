@@ -1491,7 +1491,7 @@ export class Grid extends AsterElement {
   async refresh(): Promise<void> {
     this.#demand.value = true;
     const grouping = this.#grouping;
-    if (grouping) return grouping.root.refresh();
+    if (grouping) return grouping.refresh();
     const collection = this.#collection;
     if (!collection) return;
     if (this.#tree) {

@@ -1,5 +1,5 @@
 /** Presents a preview without adding its URL or loading state to the document value. */
-export function imagePreview(container: HTMLElement, alt: string, failed: (state: boolean) => void) {
+export function imagePreview(container: HTMLElement, alt: string, failed: (state: boolean) => void, draggable = true) {
   const labelledState = (message: string): string => alt ? `${alt} · ${message}` : message;
   let image: HTMLImageElement | undefined;
   container.classList.add("aster-rich-image-preview");
@@ -27,6 +27,7 @@ export function imagePreview(container: HTMLElement, alt: string, failed: (state
       image = next;
       next.alt = alt;
       next.referrerPolicy = "no-referrer";
+      if (!draggable) next.draggable = false;
       next.addEventListener("load", () => {
         if (image !== next) return;
         container.dataset.previewState = "ready";

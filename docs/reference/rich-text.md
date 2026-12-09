@@ -136,6 +136,17 @@ finishes. Each uploaded image gets its own paragraph. The editor preserves
 surrounding text and keeps the paragraph inside its list item or quotation.
 An upload from a heading or code block inserts the image after that block
 and keeps any selected text in place.
+
+If the draft ends in an image-only paragraph, heading, code block,
+quotation or list, click the empty line below it to start a plain
+paragraph. The line stays out of the saved value while empty.
+Backspace on that line moves the caret to the preceding block without
+changing the value.
+
+To move an image, click it to select it, then use Cut and Paste at the
+new location. The clipboard carries the original reference and alt text.
+The destination editor applies its own reference policy.
+
 File links get spaces where they meet adjacent text or links. Reject a file with a message suitable for the author. PNG, JPEG, GIF, WebP and AVIF
 files can become inline images when enabled. Other accepted files need
 `link`. The server should verify content and access regardless of the MIME

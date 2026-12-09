@@ -106,8 +106,9 @@ export class SuggestionPopup {
             event.stopPropagation();
             return this.close();
           }
-          const current = options[active];
-          if (event.key === "Enter" && open && current !== undefined) {
+          if (event.key === "Enter" && open) {
+            const current = options[active];
+            if (current === undefined) return this.close();
             event.preventDefault();
             return pick(current);
           }
