@@ -90,6 +90,8 @@ another field or an older document. Out-of-bounds offsets, reversed ranges
 and boundaries inside a surrogate pair are invalid. An offset can still
 split a grapheme cluster. Editing, undo, replacing the value, and rebuilding
 the editor after a format or attachment-policy change expire its snapshots.
+If the editor is remounted as a new instance, take a fresh snapshot even
+when its text is identical.
 Selection works in read-only mode. It leaves the field value, change
 events and undo history untouched.
 

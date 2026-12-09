@@ -4,7 +4,13 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
-## Unreleased
+## 0.5.110
+
+Text fields and forms can offer suggestions while still accepting any valid
+text. Validators and search tools can select and reveal a range in the
+preview rich text editor. Picker columns use the same value formatting as
+Grid and Form, and refreshing a grouped Grid now updates the records in its
+open groups.
 
 ### Added
 
@@ -27,6 +33,8 @@ from the commit count at the release commit (see `VERSION`).
 - Rich text drafts ending with an image, code block, quotation or list
   now offer a clickable line for typing below it. Attachment status
   messages use the field hint style.
+- Refreshing a grouped Grid now also reloads the records in its open
+  groups.
 
 ## 0.5.94
 

@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "5eac2d898682427b63fa106d573be06d9da64e8c42e6c8260e577521cdde9808"
+      "sha256": "4abfae4fc829d975ab0595a8a6190623ec5b1b8457658f86dbe54308c20ea028"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "87ca7dfb1fd0bbf9bd7cc45f814af7135bc4f3a581527c3abb16d70f3ffb6f5a"
+      "sha256": "9599e6c9ecad91e596b8b33a8debbefece37095fc2e8ba6f3d60767de2173cba"
     },
     {
       "path": "LICENSE",
@@ -1011,7 +1011,7 @@
     },
     {
       "path": "docs/reference/rich-text.md",
-      "sha256": "4acc7d90c5fe3e82cf1a84e9460735f7af4ff2a976aa3615da4290a36c9505b9"
+      "sha256": "9ecfe4c854a967356206782b0c3f267783a7842780f895337f4b4614ccface38"
     },
     {
       "path": "docs/reference/schema.md",
