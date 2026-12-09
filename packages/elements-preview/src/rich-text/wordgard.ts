@@ -5,7 +5,10 @@ import { history, undo, redo, undoDepth, redoDepth } from "wordgard/history";
 import { blockDoc, blockquote, bulletList, code, codeBlock, emphasis, heading, lineBreak, orderedList, paragraph, strikethrough, strong } from "wordgard/schema";
 import { GardState } from "wordgard/state";
 import { Heading, Paragraph } from "wordgard/types";
-import { normalizeRichTextHtml } from "./html.ts";
+import { editorHtml } from "./html.ts";
+import { richMedia, type AttachmentStatus } from "./media.ts";
+import type { RichTextAttachments, RichTextReferenceKind } from "./references.ts";
+import { isRichTextToggle } from "./settings.ts";
 import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
 
 const toggles = {
@@ -55,9 +58,11 @@ function fieldState(settings: RichTextSettings): GardState.Extension {
 }
 
 export function mountWordgard(host: HTMLElement, value: string, settings: RichTextSettings, enabled: readonly RichTextFormat[],
-  change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void) {
+  change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void,
+  policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void) {
   const field = GardState.Compartment.define("aster-field");
-  const enabledToggles = enabled.filter((name): name is RichTextToggle => name !== "heading");
+  const enabledToggles = enabled.filter(isRichTextToggle);
+  const media = richMedia(enabled, policy, report);
   const update = (state: GardState) => {
     const block = state.sel.head.parent.node;
     updateToolbar({
@@ -70,21 +75,25 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
   };
   const editor = Wordgard.create({
     parent: host,
-    doc: normalizeRichTextHtml(value),
+    doc: editorHtml(value, enabled, policy),
     config: [
       blockDoc(), paragraph(), lineBreak(), history(), editorChrome, field.of(fieldState(settings)),
-      enabled.map(name => name === "heading" ? heading() : toggles[name].extension()),
-      Wordgard.clipboardInputHTMLFilter.of(normalizeRichTextHtml),
+      enabledToggles.map(name => toggles[name].extension()), enabled.includes("heading") ? heading() : [],
+      media.extensions,
+      Wordgard.clipboardInputHTMLFilter.of(value => editorHtml(value, enabled, policy, () =>
+        report({ message: "Embedded images were skipped. Paste an image file or use the file picker.", busy: false }))),
       Wordgard.domEventHandler("beforeinput", (event, view) => {
         if (view.editable) return false;
         event.preventDefault();
         return true;
       }),
       Wordgard.transactionListener.of((transactions, view) => {
+        media.changed(transactions);
         if (transactions.some(transaction => transaction.docChanged)) {
           const doc = view.state.doc;
           // Empty paragraphs at the end carry no content; Firefox leaves one after a code block.
-          change(doc.textContent().trim() ? serialize(doc).toHTML().replace(/(?:<p>(?:<br\s*\/?>)?<\/p>)+$/, "") : "");
+          const value = serialize(doc).toHTML();
+          change(doc.textContent().trim() || /<img(?=[\s>])/u.test(value) ? value.replace(/(?:<p>(?:<br\s*\/?>)?<\/p>)+$/, "") : "");
         }
         update(view.state);
       }),
@@ -118,7 +127,15 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
   return {
     focus: () => editor.focus(),
     hasFocus: () => editor.hasFocus,
-    configure: (settings: RichTextSettings) => editor.dispatch({ effects: field.reconfigure(fieldState(settings)) }),
+    configure: (settings: RichTextSettings) => {
+      if (settings.disabled || settings.readOnly) media.cancel();
+      editor.dispatch({ effects: field.reconfigure(fieldState(settings)) });
+    },
+    beginMedia: (kind: RichTextReferenceKind) => media.begin(editor, kind),
+    insertMedia: (kind: RichTextReferenceKind, reference: string, label: string) => media.insert(editor, { kind, reference, label }),
+    upload: (files: readonly File[]) => media.upload(editor, files),
+    closeMedia: media.closeDialog,
+    cancelUploads: media.cancel,
     toggle: (format: RichTextToggle) => {
       if (!editor.editable || !enabled.includes(format)) return;
       focusKeepingSelection();
@@ -141,6 +158,6 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
         Command.dispatch(editor, name === "undo" ? undo : redo);
       }
     },
-    destroy: () => editor.dom.remove(),
+    destroy: () => { media.dispose(); editor.dom.remove(); },
   };
 }

@@ -25,6 +25,8 @@
     --aster-grid-row-min-height: auto;
     --aster-grid-tree-indent: 18px;
     --aster-grid-summary-height: auto;
+    /* An unset override lets each Grid choose its default from the available scroll range. */
+    --aster-grid-overscroll: initial;
     --aster-tile-grid-overscroll: contain;
     --aster-listbox-selected-fill: var(--aster-accent-soft);
     --aster-menu-cell-height: auto;
@@ -154,7 +156,7 @@
 /* An application document: no text inflation, no long-press callout outside
    text, and contained overscroll in the library's own scrollers. */
 @layer aster.base {
-  .aster-app { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; --aster-grid-overscroll: contain; }
+  .aster-app { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-touch-callout: none; }
   .aster-app input, .aster-app textarea, .aster-app [contenteditable], .aster-app [data-copyable] { -webkit-touch-callout: default; }
   .aster-app .aster-split-pane, .aster-app .aster-window-body, .aster-app .aster-portlet-body { overscroll-behavior: contain; }
 }

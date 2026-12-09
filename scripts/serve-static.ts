@@ -10,7 +10,7 @@ const directories = process.argv.includes("--strict") ? [root] : [root, dirname(
 // host) applies: no inline style attributes. Beyond 'self' the showcase needs
 // data: fonts (inlined by the build) and 'wasm-unsafe-eval' for the mock.
 const csp = process.argv.includes("--csp")
-  ? "default-src 'self'; style-src 'self'; style-src-attr 'none' 'report-sample'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data:; font-src 'self' data:"
+  ? "default-src 'self'; style-src 'self'; style-src-attr 'none' 'report-sample'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: blob:; font-src 'self' data:"
   : undefined;
 const server = Bun.serve({
   port: Number(process.env.PORT ?? 4174),

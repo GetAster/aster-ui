@@ -415,10 +415,17 @@ set: `--grid-columns` (the column track list), `--frozen-N` (each frozen
 column's sticky offset), `--level` (a row's depth, zero-based) and
 `--stack-grow` (stack growth intent).
 
-The Grid viewport uses `--aster-grid-overscroll`, which defaults to `contain`
-inside `.aster-app` and to the browser's `auto` behaviour elsewhere. For a grid
-embedded in a scrolling page, set it to `auto` on the Grid to let scrolling
-continue into the parent at its edges.
+For a list page with a toolbar above the Grid, give the parent a bounded block
+size and use `grid-template-rows: auto minmax(0, 1fr)`. The Grid host takes the
+remaining track and scrolls its rows internally. In a Composite placement,
+`place("table", { fill: true })` fills that track. [Composite placement](composition.md)
+
+Inside `.aster-app`, the Grid viewport contains scrolling on axes where it
+has room to scroll. An axis with no scroll range passes scrolling to the
+surrounding pane. Outside `.aster-app`, the default is the browser's `auto`
+behaviour. Set `--aster-grid-overscroll` on the Grid or an ancestor to replace
+the default. Use `auto` to let scrolling continue into the parent at the edges
+of a Grid that scrolls internally.
 
 ```css
 aster-grid.embedded-grid {

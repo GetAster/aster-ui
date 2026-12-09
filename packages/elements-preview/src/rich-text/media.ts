@@ -1,0 +1,252 @@
+import { Leaf, Slice, type ChangeSet } from "wordgard/doc";
+import { Decoration, Widget, Wordgard } from "wordgard/editor";
+import { GardState, type Transaction } from "wordgard/state";
+import { Image, ImageAlt, Link } from "wordgard/types";
+import { openAttachment, ReferencePreviews } from "./previews.ts";
+import { isRaster, referenceType, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
+import type { RichTextFormat } from "./settings.ts";
+
+export interface AttachmentStatus {
+  readonly message: string;
+  readonly busy: boolean;
+  readonly href?: string;
+}
+
+interface Anchor {
+  from: number;
+  to: number;
+}
+
+interface MediaItem {
+  readonly kind: RichTextReferenceKind;
+  readonly label: string;
+  readonly reference: string;
+}
+
+const attachmentError = "This attachment could not be opened.";
+
+function labelOfImage(leaf: { readonly marks: readonly { readonly type: unknown; readonly value: unknown }[] }): string {
+  return String(leaf.marks.find(mark => mark.type === ImageAlt)?.value ?? "");
+}
+
+export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAttachments | undefined,
+  report: (status: AttachmentStatus) => void) {
+  const previews = new ReferencePreviews(policy);
+  const images = formats.includes("image");
+  const links = formats.includes("link");
+  const jobs = new Map<AbortController, Anchor>();
+  const views = new WeakMap<Element, ReturnType<ReferencePreviews["acquire"]>>();
+  let dialogAnchor: Anchor | undefined;
+
+  const status = (message: string, href?: string) => report({ message, busy: jobs.size > 0, ...(href ? { href } : {}) });
+  const imageView = Widget.define<{ reference: string; alt: string }>({
+    eq: (left, right) => left.reference === right.reference && left.alt === right.alt,
+    render(value, editor) {
+      const document = editor.dom.ownerDocument;
+      const kind = referenceType(value.reference, "image", policy);
+      if (kind === "public" && !policy?.remoteImages) {
+        const link = document.createElement("a");
+        link.href = value.reference;
+        link.rel = "noopener noreferrer";
+        link.target = "_blank";
+        link.textContent = value.alt || "Image";
+        return link;
+      }
+      const image = document.createElement("img");
+      image.alt = value.alt;
+      image.referrerPolicy = "no-referrer";
+      image.addEventListener("error", () => {
+        if (image.isConnected) status(attachmentError);
+      });
+      if (kind === "public") image.src = value.reference;
+      return image;
+    },
+    connect(value, node) {
+      if (!(node instanceof HTMLImageElement) || referenceType(value.reference, "image", policy) !== "application" || !policy?.resolve) return;
+      const view = previews.acquire(value.reference, "image");
+      views.set(node, view);
+      void view.url.then(url => {
+        if (views.get(node) === view) node.src = url;
+      }, () => {
+        if (views.get(node) === view) status(attachmentError);
+      });
+    },
+    disconnect(_value, node) {
+      if (!(node instanceof Element)) return;
+      views.get(node)?.release();
+      views.delete(node);
+    },
+  });
+
+  const anchor = (editor: Wordgard): Anchor => {
+    const { from, to } = editor.state.selection.ranges[0]!;
+    return { from, to };
+  };
+
+  const selectedLink = (editor: Wordgard, position: number) => {
+    let run: { from: number; to: number; reference: string } | undefined;
+    let found: typeof run;
+    editor.state.doc.iterate(0, editor.state.doc.length, (node, from) => {
+      if (!node.isLeaf) return;
+      const mark = node.marks.find(mark => mark.type === Link);
+      if (!mark) { run = undefined; return; }
+      const reference = String(mark.value);
+      const to = from + node.length;
+      if (run?.reference === reference && run.to === from) run.to = to;
+      else run = { from, to, reference };
+      if (run.from <= position && position <= run.to) found = run;
+    });
+    return found;
+  };
+
+  const insertItems = (editor: Wordgard, at: Anchor, items: readonly MediaItem[]): void => {
+    const nodes = items.flatMap((item, index) => [
+      ...(index ? [Leaf.text(" ")] : []),
+      item.kind === "image" ? Image.of(item.reference, [ImageAlt.of(item.label)]) : Leaf.text(item.label || item.reference, [Link.of(item.reference)]),
+    ]);
+    editor.dispatch({ changes: { ...at, insert: nodes, fit: true }, userEvent: "input.attachment" });
+  };
+
+  const upload = async (editor: Wordgard, files: readonly File[], at: Anchor): Promise<void> => {
+    if (!editor.editable || !policy?.upload || !images && !links) {
+      status("Files cannot be attached here.");
+      return;
+    }
+    const controller = new AbortController();
+    const uploadFile = policy.upload;
+    let rejection: string | undefined;
+    jobs.set(controller, at);
+    status("Uploading attachments…");
+    const results = await Promise.all(files.map(async (file): Promise<MediaItem | undefined> => {
+      const kind = images && isRaster(file) ? "image" : "link";
+      try {
+        if (kind === "link" && !links) throw new Error("Enable links to attach this file type.");
+        const reference = await uploadFile(file, {
+          signal: controller.signal,
+          progress: percent => {
+            if (!controller.signal.aborted && Number.isFinite(percent))
+              status(`Uploading ${file.name} (${Math.max(0, Math.min(100, Math.round(percent)))}%).`);
+          },
+        });
+        if (!referenceType(reference, kind, policy)) throw new Error("The upload returned an unsupported reference.");
+        return { kind, reference, label: file.name };
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          rejection = error instanceof Error && error.message ? error.message : "An attachment could not be uploaded.";
+          status(rejection);
+        }
+      }
+    }));
+    if (!jobs.delete(controller) || !editor.editable) return;
+    const items = results.filter(item => item !== undefined);
+    if (items.length) insertItems(editor, at, items);
+    status(rejection ?? (jobs.size ? "Uploading attachments…" : "Attachments added."));
+  };
+
+  const transfer = (event: ClipboardEvent | DragEvent, editor: Wordgard): boolean => {
+    const drop = event.type === "drop";
+    const data = drop ? (event as DragEvent).dataTransfer : (event as ClipboardEvent).clipboardData;
+    if (!data?.files.length) return false;
+    event.preventDefault();
+    const at = drop ? editor.posAtCoords({ x: (event as DragEvent).clientX, y: (event as DragEvent).clientY }).pos : undefined;
+    void upload(editor, [...data.files], at === undefined ? anchor(editor) : { from: at, to: at });
+    return true;
+  };
+
+  const openLink = (event: MouseEvent | KeyboardEvent, editor: Wordgard): boolean => {
+    const link = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-rich-reference]") : null;
+    const reference = link?.dataset.richReference;
+    if (!link || !reference || event.type === "keydown" && (event as KeyboardEvent).key !== "Enter") return false;
+    if (editor.editable && !event.metaKey && !event.ctrlKey && event.type === "click") {
+      event.preventDefault();
+      return false;
+    }
+    if (!policy?.resolve || referenceType(reference, "link", policy) !== "application") return false;
+    event.preventDefault();
+    status("Opening attachment…");
+    void openAttachment(previews, reference, link.textContent || "Attachment", editor.dom.ownerDocument).then(url => {
+      if (editor.dom.isConnected) status(url ? "Attachment ready." : "", url);
+    }, () => {
+      if (editor.dom.isConnected) status(attachmentError);
+    });
+    return true;
+  };
+
+  const move = (at: Anchor, changes: ChangeSet): void => {
+    if (at.from === at.to) at.from = at.to = changes.mapPos(at.from, 1);
+    else {
+      at.from = changes.mapPos(at.from, 1);
+      at.to = Math.max(at.from, changes.mapPos(at.to, -1));
+    }
+  };
+
+  return {
+    extensions: [
+      ...(images ? [GardState.schemaElement.of([Image, ImageAlt]),
+        Decoration.Tag.shape(Image, leaf => imageView.of({ reference: leaf.param, alt: labelOfImage(leaf) }))] : []),
+      ...(links ? [GardState.schemaElement.of(Link), Decoration.Mark.shape(Link, {
+        element: "a", attributes: (reference): Record<string, string> => referenceType(reference, "link", policy) === "public"
+          ? { href: reference, target: "_blank", rel: "noopener noreferrer" }
+          : { "data-rich-reference": reference, ...(policy?.resolve ? { role: "link", tabindex: "0" } : {}) },
+      })] : []),
+      Wordgard.domEventHandler("paste", transfer),
+      Wordgard.domEventHandler("drop", transfer),
+      Wordgard.domEventHandler("dragover", event => {
+        if (event.dataTransfer?.types.includes("Files")) { event.preventDefault(); return true; }
+      }),
+      Wordgard.domEventHandler("click", openLink),
+      Wordgard.domEventHandler("keydown", openLink),
+    ],
+    changed(transactions: readonly Transaction[]): void {
+      for (const transaction of transactions) {
+        if (!transaction.docChanged) continue;
+        if (dialogAnchor) move(dialogAnchor, transaction.changes);
+        for (const at of jobs.values()) move(at, transaction.changes);
+      }
+    },
+    begin(editor: Wordgard, kind: RichTextReferenceKind): { reference: string; label: string } {
+      const at = anchor(editor);
+      dialogAnchor = at;
+      const node = editor.state.doc.nodeAt(at.from);
+      if (kind === "image" && at.from !== at.to && node?.type === Image) {
+        at.to = at.from + node.length;
+        return { reference: String(node.tag.param), label: labelOfImage(node) };
+      }
+      const existing = kind === "link" ? selectedLink(editor, at.from) : undefined;
+      if (existing && at.from === at.to) {
+        at.from = existing.from;
+        at.to = existing.to;
+      }
+      const label = at.from < at.to ? Slice.get(editor.state.doc, at.from, at.to).textContent() : "";
+      return { reference: existing?.reference ?? "", label };
+    },
+    insert(editor: Wordgard, item: MediaItem): boolean {
+      if (!editor.editable || !referenceType(item.reference, item.kind, policy)) return false;
+      const at = dialogAnchor ?? anchor(editor);
+      dialogAnchor = undefined;
+      const selectedText = at.from < at.to ? Slice.get(editor.state.doc, at.from, at.to).textContent() : undefined;
+      if (item.kind === "link" && selectedText !== undefined && (!item.label || selectedText === item.label))
+        editor.dispatch({ changes: { ...at, add: Link.of(item.reference) }, userEvent: "input.link" });
+      else insertItems(editor, at, [item]);
+      return true;
+    },
+    upload(editor: Wordgard, files: readonly File[]): void {
+      const at = dialogAnchor ?? anchor(editor);
+      dialogAnchor = undefined;
+      void upload(editor, files, { from: at.to, to: at.to });
+    },
+    closeDialog(): void { dialogAnchor = undefined; },
+    cancel(): void {
+      dialogAnchor = undefined;
+      if (!jobs.size) return;
+      for (const controller of jobs.keys()) controller.abort();
+      jobs.clear();
+      status("Uploads cancelled.");
+    },
+    dispose(): void {
+      for (const controller of jobs.keys()) controller.abort();
+      jobs.clear();
+      previews.dispose();
+    },
+  };
+}

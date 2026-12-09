@@ -1,14 +1,21 @@
-import { AsterElement, Menu, compositeTypes as t, define, type View } from "@getaster/elements";
+import { AsterElement, Dialog, Menu, compositeTypes as t, define, type View } from "@getaster/elements";
 import { html, svg, nothing } from "lit-html";
+import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
 import type { mountWordgard } from "./wordgard.ts";
 import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
-import { richTextFormats } from "./settings.ts";
+import { isRichTextToggle, richTextFormats } from "./settings.ts";
+import { attachmentConfig, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
+import type { AttachmentStatus } from "./media.ts";
+export type { RichTextAttachments, RichTextReferenceKind, RichTextReferencePolicy, RichTextResolveContext, RichTextUploadContext } from "./references.ts";
+export { RichMarkdown } from "./reader.ts";
 export type { RichTextFormat, RichTextSettings } from "./settings.ts";
 export { describeRichText } from "./description.ts";
 export { markdownToHtml, markdownToRichHtml, richHtmlToMarkdown } from "./markdown.ts";
 
 const controls = {
+  link: { label: "Insert or edit link", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 10l4-4M5 7L3 9a2.8 2.8 0 0 0 4 4l2-2m2-2 2-2a2.8 2.8 0 0 0-4-4L7 5"/></svg>` },
+  image: { label: "Insert or edit image", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="10" rx="1"/><path d="m2 11 3.5-3.5L8 10l2.5-3 3.5 4"/><circle cx="6" cy="6" r=".5"/></svg>` },
   bold: { label: "Bold", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 2.5h4a2.75 2.75 0 0 1 0 5.5h-4m0-5.5v11h4.8a2.75 2.75 0 1 0 0-5.5"/></svg>` },
   italic: { label: "Italic", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5h6m-3 0-4 11m-3 0h6"/></svg>` },
   strikethrough: { label: "Strikethrough", icon: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12 4.5C11 2 4.5 2.2 4.5 5.4c0 3.5 7 1.7 7 5.4 0 3.1-6.7 3.3-8 .9M2 8h12"/></svg>` },
@@ -25,6 +32,7 @@ const headings = Array.from({ length: 7 }, (_, level) => level ? `Heading ${leve
 const format = t.custom("formatting option", (value): value is RichTextFormat =>
   (richTextFormats as readonly unknown[]).includes(value), { enum: richTextFormats });
 type ToolbarControl = RichTextAction | RichTextFormat;
+interface ReferenceDialog { readonly kind: RichTextReferenceKind; readonly reference: string; readonly label: string }
 
 /** A controlled editor for a small HTML subset. The host owns storing and validating its value. */
 export class RichTextField extends AsterElement {
@@ -32,6 +40,7 @@ export class RichTextField extends AsterElement {
   static readonly contract = Object.freeze({
     value: t.optional(t.string),
     formats: t.optional(t.array(format)),
+    attachments: t.optional(attachmentConfig),
     settings: t.object({
       label: t.string, id: t.optional(t.string), describedBy: t.optional(t.string),
       disabled: t.optional(t.boolean), readOnly: t.optional(t.boolean),
@@ -48,6 +57,10 @@ export class RichTextField extends AsterElement {
   readonly #setStyleMenu = (element?: Element) => {
     this.#styleMenu.value = element instanceof Menu ? element : undefined;
   };
+  readonly #attachments = this.prop<RichTextAttachments | undefined>(undefined);
+  readonly #attachmentStatus = this.prop<AttachmentStatus | undefined>(undefined);
+  readonly #referenceDialog = this.prop<ReferenceDialog | undefined>(undefined);
+  #loadedAttachments: RichTextAttachments | undefined;
   readonly #loading = this.prop(true);
   readonly #failed = this.prop(false);
   #editor: ReturnType<typeof mountWordgard> | undefined;
@@ -68,6 +81,12 @@ export class RichTextField extends AsterElement {
   get settings(): RichTextSettings { return this.#settings.value; }
   set settings(settings: RichTextSettings) { this.#settings.value = settings; }
 
+  get attachments(): RichTextAttachments | undefined { return this.#attachments.value; }
+  set attachments(attachments: RichTextAttachments | undefined) {
+    if (attachments !== undefined && !attachmentConfig.validate(attachments)) throw new TypeError("Invalid rich text attachment configuration.");
+    this.#attachments.value = attachments;
+  }
+
   override focus(options?: FocusOptions): void {
     if (this.#settings.peek().disabled) return;
     if (this.#editor) this.#editor.focus();
@@ -86,11 +105,14 @@ export class RichTextField extends AsterElement {
     const toolbar = this.#toolbar.value;
     const unavailable = this.#loading.value || this.#failed.value;
     const hasHeading = formats.includes("heading");
-    const toggles = formats.filter((name): name is RichTextToggle => name !== "heading");
+    const toggles = formats.filter(isRichTextToggle);
+    const references = formats.filter((name): name is RichTextReferenceKind => name === "image" || name === "link");
+    const dialog = this.#referenceDialog.value;
+    const attachmentStatus = this.#attachmentStatus.value;
     const hasClear = formats.some(name => ["bold", "italic", "strikethrough", "inlineCode"].includes(name));
     const enabled: ToolbarControl[] = unavailable ? [] : [
       ...(toolbar.canUndo ? ["undo" as const] : []), ...(toolbar.canRedo ? ["redo" as const] : []),
-      ...(hasHeading ? ["heading" as const] : []), ...toggles,
+      ...(hasHeading ? ["heading" as const] : []), ...toggles, ...references,
       ...(hasClear && toolbar.canClear ? ["clear" as const] : []),
     ];
     const preferred = this.#toolbarStop.value;
@@ -106,25 +128,69 @@ export class RichTextField extends AsterElement {
           </div>
           ${hasHeading ? this.#headingButton(toolbar.heading, stop === "heading", unavailable) : nothing}
           ${toggles.map(name => this.#button(name, stop, unavailable, toolbar.active.includes(name)))}
+          ${references.map(name => this.#button(name, stop, unavailable))}
           ${hasClear ? this.#button("clear", stop, unavailable || !toolbar.canClear) : nothing}
         </div>
         ${hasHeading ? html`<aster-menu ${ref(this.#setStyleMenu)}></aster-menu>` : nothing}` : nothing}
       <div class="aster-rich-text-input" aria-busy=${String(this.#loading.value)}
         @keydown=${this.#editorKeys}></div>
+      ${references.length ? html`<aster-dialog class="aster-rich-text-reference-dialog"
+        .title=${dialog?.kind === "link" ? "Link" : "Image"} .showCloseButton=${true}
+        .content=${dialog ? keyed(dialog, this.#referenceForm(dialog)) : nothing}
+        @close=${() => { this.#referenceDialog.value = undefined; this.#editor?.closeMedia(); }}>
+      </aster-dialog>` : nothing}
+      <div class="aster-rich-text-status" role="status">${attachmentStatus?.message ?? ""}${attachmentStatus?.href ? html` <a href=${attachmentStatus.href} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>
+      ${attachmentStatus?.busy ? html`<aster-button .label=${"Cancel uploads"} @click=${() => this.#editor?.cancelUploads()}></aster-button>` : nothing}
       ${this.#failed.value ? html`<p class="aster-rich-text-error" role="alert">The rich text editor could not load.</p>` : nothing}
     </div>`;
   }
 
-  #button(name: RichTextAction | RichTextToggle, stop: ToolbarControl | undefined, disabled: boolean, pressed?: boolean): View {
+  #button(name: RichTextAction | RichTextToggle | RichTextReferenceKind, stop: ToolbarControl | undefined, disabled: boolean, pressed?: boolean): View {
     const { label, icon } = controls[name];
     return html`<button type="button" data-rich-text-control tabindex=${stop === name ? 0 : -1}
       aria-label=${label} title=${label} @focus=${() => { this.#toolbarStop.value = name; }}
       aria-pressed=${pressed === undefined ? nothing : String(pressed)} ?disabled=${disabled}
       @pointerdown=${(event: PointerEvent) => event.preventDefault()}
-      @click=${() => {
+      @click=${(event: MouseEvent) => {
+        if (name === "link" || name === "image") {
+          this.#showReference(name, event.currentTarget as HTMLButtonElement);
+          return;
+        }
         if (name === "undo" || name === "redo" || name === "clear") this.#editor?.action(name);
         else this.#editor?.toggle(name);
       }}>${icon}</button>`;
+  }
+
+  #showReference(kind: RichTextReferenceKind, opener: HTMLElement): void {
+    const selection = this.#editor?.beginMedia(kind);
+    if (!selection) return;
+    this.#referenceDialog.value = { kind, ...selection };
+    queueMicrotask(() => this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.show(opener));
+  }
+
+  #referenceForm(dialog: ReferenceDialog): View {
+    return html`<form class="aster-rich-text-reference-form" @submit=${(event: SubmitEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const form = event.currentTarget as HTMLFormElement;
+      const values = new FormData(form);
+      const input = form.elements.namedItem("reference") as HTMLInputElement;
+      const valid = this.#editor?.insertMedia(dialog.kind, String(values.get("reference") ?? "").trim(), String(values.get("label") ?? ""));
+      input.setCustomValidity(valid ? "" : "Enter a supported reference.");
+      if (!valid) { input.reportValidity(); return; }
+      this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.close();
+    }}>
+      <label>URL or reference <input name="reference" .value=${dialog.reference} required
+        @input=${(event: InputEvent) => (event.target as HTMLInputElement).setCustomValidity("")}></label>
+      <label>${dialog.kind === "image" ? "Alternative text" : "Link text"} <input name="label" .value=${dialog.label}></label>
+      ${this.attachments?.upload ? html`<label>Upload files <input type="file" multiple @change=${(event: Event) => {
+        const files = [...((event.target as HTMLInputElement).files ?? [])];
+        if (!files.length) return;
+        this.#editor?.upload(files);
+        this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.close();
+      }}></label>` : nothing}
+      <aster-button .type=${"submit"} .label=${"Apply"} .variant=${"primary"}></aster-button>
+    </form>`;
   }
 
   #headingButton(level: number, tabStop: boolean, disabled: boolean): View {
@@ -191,12 +257,16 @@ export class RichTextField extends AsterElement {
     }
     const settings = this.#settings.peek(), formats = this.#formats.peek(), value = this.#value.peek();
     const attributes = JSON.stringify(settings);
-    if (!this.#editor || this.#loadedValue !== value || this.#loadedFormats !== formats) {
+    const attachments = this.#attachments.peek();
+    if (!this.#editor || this.#loadedValue !== value || this.#loadedFormats !== formats || this.#loadedAttachments !== attachments) {
       const hadFocus = this.#editor?.hasFocus() || document.activeElement === this;
       this.#editor?.destroy();
+      this.#attachmentStatus.value = undefined;
+      this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.close();
       this.#editor = this.#module.mountWordgard(host, value, settings, formats, next => {
         const { disabled, readOnly } = this.#settings.peek();
-        if (disabled || readOnly || next === this.#value.peek()) return;
+        if (disabled || readOnly || next === this.#value.peek() || this.#loadedValue !== this.#value.peek()
+          || this.#attachments.peek() !== attachments || this.#formats.peek() !== formats) return;
         this.#loadedValue = next;
         this.#value.value = next;
         this.emit("value-change", { value: next }, { cancelable: false });
@@ -204,14 +274,16 @@ export class RichTextField extends AsterElement {
         const previous = this.#toolbar.peek();
         if (previous.heading !== toolbar.heading || previous.canUndo !== toolbar.canUndo || previous.canRedo !== toolbar.canRedo
           || previous.canClear !== toolbar.canClear || !sameFormats(previous.active, toolbar.active)) this.#toolbar.value = toolbar;
-      });
+      }, attachments, status => { this.#attachmentStatus.value = status; });
       if (hadFocus && !settings.disabled) this.#editor.focus();
       this.#loadedValue = value;
       this.#loadedFormats = formats;
+      this.#loadedAttachments = attachments;
       this.#appliedSettings = attributes;
       this.#loading.value = false;
     } else if (this.#appliedSettings !== attributes) {
       this.#appliedSettings = attributes;
+      if (settings.disabled || settings.readOnly) this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.close();
       this.#editor.configure(settings);
     }
   }

@@ -377,6 +377,8 @@
   .aster-dialog:modal:not([data-presentation="sheet"]) {
     inset: var(--aster-inset-top) var(--aster-inset-right) var(--aster-inset-bottom) var(--aster-inset-left);
   }
+  /* The backdrop blocks interaction, but the viewport can still overscroll. */
+  :root:has(.aster-dialog:modal) { overscroll-behavior: none; }
   .aster-dialog[open] { opacity: 1; transform: none; }
   @starting-style { .aster-dialog[open] { opacity: 0; transform: translate(-3px, 6px); } }
   .aster-dialog::backdrop {
@@ -394,6 +396,7 @@
   }
   .aster-dialog-head, .aster-dialog-footer { flex: none; }
   .aster-dialog-body { flex: 1 1 auto; min-block-size: 0; overflow-y: auto; overscroll-behavior-y: contain; }
+  .aster-dialog:modal > .aster-dialog-frame > .aster-dialog-panel > .aster-dialog-body { overscroll-behavior-y: none; }
   .aster-dialog-head { display: flex; align-items: center; gap: 8px; padding-block-start: 12px; padding-inline: var(--dialog-inset) 10px; }
   .aster-dialog-title { flex: 1; min-width: 0; margin: 0; font-size: 15px; font-weight: var(--aster-weight-strong); }
   .aster-dialog-close { display: grid; place-items: center; flex: none; width: var(--aster-ctl); height: var(--aster-ctl); border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }
@@ -1405,9 +1408,12 @@
   /* One scroll container both ways; the header and frozen cells stick inside it. */
   .aster-grid-scroll {
     --grid-tree-step: var(--aster-grid-tree-indent); height: 100%; overflow: auto;
-    overscroll-behavior: var(--aster-grid-overscroll, auto);
+    --grid-default-overscroll-x: auto; --grid-default-overscroll-y: auto;
+    overscroll-behavior: var(--aster-grid-overscroll, var(--grid-default-overscroll-x) var(--grid-default-overscroll-y));
     overflow-anchor: none; scrollbar-gutter: stable; outline: none;
   }
+  .aster-app .aster-grid-scroll[data-scrollable-x] { --grid-default-overscroll-x: contain; }
+  .aster-app .aster-grid-scroll[data-scrollable-y] { --grid-default-overscroll-y: contain; }
   .aster-grid-scroll[data-fixed-columns] { width: fit-content; max-width: 100%; min-width: 0; }
   .aster-grid-scroll:focus-visible .aster-grid-cell[data-active] { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   .aster-grid-table { display: grid; grid-template-columns: var(--grid-columns); min-width: 100%; width: fit-content; }

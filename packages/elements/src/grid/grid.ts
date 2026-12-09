@@ -1867,20 +1867,7 @@ export class Grid extends AsterElement {
     // observer delivery so the browser can report both the box and its rows.
     this.#observer = new ResizeObserver((entries) => {
       for (const { target } of entries) this.#pendingSizes.add(target as HTMLElement);
-      this.#sizeFrame ||= requestAnimationFrame(() => {
-        this.#sizeFrame = 0;
-        const scroll = this.#scrollBox;
-        const remeasured = scroll && this.#pendingSizes.delete(scroll) && this.#boxResized(scroll);
-        if (!remeasured) {
-          const sizes: [HTMLElement, number][] = [];
-          for (const row of this.#pendingSizes) {
-            // A render can reuse the row for different data before this frame.
-            if (this.#observedRows.has(row)) sizes.push([row, row.getBoundingClientRect().height]);
-          }
-          if (sizes.length > 0) this.#measured(sizes);
-        }
-        this.#pendingSizes.clear();
-      });
+      this.#scheduleSizes();
     });
     this.onDisconnect(() => {
       cancelAnimationFrame(this.#sizeFrame);
@@ -1936,6 +1923,28 @@ export class Grid extends AsterElement {
     this.listen(this, "pointerdown", demand);
     this.listen(this, "keydown", demand);
     this.listen(this, "scroll", demand, { capture: true });
+  }
+
+  #scheduleSizes(): void {
+    this.#sizeFrame ||= requestAnimationFrame(() => {
+      this.#sizeFrame = 0;
+      const scroll = this.#scrollBox;
+      const remeasured = scroll && this.#pendingSizes.delete(scroll) && this.#boxResized(scroll);
+      if (!remeasured) {
+        const sizes: [HTMLElement, number][] = [];
+        for (const row of this.#pendingSizes) {
+          // A render can reuse the row for different data before this frame.
+          if (this.#observedRows.has(row)) sizes.push([row, row.getBoundingClientRect().height]);
+        }
+        if (sizes.length > 0) this.#measured(sizes);
+      }
+      this.#pendingSizes.clear();
+      if (scroll) {
+        // Rounded scroll extents can be a pixel larger than the viewport even when content fits.
+        scroll.toggleAttribute("data-scrollable-x", scroll.scrollWidth - scroll.clientWidth > 1);
+        scroll.toggleAttribute("data-scrollable-y", scroll.scrollHeight - scroll.clientHeight > 1);
+      }
+    });
   }
 
   override focus(options?: FocusOptions): void {
@@ -2162,6 +2171,8 @@ export class Grid extends AsterElement {
     const focusBefore = this.#focusBefore;
     const scroll = this.querySelector<HTMLElement>(".aster-grid-scroll");
     if (!scroll || !this.#observer) return;
+    // New rows or column tracks can change the scroll range without resizing the viewport.
+    this.#scheduleSizes();
     if (this.#scrollBox !== scroll) {
       if (this.#scrollBox) this.#observer.unobserve(this.#scrollBox);
       this.#scrollBox = scroll;

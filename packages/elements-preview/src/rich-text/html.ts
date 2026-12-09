@@ -1,3 +1,6 @@
+import { referenceType, type RichTextReferencePolicy } from "./references.ts";
+import type { RichTextFormat } from "./settings.ts";
+
 const aliases: Readonly<Record<string, string>> = { b: "strong", i: "em", del: "s", strike: "s" };
 
 /**
@@ -29,6 +32,32 @@ export function normalizeRichTextHtml(value: string): string {
     const replacement = template.ownerDocument.createElement(aliases[original.localName]!);
     replacement.append(...original.childNodes);
     original.replaceWith(replacement);
+  }
+  return template.innerHTML;
+}
+
+export function editorHtml(value: string, formats: readonly RichTextFormat[], policy?: RichTextReferencePolicy,
+  discardedImage?: () => void): string {
+  const normalized = normalizeRichTextHtml(value);
+  if (!/<(?:a|img|script|style|svg|object|embed|iframe|math)(?=[\s/>])/iu.test(normalized)) return normalized;
+  const template = document.createElement("template");
+  template.innerHTML = normalized;
+  for (const node of template.content.querySelectorAll("script, style, svg, object, embed, iframe, math")) node.remove();
+  for (const node of template.content.querySelectorAll("a, img")) {
+    const image = node.localName === "img";
+    const attribute = image ? "src" : "href";
+    const reference = node.getAttribute(attribute) ?? "";
+    const kind = image ? "image" : "link";
+    if (!formats.includes(kind) || !referenceType(reference, kind, policy)) {
+      if (image) {
+        if (/^(?:blob|data):/iu.test(reference)) discardedImage?.();
+        node.replaceWith(node.getAttribute("alt") ?? "");
+      } else node.replaceWith(...node.childNodes);
+      continue;
+    }
+    for (const { name } of [...node.attributes]) {
+      if (name !== attribute && !(image && name === "alt")) node.removeAttribute(name);
+    }
   }
   return template.innerHTML;
 }

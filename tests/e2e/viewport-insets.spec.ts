@@ -207,6 +207,70 @@ test("a modal dialog centres in the usable rectangle and a tall one scrolls its 
   expect(box.bottom).toBeLessThanOrEqual(height - 360 + 1);
   expect(box.scrolls).toBe(true);
   await expect(page.locator("#tall .aster-dialog-footer")).toBeInViewport();
+  const body = page.locator("#tall .aster-dialog-body");
+  await body.hover();
+  await page.mouse.wheel(0, 150);
+  await expect.poll(() => body.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test("a centred modal contains overscroll on an app with an inner scroller", async ({ page }) => {
+  const root = page.locator("html");
+  const original = await root.evaluate(element => ({ overflow: getComputedStyle(element).overflowY, overscroll: getComputedStyle(element).overscrollBehaviorY }));
+  await page.evaluate(async () => {
+    const { html } = await import("/lib/aster-ui.js" as string);
+    const frame = document.createElement("main");
+    frame.id = "app-frame";
+    frame.style.cssText = "position: fixed; inset: 0; overflow: auto";
+    const content = document.createElement("div");
+    content.style.blockSize = "2000px";
+    const dialog = document.createElement("aster-dialog") as Dialog;
+    dialog.id = "short-modal";
+    dialog.title = "Short modal";
+    dialog.content = html`<p>All content fits.</p>`;
+    frame.append(content, dialog);
+    document.body.replaceChildren(frame);
+    dialog.show();
+  });
+  const native = page.locator("#short-modal dialog");
+  const body = native.locator(".aster-dialog-body");
+  await expect(native).toBeVisible();
+  expect(await root.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight)).toBe(0);
+  expect(await body.evaluate(element => element.scrollHeight - element.clientHeight)).toBe(0);
+  await expect(root).toHaveCSS("overscroll-behavior-y", "none");
+  await expect(root).toHaveCSS("overflow-y", original.overflow);
+  await expect(body).toHaveCSS("overscroll-behavior-y", "none");
+  await page.mouse.move(10, 10);
+  await page.mouse.wheel(0, 150);
+  await body.hover();
+  await page.mouse.wheel(0, 150);
+  const frame = page.locator("#app-frame");
+  expect(await frame.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  expect(await frame.evaluate(element => [document.scrollingElement!.scrollTop, element.scrollTop])).toEqual([0, 0]);
+
+  await frame.evaluate(element => {
+    const second = document.createElement("aster-dialog") as Dialog;
+    second.id = "second-modal";
+    second.title = "Second modal";
+    element.append(second);
+    second.show();
+  });
+  const second = page.locator("#second-modal");
+  await expect(second.locator("dialog")).toBeVisible();
+  await second.evaluate((element: Dialog) => element.close());
+  await expect(second.locator("dialog")).toBeHidden();
+  await expect(root).toHaveCSS("overscroll-behavior-y", "none");
+
+  const host = page.locator("#short-modal");
+  await host.evaluate((element: Dialog) => element.close());
+  await expect(native).toBeHidden();
+  await expect(root).toHaveCSS("overflow-y", original.overflow);
+  await expect(root).toHaveCSS("overscroll-behavior-y", original.overscroll);
+
+  await host.evaluate((element: Dialog) => { element.modal = false; element.show(); });
+  await expect(native).toBeVisible();
+  await expect(root).toHaveCSS("overflow-y", original.overflow);
+  await expect(root).toHaveCSS("overscroll-behavior-y", original.overscroll);
+  await expect(body).toHaveCSS("overscroll-behavior-y", "contain");
 });
 
 test("a modal dialog nested in a sheet keeps the centred dialog's bounds", async ({ page }) => {

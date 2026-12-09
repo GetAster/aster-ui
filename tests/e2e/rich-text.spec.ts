@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { EditModel } from "@getaster/data";
 import type { Form } from "@getaster/elements";
 
@@ -13,6 +13,216 @@ async function insertText(page: Page, text: string): Promise<void> {
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.keyboard.insertText(text);
 }
+
+async function pasteHtml(editor: Locator, html: string, text: string): Promise<void> {
+  await editor.evaluate((element, { html, text }) => {
+    const selection = document.getSelection()!.getRangeAt(0);
+    const range = new StaticRange({
+      startContainer: selection.startContainer, startOffset: selection.startOffset,
+      endContainer: selection.endContainer, endOffset: selection.endOffset,
+    });
+    const transfer = new DataTransfer();
+    transfer.setData("text/plain", text);
+    transfer.setData("text/html", html);
+    const paste = new InputEvent("beforeinput", {
+      bubbles: true, cancelable: true, inputType: "insertFromPaste", dataTransfer: transfer, targetRanges: [range],
+    });
+    // WebKit drops these constructor arguments, which a real paste carries.
+    if (!paste.dataTransfer) Object.defineProperty(paste, "dataTransfer", { value: transfer });
+    if (!paste.getTargetRanges().length) Object.defineProperty(paste, "getTargetRanges", { value: () => [range] });
+    element.dispatchEvent(paste);
+  }, { html, text });
+}
+
+test("rich attachments preserve references and keep previews out of the draft", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/playground/rich-text.html");
+  await expect(page.getByRole("textbox", { name: "Customer request draft" })).toBeVisible();
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui-rich-text.js" as string);
+    const png = await (await fetch("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZQAAAAASUVORK5CYII=")).blob();
+    const calls = { uploads: [] as string[], resolutions: 0 };
+    const field = document.createElement("aster-rich-text");
+    const policy = {
+      referenceSchemes: ["attachment"],
+      upload: async (file: File, context: { progress: (value: number) => void }) => {
+        calls.uploads.push(file.name);
+        context.progress(25);
+        if (file.name === "reject.log") throw new Error("Log exceeds the size limit.");
+        return "attachment:" + file.name;
+      },
+      resolve: () => { calls.resolutions++; return png; },
+    };
+    Object.assign(field, { id: "attachment-field", formats: ["image", "link"], settings: { label: "Attachments" }, attachments: policy });
+    document.body.replaceChildren(field);
+    Object.assign(window, { attachmentTest: { calls, lib, png, policy } });
+  });
+  const field = page.locator("#attachment-field");
+  const editor = field.getByRole("textbox", { name: "Attachments" });
+  await expect(field.getByRole("button", { name: "Insert or edit image" })).toBeVisible();
+  await editor.evaluate(node => {
+    const { png } = (window as any).attachmentTest;
+    const data = new DataTransfer();
+    data.items.add(new File([png], "screen.png", { type: "image/png" }));
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    if (!event.clipboardData?.files.length) Object.defineProperty(event, "clipboardData", { value: data });
+    node.dispatchEvent(event);
+  });
+  const image = editor.locator("img");
+  await expect(image).toHaveAttribute("src", /^blob:/);
+  await expect(image).toHaveAttribute("alt", "screen.png");
+  const stored = await field.evaluate(element => (element as any).value);
+  expect(stored).toContain('src="attachment:screen.png"');
+  expect(stored).toContain('alt="screen.png"');
+  expect(stored).not.toContain("blob:");
+  const originalUrl = (await image.getAttribute("src"))!;
+  await field.getByRole("button", { name: "Undo" }).click();
+  await expect(image).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async url => {
+    try { await fetch(url); return true; } catch { return false; }
+  }, originalUrl)).toBe(false);
+  await field.getByRole("button", { name: "Redo" }).click();
+  await expect(image).toHaveAttribute("src", /^blob:/);
+  expect(await page.evaluate(() => (window as any).attachmentTest.calls.resolutions)).toBe(1);
+
+  await field.getByRole("button", { name: "Insert or edit image" }).click();
+  await expect(page.getByRole("dialog", { name: "Image" })).toBeVisible();
+  await page.getByLabel("Upload files").setInputFiles({ name: "notes.log", mimeType: "text/plain", buffer: Buffer.from("log") });
+  await expect.poll(() => field.evaluate(element => (element as any).value)).toContain("attachment:notes.log");
+  await editor.evaluate(node => {
+    const data = new DataTransfer();
+    data.items.add(new File(["log"], "reject.log", { type: "text/plain" }));
+    const box = node.getBoundingClientRect();
+    node.dispatchEvent(new DragEvent("drop", { dataTransfer: data, clientX: box.x + 2, clientY: box.y + 2, bubbles: true, cancelable: true }));
+  });
+  await expect(field.getByRole("status")).toContainText("Log exceeds the size limit.");
+  expect(await page.evaluate(() => (window as any).attachmentTest.calls.uploads)).toEqual(["screen.png", "notes.log", "reject.log"]);
+
+  const markdown = await field.evaluate(element => {
+    const { lib, policy } = (window as any).attachmentTest;
+    const markdown = lib.richHtmlToMarkdown((element as any).value, policy);
+    const reader = document.createElement("aster-rich-markdown");
+    Object.assign(reader, { id: "reader", attachments: policy,
+      value: markdown + "\n\n![External image](https://example.invalid/private.png)" });
+    document.body.append(reader);
+    return markdown;
+  });
+  expect(markdown).toContain("attachment:screen.png");
+  expect(markdown).toContain("[notes.log](attachment:notes.log)");
+  expect(markdown).not.toContain("blob:");
+  const reader = page.locator("#reader");
+  await expect(reader.locator("img")).toHaveAttribute("src", /^blob:/);
+  await expect(reader.getByRole("button", { name: "notes.log" })).toBeVisible();
+  await expect(reader.getByRole("link", { name: "External image" })).toHaveAttribute("href", "https://example.invalid/private.png");
+  const converted = await page.evaluate(() => {
+    const { lib, policy } = (window as any).attachmentTest;
+    return [
+      lib.markdownToRichHtml("![Screenshot](attachment:screen.png)", ["image"], policy),
+      lib.markdownToRichHtml("[Text](attachment:example.log)", ["link"], policy),
+      lib.markdownToRichHtml("[Text](javascript:blocked)", ["link"], policy),
+    ];
+  });
+  expect(converted[0]).toContain('<img src="attachment:screen.png"');
+  expect(converted[1]).toContain('href="attachment:example.log"');
+  expect(converted[2]).toBeUndefined();
+  expect(errors).toEqual([]);
+});
+
+test("attachments respect editor lifetime and keep remote and embedded media inert", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await expect(page.getByRole("textbox", { name: "Customer request draft" })).toBeVisible();
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const field = document.createElement("aster-rich-text");
+    const pending: { finish?: (reference: string) => void; signal?: AbortSignal } = {};
+    const attachments = {
+      referenceSchemes: ["attachment"],
+      upload: (_file: File, { signal, progress }: { signal: AbortSignal; progress: (percent: number) => void }) => {
+        pending.signal = signal;
+        progress(40);
+        return new Promise<string>(finish => { pending.finish = finish; });
+      },
+    };
+    Object.assign(field, { id: "upload-test", formats: ["link", "image"], attachments, value: "<p>Start</p>" });
+    const reader = document.createElement("aster-rich-markdown");
+    Object.assign(reader, { id: "unresolved-reader", attachments, value:
+      "![Remote](https://example.invalid/image.png) ![Private](attachment:private) [Log](attachment:log)" });
+    document.body.replaceChildren(field, reader);
+    (window as any).attachmentPending = pending;
+  });
+  const field = page.locator("#upload-test");
+  const editor = field.getByRole("textbox");
+  const drop = () => editor.evaluate(node => {
+    const data = new DataTransfer();
+    data.items.add(new File(["hello"], "debug.log", { type: "text/plain" }));
+    const bounds = node.getBoundingClientRect();
+    const event = new DragEvent("drop", { dataTransfer: data, clientX: bounds.x + 8, clientY: bounds.y + 8,
+      bubbles: true, cancelable: true });
+    node.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(await drop()).toBe(true);
+  await expect(field.getByRole("status")).toContainText("40%");
+  await expect(field.getByRole("button", { name: "Cancel uploads" })).toBeVisible();
+  await field.evaluate(element => { (element as any).value = "<p>Replacement</p>"; });
+  await expect(editor).toContainText("Replacement");
+  const stopped = await page.evaluate(() => {
+    const pending = (window as any).attachmentPending;
+    pending.finish("attachment:rejected");
+    return pending.signal.aborted;
+  });
+  expect(stopped).toBe(true);
+  await expect(field).toHaveJSProperty("value", "<p>Replacement</p>");
+  await editor.focus();
+  await pasteHtml(editor,
+    '<p>Caption<img src="data:image/png;base64,c2NyZWVu"><img src="blob:https://example.invalid/test"></p>', "Caption");
+  await expect(editor).toContainText("Caption");
+  await expect(field.getByRole("status")).toContainText("Embedded images were skipped");
+  await expect(editor.locator("img")).toHaveCount(0);
+  await field.evaluate(element => { (element as any).formats = []; });
+  await expect(field.getByRole("button", { name: "Insert or edit image" })).toHaveCount(0);
+  expect(await drop()).toBe(true);
+  await expect(field.getByRole("status")).toContainText("Files cannot be attached here.");
+  const reader = page.locator("#unresolved-reader");
+  await expect(reader.locator("img")).toHaveCount(0);
+  await expect(reader.getByRole("link", { name: "Remote" })).toHaveAttribute("href", "https://example.invalid/image.png");
+  await expect(reader.getByText(/Private.*Log/)).toBeVisible();
+  await expect(reader.getByRole("button", { name: "Log" })).toHaveCount(0);
+});
+
+test("private downloads still work after browser activation expires", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await expect(page.getByRole("textbox", { name: "Customer request draft" })).toBeVisible();
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const reader = document.createElement("aster-rich-markdown");
+    Object.assign(reader, {
+      id: "download-reader",
+      value: "[Trace log](attachment:trace.log) [Archive URL](attachment:archive)",
+      attachments: {
+        referenceSchemes: ["attachment"],
+        resolve: async (reference: string) => {
+          await new Promise(resolve => setTimeout(resolve, reference.endsWith("trace.log") ? 1600 : 5500));
+          return reference.endsWith("trace.log")
+            ? new Blob(["Trace"], { type: "text/plain" })
+            : "https://example.invalid/archive.zip";
+        },
+      },
+    });
+    document.body.append(reader);
+  });
+  const reader = page.locator("#download-reader");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    reader.getByRole("button", { name: "Trace log" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("Trace log");
+  await reader.getByRole("button", { name: "Archive URL" }).click();
+  const ready = reader.getByRole("link", { name: "Open attachment" });
+  await expect(ready).toHaveAttribute("href", "https://example.invalid/archive.zip", { timeout: 10_000 });
+  await expect(ready).toHaveAttribute("target", "_blank");
+});
 
 test("Wordgard edits through Form, obeys read-only and restores saved text", async ({ page }) => {
   const errors: Error[] = [];
@@ -177,24 +387,9 @@ test("pasting formatted mail keeps its content through Undo, Redo and Save", asy
   await instructions.focus();
   const previous = await field.evaluate(element => (element as HTMLElement & { value: string }).value);
   await page.keyboard.press("ControlOrMeta+a");
-  await instructions.evaluate(element => {
-    const selection = document.getSelection()!.getRangeAt(0);
-    const range = new StaticRange({
-      startContainer: selection.startContainer, startOffset: selection.startOffset,
-      endContainer: selection.endContainer, endOffset: selection.endOffset,
-    });
-    const transfer = new DataTransfer();
-    transfer.setData("text/plain", "From support: Save the invoice.\nThen check the status.");
-    transfer.setData("text/html", '<p class="MsoNormal" style="color:#4472c4">From support: <b>Save the invoice.</b></p>'
-      + '<p class="MsoNormal" style="margin:0">Then <i style="color:red">check</i> <span style="font-weight:700;color:blue">the</span> status.</p>');
-    const paste = new InputEvent("beforeinput", {
-      bubbles: true, cancelable: true, inputType: "insertFromPaste", dataTransfer: transfer, targetRanges: [range],
-    });
-    // WebKit's InputEvent constructor drops dataTransfer and targetRanges; a real paste carries both.
-    if (!paste.dataTransfer) Object.defineProperty(paste, "dataTransfer", { value: transfer });
-    if (!paste.getTargetRanges().length) Object.defineProperty(paste, "getTargetRanges", { value: () => [range] });
-    element.dispatchEvent(paste);
-  });
+  await pasteHtml(instructions, '<p class="MsoNormal" style="color:#4472c4">From support: <b>Save the invoice.</b></p>'
+    + '<p class="MsoNormal" style="margin:0">Then <i style="color:red">check</i> <span style="font-weight:700;color:blue">the</span> status.</p>',
+    "From support: Save the invoice.\nThen check the status.");
   const pasted = "<p>From support: <strong>Save the invoice.</strong></p><p>Then <em>check</em> <strong>the</strong> status.</p>";
   await expect(field).toHaveJSProperty("value", pasted);
   await page.keyboard.press("ControlOrMeta+z");

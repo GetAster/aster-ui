@@ -1,5 +1,5 @@
 import { DataContext, EditModel, keyText } from "@getaster/data";
-import { describeRichText } from "@getaster/elements-preview/rich-text";
+import { describeRichText, richHtmlToMarkdown } from "@getaster/elements-preview/rich-text";
 import { createMockService } from "@getaster/mock";
 import { html, render } from "lit-html";
 
@@ -62,3 +62,23 @@ function show() {
 host.replaceChildren();
 show();
 window.addEventListener("pagehide", () => edit.dispose(), { once: true });
+
+
+const files = new Map();
+const attachments = {
+  referenceSchemes: ["attachment"],
+  async upload(file, { progress }) {
+    const ref = `attachment:${files.size + 1}`;
+    files.set(ref, file);
+    progress(100);
+    return ref;
+  },
+  resolve: reference => files.get(reference),
+};
+const preview = document.createElement("aster-rich-markdown");
+preview.attachments = attachments;
+render(html`<aster-rich-text .formats=${["bold", "link", "image"]} .attachments=${attachments}
+  .settings=${{ label: "Customer request draft" }}
+  @value-change=${event => { preview.value = richHtmlToMarkdown(event.detail.value, attachments); }}></aster-rich-text>`,
+  document.querySelector("#attachments"));
+document.querySelector("#attachments").after(preview);

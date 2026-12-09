@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "37cdc534a44ddb215213adefd2d251e85aa92cf36ad15690ee098163ad4afa79"
+      "sha256": "1b2abe0133355871eb02c842ea8648835879a98491f4dcc24bbc8ec829d0498c"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "d30b65365fedb26f7eb78775b3a98091bb21de0a42c4f72d4dc46ebb13967e67"
+      "sha256": "d23262b75bc5eac1993b18cbda08fc80bd55ea18869a0ea1b04c799877bc9530"
     },
     {
       "path": "LICENSE",
@@ -447,11 +447,11 @@
     },
     {
       "path": "apps/showcase/src/examples/formatting/rich-text.html",
-      "sha256": "909fea60b13228d6f0419b0fffd84b08da932f66af964ceb08931c4d3d47b43b"
+      "sha256": "367f7d68e68437cace3a531f6cc265a1c446e90d448a5e8678b740f1a34ff44a"
     },
     {
       "path": "apps/showcase/src/examples/formatting/rich-text.js",
-      "sha256": "2b295291c8f77501a19084236566f25801305a4f9a0d680e0b265e1604b33260"
+      "sha256": "a5a627f7fc001f43e256fda80473b4f8b3eeb8b61394c850dc652cea4964e3fa"
     },
     {
       "path": "apps/showcase/src/examples/foundations/README.md",
@@ -947,7 +947,7 @@
     },
     {
       "path": "docs/reference/elements.md",
-      "sha256": "7716ee12ef449ad0f17033c6994efad2f375cad534a36f8fe74956ebd504b5b3"
+      "sha256": "e5bd72c0f85b2a0a78bcebb4260e44e1db704482477cd3db139a8d1f1eea063c"
     },
     {
       "path": "docs/reference/field-selection.md",
@@ -971,7 +971,7 @@
     },
     {
       "path": "docs/reference/grid.md",
-      "sha256": "36a636dc7876ea752b140b62242ed5675119f9fa763385a2cfcabbbe3b002311"
+      "sha256": "69176829e373b38ca4824819d72a3d27c75466748827629e67c6504d8cec17f0"
     },
     {
       "path": "docs/reference/grouping.md",
@@ -995,7 +995,7 @@
     },
     {
       "path": "docs/reference/overlays.md",
-      "sha256": "308ce743ead262d636c7f83a072bedab534ed0d4335090d4984990974be46ac5"
+      "sha256": "cab40958dc5ccd167b529a1ad782a2ba036e35f753f69c8e3099b588bef4f13d"
     },
     {
       "path": "docs/reference/page-rules.md",
@@ -1011,7 +1011,7 @@
     },
     {
       "path": "docs/reference/rich-text.md",
-      "sha256": "35f13b993a136ff0bd38a1b13c47cb51eaa6920febc2e251a4d05de49cc47bd5"
+      "sha256": "892976f8599d1f772b029e6418df980893266d758986fbd877613d984e847237"
     },
     {
       "path": "docs/reference/schema.md",
@@ -1571,7 +1571,7 @@
     },
     {
       "path": "packages/elements-preview/src/conversation/composer.ts",
-      "sha256": "7daa054da57e645f83d2b8f13e9f8589a6fd2328a3a236449a9c219703c5b04e"
+      "sha256": "5cec84a6ffcef76dcd0860cdaa8e25f4e3dc808687227bd771abc4425dcf9144"
     },
     {
       "path": "packages/elements-preview/src/conversation/session.ts",
@@ -1579,7 +1579,7 @@
     },
     {
       "path": "packages/elements-preview/src/conversation/view.ts",
-      "sha256": "c24892ecfffa05ec2ea3c6e4cc2529113184b6864721e1e55f82e94777d1241d"
+      "sha256": "1db90ac1537e2415f6bb855087c756f87834ad8c290ba4375c70368d912c33f5"
     },
     {
       "path": "packages/elements-preview/src/hierarchy/hierarchy.ts",
@@ -1595,23 +1595,39 @@
     },
     {
       "path": "packages/elements-preview/src/rich-text/field.ts",
-      "sha256": "4c16b1e72ea1f8336f4b822110648b83e77089a40ab892dc364d6ce08bdd315d"
+      "sha256": "db5ac2e4c41e6b181d2f84e4efc0397828f498698f57335157e3f9c60a90c201"
     },
     {
       "path": "packages/elements-preview/src/rich-text/html.ts",
-      "sha256": "06b496265cdcde151fc609e01075fba207cd6c0aefea32616a1ef23aa7bd7fee"
+      "sha256": "a46538ed59c903f791e8c9bed1e38f10c352e02f7d6cff634f188369cbb06bad"
     },
     {
       "path": "packages/elements-preview/src/rich-text/markdown.ts",
-      "sha256": "cf1a799dbeb659569a4fc389136b864031339c8e67b0d48be0ea33633a3ff118"
+      "sha256": "cd7f590700c18d67c0198d3bd6392ff2b17434dffb7cbd94c384ccfe05caba51"
+    },
+    {
+      "path": "packages/elements-preview/src/rich-text/media.ts",
+      "sha256": "14577c22572f71d83f7c20cf963b807a0544ca19aba0723da1e71e27f1fb5594"
+    },
+    {
+      "path": "packages/elements-preview/src/rich-text/previews.ts",
+      "sha256": "f18763aaea217023b20fd14d7a749fb6de6105f05b6eb23dc9e69e8cc90f1fda"
+    },
+    {
+      "path": "packages/elements-preview/src/rich-text/reader.ts",
+      "sha256": "f6a9ac4eb929a2566302ab327a913febcfbaea51708664a2ee21782ec88015fb"
+    },
+    {
+      "path": "packages/elements-preview/src/rich-text/references.ts",
+      "sha256": "b3a2034747583b4cc94bfadaa505d1526fd49c6557c3a057cf0938fa9dfff95a"
     },
     {
       "path": "packages/elements-preview/src/rich-text/settings.ts",
-      "sha256": "bc83cd2f68b8b32cb2c16383a7f4cbb4d6069ce56ae8b9a3f4e5b39d49a38c3a"
+      "sha256": "498ffbdf6cc03753d1c1b286a6eb26fc6c73a6131c1b49f02241bf2e238da17d"
     },
     {
       "path": "packages/elements-preview/src/rich-text/wordgard.ts",
-      "sha256": "b11057c612cf0b139fa20f59e5e174f61afadf6109410601bc64025656d57a8b"
+      "sha256": "c8081836e7f35736afeb9cca418d26e40d3799efd7e39b8074ae924045bbbccd"
     },
     {
       "path": "packages/elements-preview/src/styles/account-menu.css",
@@ -1627,7 +1643,7 @@
     },
     {
       "path": "packages/elements-preview/src/styles/rich-text.css",
-      "sha256": "57d6f88ae7f8565d24643e3c3276f9add09024d394fa5d10b99ef8d8bc2e5441"
+      "sha256": "8d9cc6b998a2af1952f487bbfb368e32407ecee7deab06beea462c54299f4f6c"
     },
     {
       "path": "packages/elements-preview/src/styles/title-bar.css",
@@ -1907,7 +1923,7 @@
     },
     {
       "path": "packages/elements/src/grid/grid.ts",
-      "sha256": "8a86c1cafdde5564ae717a554441a3b87b42ff186bd8f2bbd6c9189987752a77"
+      "sha256": "973f2c1d58096a89f40880e6e668d6e936ff54cc6452686ae6915ba744f90bb5"
     },
     {
       "path": "packages/elements/src/grid/header.ts",
@@ -2095,7 +2111,7 @@
     },
     {
       "path": "packages/elements/src/styles/base.css",
-      "sha256": "656ccc1855fd18f509b8f8e126a85a0896ee5be3847f9deddb9440402b95d8e9"
+      "sha256": "cc0b225a9260423f5f0c7b436bd14cfa05e67af2d66bda4eb37ee053ebf2960b"
     },
     {
       "path": "packages/elements/src/styles/contract.ts",
@@ -2103,7 +2119,7 @@
     },
     {
       "path": "packages/elements/src/styles/elements.css",
-      "sha256": "4b2a5cf796e353b2748139160c05d7457177ff9ef852fda68b0c6b9a6e7128f0"
+      "sha256": "9b1974aad4c4611bc860b22fefefddbd41531d3b72ab8c7313ea87c8f5aa0122"
     },
     {
       "path": "packages/elements/src/styles/field-selection.css",
@@ -2847,7 +2863,7 @@
     },
     {
       "path": "scripts/serve-static.ts",
-      "sha256": "c165edace2c2115e7a38d4a57ad8547dd13e9c3f5b9b01a63d2d6573ca3864ff"
+      "sha256": "44b73f60ecf01323bc6fe0c4ab0c0fdd7fea6a5bc26877defc141a76395dd17a"
     },
     {
       "path": "scripts/site/asset-manifest.test.ts",
@@ -3219,7 +3235,7 @@
     },
     {
       "path": "tests/e2e/csp-elements.spec.ts",
-      "sha256": "6f2e8ad23f73d3c3355cae5b9467faac36c607ea29ab5bfd7f415400e81cfbee"
+      "sha256": "df697c8c111c523afd0a4d68c933d9971fd6745c985c6c7a4a9cf12356b0bc5f"
     },
     {
       "path": "tests/e2e/csp-overlays.spec.ts",
@@ -3383,7 +3399,7 @@
     },
     {
       "path": "tests/e2e/grid.spec.ts",
-      "sha256": "7d83a9a233d138fe1f8049bf7489fbcd7bd5bee0ff5dbdddfbd2116e597609b9"
+      "sha256": "49a1512a0362c05e1d59543ec67a7b26ab590f72ab6c95ab20525d1d0f106141"
     },
     {
       "path": "tests/e2e/grouping.spec.ts",
@@ -3603,7 +3619,7 @@
     },
     {
       "path": "tests/e2e/rich-text.spec.ts",
-      "sha256": "a90e1bf049e961e9be8a3b1152980b01ed6af2ee36640fbe4bed8000905f6236"
+      "sha256": "0c50e4775a71df38b4d682b5c7ca0a85320665e811224c20e79281de24b6728a"
     },
     {
       "path": "tests/e2e/rows.spec.ts",
@@ -4095,7 +4111,7 @@
     },
     {
       "path": "tests/e2e/viewport-insets.spec.ts",
-      "sha256": "23eedb6ec53695a8a14d4e73b9c20b3dc53ab3b0d47b2aae58a53e64d6ac4d27"
+      "sha256": "15016174019b4cdb62f487d5cab696db6db741352476f51e9567f7c057dcd321"
     },
     {
       "path": "tests/e2e/visual.spec.ts",

@@ -1,6 +1,6 @@
-export const richTextFormats = ["bold", "italic", "strikethrough", "heading", "bulletList", "orderedList", "blockquote", "inlineCode", "codeBlock"] as const;
+export const richTextFormats = ["bold", "italic", "strikethrough", "heading", "bulletList", "orderedList", "blockquote", "inlineCode", "codeBlock", "link", "image"] as const;
 export type RichTextFormat = typeof richTextFormats[number];
-export type RichTextToggle = Exclude<RichTextFormat, "heading">;
+export type RichTextToggle = Exclude<RichTextFormat, "heading" | "link" | "image">;
 export type RichTextAction = "undo" | "redo" | "clear";
 
 export interface RichTextToolbar {
@@ -20,3 +20,6 @@ export interface RichTextSettings {
   readonly required?: boolean;
   readonly invalid?: boolean;
 }
+
+export const isRichTextToggle = (format: RichTextFormat): format is RichTextToggle =>
+  format !== "heading" && format !== "link" && format !== "image";

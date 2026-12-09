@@ -184,9 +184,10 @@ It sets `-webkit-text-size-adjust: 100%`, so mobile browsers do not inflate
 text after rotation, and `-webkit-touch-callout: none`, which suppresses the
 long-press callout on links and images. Text inputs, textareas,
 `contenteditable` elements and elements marked `data-copyable` keep the
-callout. It also contains overscroll in grids, split panes, window bodies and
-portlet bodies, so a scroll that reaches their end stays in the container.
-Placements can override a grid's default with `--aster-grid-overscroll`.
+callout. It also contains overscroll in split panes, window bodies and portlet
+bodies. A Grid contains overscroll on axes where it can scroll and passes it
+on along axes with no scroll range. Placements can override the Grid's default
+with `--aster-grid-overscroll`.
 The document keeps its browser overscroll and context menu behaviour.
 
 ### Writing your own element
@@ -736,7 +737,7 @@ may set one on a placement to tune that component.
 | Grid | `--aster-grid-row-min-height` | `auto` | Record cell minimum height; a floor, not a fixed height |
 | Grid | `--aster-grid-tree-indent` | `18px` | Indent per tree level |
 | Grid | `--aster-grid-summary-height` | `auto` | Summary bar minimum height |
-| Grid | `--aster-grid-overscroll` | `contain` inside `.aster-app`, otherwise `auto` | Scroll chaining at the Grid viewport edges |
+| Grid | `--aster-grid-overscroll` | `contain` on scrollable axes inside `.aster-app`, otherwise `auto` | Scroll chaining at the Grid viewport edges |
 | TileGrid | `--aster-tile-grid-overscroll` | `contain` | Scroll chaining at the virtual viewport edges. See [[attr:TileGrid.virtualized]]. |
 | Listbox | `--aster-listbox-selected-fill` | `var(--aster-accent-soft)` | Background of the selected row |
 | Menu | `--aster-menu-cell-height` | `auto` | Menu item minimum height |

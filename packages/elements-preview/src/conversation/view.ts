@@ -143,7 +143,7 @@ export class ConversationPane extends AsterElement {
             ${!this.#readingOnly.value && this.composer !== false && session.adapter.send && entry.kind !== "event" ? html`<button type="button" aria-label="Reply to conversation" title="Reply to conversation" @click=${() => this.focusComposer()}>${messageIcons.reply}</button>` : nothing}
           </div>
           ${renderer ? renderer(entry) : entry.format === "markdown"
-            ? html`<aster-conversation-markdown .text=${entry.text}></aster-conversation-markdown>`
+            ? html`<aster-conversation-markdown .text=${entry.text} .attachments=${this.composer ? this.composer.attachments : undefined}></aster-conversation-markdown>`
             : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
           <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>Read discussion →</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
         </article></li>`)}</ol>

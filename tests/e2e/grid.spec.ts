@@ -116,6 +116,62 @@ test.describe("layout", () => {
   });
 });
 
+test("an app Grid only contains wheel scrolling on axes with a scroll range", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  await page.evaluate(async () => {
+    const ui = await import("/lib/aster-ui.js" as string);
+    const { createMockService } = await import("/lib/aster-ui-mock.js" as string);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Item: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, name: {} },
+      Container: { $Kind: "EntityContainer", Items: { $Collection: true, $Type: "Test.Item" } },
+    } };
+    const Items = Array.from({ length: 12 }, (_, index) => ({ id: index + 1, name: `Item ${index + 1}` }));
+    const mock = await createMockService({ metadata, data: { Items }, wasm: new URL("/lib/odata_mock.wasm", location.href) });
+    const ctx = await ui.DataContext.connect(mock.transport);
+    const pane = document.createElement("div");
+    pane.id = "scrolling-pane";
+    pane.className = "aster-app";
+    pane.style.cssText = "width: 800px; height: 260px; overflow: auto";
+    const host = Object.assign(document.createElement("aster-grid"), {
+      ctx, set: "Items", view: { columns: [{ field: "name", width: 1000 }, { field: "id" }], sort: [], filters: {}, frozen: 0 },
+    });
+    pane.append(host);
+    document.body.replaceChildren(pane);
+  });
+  const pane = page.locator("#scrolling-pane");
+  const host = pane.locator("aster-grid");
+  const viewport = host.locator(".aster-grid-scroll");
+  const ranges = () => viewport.evaluate(element => [element.scrollWidth - element.clientWidth, element.scrollHeight - element.clientHeight]);
+  await expect(viewport.locator(".aster-grid-row[data-key]")).toHaveCount(12);
+  await expect.poll(async () => (await ranges())[0]).toBeGreaterThan(1);
+  expect((await ranges())[1]).toBeLessThanOrEqual(1);
+  expect(await pane.evaluate(element => element.scrollHeight - element.clientHeight)).toBeGreaterThan(0);
+  await expect(viewport).toHaveCSS("overscroll-behavior-x", "contain");
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await viewport.getByText("Item 1", { exact: true }).hover();
+  await page.mouse.wheel(0, 160);
+  await expect.poll(() => pane.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await viewport.evaluate(element => element.scrollTop)).toBe(0);
+
+  await host.evaluate((element: HTMLElement) => { element.style.height = "180px"; });
+  await expect.poll(async () => (await ranges())[1]).toBeGreaterThan(0);
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+  await pane.evaluate((element: HTMLElement) => { element.style.setProperty("--aster-grid-overscroll", "none auto"); });
+  await expect(viewport).toHaveCSS("overscroll-behavior-x", "none");
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await pane.evaluate((element: HTMLElement) => { element.style.removeProperty("--aster-grid-overscroll"); });
+  await host.evaluate((element: import("@getaster/elements").Grid) => {
+    element.view = { ...element.view!, filters: { name: { op: "eq", field: "name", value: "Item 1" } } };
+  });
+  await expect(viewport.locator(".aster-grid-row[data-key]")).toHaveCount(1);
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "auto");
+  await pane.evaluate((element: HTMLElement) => { element.style.setProperty("--aster-grid-overscroll", "contain"); });
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+  await pane.evaluate((element: HTMLElement) => { element.style.removeProperty("--aster-grid-overscroll"); });
+  await host.evaluate((element: import("@getaster/elements").Grid) => { element.view = { ...element.view!, filters: {} }; });
+  await expect(viewport).toHaveCSS("overscroll-behavior-y", "contain");
+});
+
 test("a grid can draw more wrapping rows as its scroll container grows", async ({ page }) => {
   const errors: string[] = [];
   await page.addInitScript(() => {

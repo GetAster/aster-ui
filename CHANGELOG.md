@@ -4,6 +4,14 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## Unreleased
+
+### Changed
+
+- Inside `.aster-app`, a Grid passes wheel scrolling to its parent on axes
+  where its content fits. Scrollable axes still contain overscroll. Set
+  `--aster-grid-overscroll: contain` to keep containment on both axes.
+
 ## 0.5.79
 
 Pages in a keyed session manager can now stay mounted while hidden and are

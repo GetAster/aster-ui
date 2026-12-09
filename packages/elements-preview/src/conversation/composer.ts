@@ -7,11 +7,13 @@ import { keyed } from "lit-html/directives/keyed.js";
 import { live } from "lit-html/directives/live.js";
 import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import { richTextFormats, type RichTextFormat } from "../rich-text/settings.ts";
+import { attachmentConfig, type RichTextAttachments } from "../rich-text/references.ts";
 import type { ConversationSession } from "./session.ts";
 
 export interface ConversationComposerOptions {
   readonly richText?: boolean;
   readonly formats?: readonly RichTextFormat[];
+  readonly attachments?: RichTextAttachments;
   readonly focus?: boolean;
   readonly sendLabel?: string;
   readonly draftLabel?: string;
@@ -23,6 +25,7 @@ const options = t.object({
   richText: t.optional(t.boolean),
   formats: t.optional(t.array(t.custom("rich text format", (value): value is RichTextFormat =>
     (richTextFormats as readonly unknown[]).includes(value), { enum: richTextFormats }))),
+  attachments: t.optional(attachmentConfig),
   focus: t.optional(t.boolean),
   sendLabel: t.optional(t.string),
   draftLabel: t.optional(t.string),
@@ -59,6 +62,9 @@ const richIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 12 
 export const expandComposerIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5m0-5-4 4M7 14H2V9m0 5 4-4"/></svg>`;
 
 export class MarkdownBody extends AsterElement {
+  readonly #attachments = this.prop<RichTextAttachments | undefined>(undefined);
+  get attachments() { return this.#attachments.value; }
+  set attachments(value: RichTextAttachments | undefined) { this.#attachments.value = value; }
   readonly #text = this.prop("");
   readonly #module = this.prop<RichTextModule | undefined>(loaded);
   get text() { return this.#text.value; }
@@ -70,9 +76,15 @@ export class MarkdownBody extends AsterElement {
   }
   protected render(): View {
     const module = this.#module.value;
-    return html`<div class="ac-body ac-markdown">${module ? unsafeHTML(module.markdownToHtml(this.text)) : this.text}</div>`;
+    const attachments = this.attachments;
+    return html`<div class="ac-body ac-markdown">${module
+      ? attachments ? html`<aster-rich-markdown .value=${this.text} .attachments=${attachments}></aster-rich-markdown>`
+        : unsafeHTML(module.markdownToHtml(this.text))
+      : this.text}</div>`;
   }
 }
+
+const defaultFormats = richTextFormats.filter(format => format !== "image" && format !== "link");
 
 export class MarkdownComposer extends AsterElement {
   readonly #module = this.prop<RichTextModule | undefined>(loaded);
@@ -81,7 +93,7 @@ export class MarkdownComposer extends AsterElement {
   readonly #options = this.prop<ConversationComposerOptions | undefined>(undefined);
   readonly #mode = this.prop<Signal<DraftMode> | undefined>(undefined);
   readonly #actions = this.prop<View>(nothing);
-  #last?: { session: ConversationSession; formats: readonly RichTextFormat[]; markdown: string; html: string };
+  #last?: { session: ConversationSession; formats: readonly RichTextFormat[]; attachments: RichTextAttachments | undefined; markdown: string; html: string };
   #loading = false;
 
   get session() { return this.#session.value; }
@@ -118,21 +130,22 @@ export class MarkdownComposer extends AsterElement {
     const session = this.session;
     if (!session) return nothing;
     const module = this.#module.value, settings = this.options;
-    const selected = settings?.formats ?? richTextFormats;
+    const selected = settings?.formats ?? defaultFormats;
+    const attachments = settings?.attachments;
     const value = session.draft.value;
     const label = settings?.draftLabel ?? `Reply to ${session.title}`;
     const last = this.#last;
     const rich = !!settings?.richText;
-    const markup = rich && last?.session === session && last.formats === selected && last.markdown === value
-      ? last.html : rich ? module?.markdownToRichHtml(value, selected) : undefined;
+    const markup = rich && last?.session === session && last.formats === selected && last.attachments === attachments && last.markdown === value
+      ? last.html : rich ? module?.markdownToRichHtml(value, selected, attachments) : undefined;
     const editingRich = rich && this.mode?.value === "rich" && markup !== undefined;
     return html`
       <div class="ac-compose-editor">
-        ${keyed(session, keyed(label, editingRich ? html`<aster-rich-text tabindex="-1" .value=${markup} .formats=${selected} .settings=${{ label }}
+        ${keyed(session, keyed(label, editingRich ? html`<aster-rich-text tabindex="-1" .value=${markup} .formats=${selected} .attachments=${attachments} .settings=${{ label }}
           @value-change=${(event: CustomEvent<{ value: string }>) => {
             const html = event.detail.value;
-            const markdown = module!.richHtmlToMarkdown(html);
-            this.#last = { session, formats: selected, markdown, html };
+            const markdown = module!.richHtmlToMarkdown(html, attachments);
+            this.#last = { session, formats: selected, attachments, markdown, html };
             session.draft.value = markdown;
           }}></aster-rich-text>`
           : html`<textarea aria-label=${label} rows="2" placeholder="Write in Markdown…" .value=${live(value)}

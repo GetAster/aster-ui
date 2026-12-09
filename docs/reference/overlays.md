@@ -922,7 +922,8 @@ or needs to reach the panel edges.
 A modal dialog is centred in the usable rectangle: the viewport minus the
 [viewport insets](elements.md), so it stays clear of a title bar and the
 on-screen keyboard. A dialog taller than that rectangle keeps its header and
-footer in view and scrolls its body.
+footer in view and scrolls its body. A centred modal suppresses elastic
+overscroll in the body and behind its backdrop.
 
 The contents are drawn whether the dialog is open or not; the browser just hides
 them while it is closed. So `content` is usually a template that reads the page's

@@ -179,3 +179,38 @@ test("the navigator renders its columns and anchored popovers without a style at
   expect(Math.abs(h.x - c.x), "a header sits over its column").toBeLessThan(2);
   await expectNoAttrViolations(page);
 });
+
+
+for (const allowBlob of [true, false]) test(`resolved rich media respects img-src blob: ${allowBlob ? "allowed" : "blocked"}`, async ({ page }) => {
+  if (!allowBlob) await page.route("**/lib/aster-ui.css", async route => {
+    const response = await route.fetch();
+    const csp = response.headers()["content-security-policy"]!;
+    await route.fulfill({ response, headers: { ...response.headers(), "content-security-policy": csp.replace(" data: blob:;", " data:;") } });
+  });
+  const response = await page.goto("/lib/aster-ui.css", { waitUntil: "domcontentloaded" });
+  expect(response?.headers()["content-security-policy"]?.includes("img-src 'self' data: blob:")).toBe(allowBlob);
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const element = document.createElement("aster-rich-text");
+    Object.assign(element, { formats: ["image"], settings: { label: "Draft with image" }, attachments: {
+      referenceSchemes: ["attachment"],
+      upload: async (file: File) => { (window as any).uploadedImage = file; return "attachment:pixel"; },
+      resolve: () => (window as any).uploadedImage,
+    } });
+    document.body.append(element);
+  });
+  const editor = page.getByRole("textbox", { name: "Draft with image" });
+  await expect(editor).toBeVisible();
+  await editor.evaluate(async node => {
+    const bytes = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), char => char.charCodeAt(0));
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([bytes], "pixel.gif", { type: "image/gif" }));
+    const event = new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true });
+    if (!event.clipboardData?.files.length) Object.defineProperty(event, "clipboardData", { value: transfer });
+    node.dispatchEvent(event);
+  });
+  const image = editor.locator("img");
+  await expect(image).toHaveAttribute("src", /^blob:/);
+  if (allowBlob) await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
+  else await expect(page.getByRole("status")).toHaveText("This attachment could not be opened.");
+});
