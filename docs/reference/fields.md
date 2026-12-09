@@ -1230,7 +1230,7 @@ the picker's `options` with `{ ref: model.priorities }`.
 
 Typing matches any of them with `contains`. Default `[display]`. Searching
 on the server needs the fields to support `contains` in the service's
-`$filter`.
+`$filter`. Column display formatting does not change which values match.
 
 ## attr:OptionsSpec.presentation
 
@@ -1262,8 +1262,33 @@ reference, for example `{ ref: model.projects }`.
 ## attr:OptionsSpec.columns
 
 Field names shown after the name, each with a sortable header labelled with
-the field's title. Allowed values show their labels. Without columns, the
-list has no header.
+the field's title. The cells use shared field formatting for dates, timestamps,
+numeric metadata and allowed-value labels. Headers sort by the underlying
+field values. Without columns, the list has no header.
+
+## attr:OptionsSpec.fieldPresentation
+
+A [[object:FieldPresentations]] map shared with Grid and Form. Use `fields`
+to override a particular field and `types` to configure a semantic type.
+[[attr:OptionsSpec.presentation]] takes precedence on the display field.
+Cell views are inert and decorative. The option exposes the formatted text
+from the formatter, value map or default field text to assistive technology.
+Email treatment uses plain text in options and chips. To format a timestamp
+used as the option name, provide a formatter for the display field.
+
+```ts
+const projects = new PickerOptions(ctx, {
+  set: "Projects",
+  display: "name",
+  columns: ["updatedAt", "budget"],
+  fieldPresentation: {
+    fields: { budget: { format: { kind: "number", style: "currency", currency: "GBP" } } },
+  },
+});
+```
+
+In YAML composition, construct and validate the source in the model and
+pass it through `options: { ref: model.projects }`.
 
 ## attr:OptionsSpec.widths
 
@@ -1748,6 +1773,44 @@ custom actions and record-level errors display.
 html`<aster-field .label=${"Access token"} .labelled=${true}
   .masked=${{ reveal: true }} .autocomplete=${"off"}></aster-field>`;
 ```
+
+## attr:Field.suggestions
+
+Optional completions for a single-line, unmasked string field. Typing
+keeps the ordinary Field value and validation. Open the list with
+**Show suggestions** or an arrow key. Use the arrow keys to move and Enter
+to choose. Escape closes the list, and leaving the field keeps the typed
+value. Choosing a different suggestion emits one bubbling `input` event.
+A choice equal to the current text does not emit an input event.
+
+Supply a string array or a [[class:PickerOptions]] source, as
+[[type:TextSuggestions]]. For an array, suggestions match a case-insensitive
+substring in array order, with at most 50 matches shown. For a record
+source, the string in its `display` field is what the control writes.
+Search uses the source's filter and search fields. The list skips blank,
+hidden and unavailable values and keeps the first occurrence of each
+exact string.
+
+```ts
+versionField.suggestions = ["1.17.0", "1.16.1"];
+osField.suggestions = new PickerOptions(ctx, {
+  set: "ChoiceOption",
+  display: "label",
+  filter: { op: "eq", field: "list_id", value: "os" },
+  orderBy: [{ field: "position" }],
+});
+```
+
+The list uses the source's query configuration. Picker-specific settings
+such as columns, group headings, display presentation and creation are
+invalid on a suggestion source. Keep the browser `autocomplete` token
+at its default of `"off"` if browser autofill would overlap the list.
+
+## type:TextSuggestions
+
+A readonly array of strings or a [[class:PickerOptions]] source whose
+display field is `Edm.String`. YAML can use an array literal or a
+named PickerOptions model reference.
 
 ## attr:Field.autocomplete
 

@@ -661,6 +661,25 @@ const item: FormField = { field: "budget", disabled: true };
 ```
 
 
+## attr:FormField.suggestions
+
+Shows optional completions for a single-line, unmasked string field.
+The form still stores the text and applies its usual validation. Give the
+field an array of strings or a [[class:PickerOptions]] source. See
+[[attr:Field.suggestions]] for matching and selection behaviour.
+
+```yaml
+items:
+  - field: kasm_version
+    suggestions: ["1.17.0", "1.16.1"]
+  - field: server_os
+    suggestions: { ref: model.operatingSystems }
+```
+
+The model exports `operatingSystems` as PickerOptions with a string
+display field. Use [[attr:FormField.options]] for fields that store a
+record key.
+
 ## attr:FormField.control
 
 A typed editor override. A name picks one of the form's controls regardless of

@@ -37,6 +37,15 @@ const host = document.querySelector("#article");
 let readOnly = false;
 let saving = false;
 let notice = "";
+function revealDownloadStep() {
+  const field = [...host.querySelectorAll("aster-rich-text")].find(editor => editor.settings.label === "Instructions");
+  const snapshot = field?.textSnapshot();
+  const phrase = "Download PDF";
+  const from = snapshot?.text.indexOf(phrase) ?? -1;
+  if (snapshot && from >= 0 && field.selectTextRange(snapshot, { from, to: from + phrase.length })) return;
+  notice = "The download instruction is unavailable.";
+  show();
+}
 async function save() {
   saving = true; notice = ""; show();
   try {
@@ -56,6 +65,7 @@ function show() {
       <aster-button .label=${"Discard changes"} .disabled=${readOnly || saving} @click=${() => { edit.discard(); notice = "Changes discarded."; show(); }}></aster-button>
       <aster-button .label=${readOnly ? "Edit article" : "Make read-only"} .disabled=${saving}
         @click=${() => { readOnly = !readOnly; show(); }}></aster-button>
+      <aster-button .label=${"Find Download PDF"} @click=${revealDownloadStep}></aster-button>
       <span role="status">${notice}</span>
     </div>`, host);
 }

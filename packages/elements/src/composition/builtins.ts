@@ -13,6 +13,7 @@ import { Sidebar } from "../sidebar/sidebar.ts";
 import { Button } from "../button/button.ts";
 import { Field } from "../field/field.ts";
 import { autocompleteToken, maskedText } from "../field/text-config.ts";
+import { validateTextSuggestions, type TextSuggestions } from "../field/suggestions.ts";
 import { fieldActionList } from "../field/actions.ts";
 import { NumberField } from "../field/number-field.ts";
 import { canonicalNumeric, compareNumeric } from "../field/numeric.ts";
@@ -103,6 +104,10 @@ const numeric = (v: unknown): v is string | number => {
   try { canonicalNumeric(v); return true; } catch { return false; }
 };
 const sourceOptions = (v: unknown) => v === undefined || v instanceof Collection || v instanceof PickerOptions || v instanceof TreeChoices;
+const textSuggestions = t.custom<TextSuggestions>("string array or PickerOptions", (value): value is TextSuggestions => {
+  validateTextSuggestions(value, "suggestions");
+  return true;
+}, { anyOf: [{ type: "array", items: { type: "string" } }, { asterType: "PickerOptions" }] });
 const formControlName = checked<FormControlName>("form control name", (v): v is FormControlName =>
   v === "text" || v === "multiline" || v === "number" || v === "slider" || v === "date" || v === "check" || v === "select" || v === "radio" || v === "picker");
 const radioConfigValid = (value: unknown): boolean => { try { validateRadioConfig(value); return true; } catch { return false; } };
@@ -121,6 +126,8 @@ const formItem = checked<import("../form/form.ts").FormItem>('field name, config
       && (v.masked === undefined || maskedText.validate(v.masked) && (!v.masked || v.control === undefined || v.control === "text"))
       && (v.autocomplete === undefined || autocompleteToken.validate(v.autocomplete)
         && (v.control === undefined || v.control === "text" || v.control === "multiline"))
+      && (v.suggestions === undefined || textSuggestions.validate(v.suggestions)
+        && !v.masked && v.options === undefined && (v.control === undefined || v.control === "text"))
       && optionalBoolean(v.readOnly) && optionalBoolean(v.disabled) && !("required" in v) && v.describeValue === undefined && v.trailing === undefined
       && (v.control === undefined || formControlName.validate(v.control))
       && (v.radio === undefined || v.control === "radio" && radioConfigValid(v.radio)))
@@ -318,6 +325,7 @@ export const asterComponents = Object.freeze({
     keyboard: t.string,
     masked: maskedText,
     autocomplete: autocompleteToken,
+    suggestions: textSuggestions,
     multiline: t.boolean,
     rows: t.optional(t.number),
     trailing: checked<Field["trailing"]>("Field.trailing", view),

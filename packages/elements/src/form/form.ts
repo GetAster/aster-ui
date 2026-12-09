@@ -12,6 +12,7 @@ import "../field/field.ts";
 import "../section/section.ts";
 import { maskedValueError, type MaskedText } from "../field/text-config.ts";
 import { controlFor, type FormControl } from "./controls.ts";
+import type { TextSuggestions } from "../field/suggestions.ts";
 import type { RadioConfig } from "../radio/config.ts";
 import {
   savesOnEnter,
@@ -50,6 +51,8 @@ export interface FormField {
   readonly masked?: MaskedText;
   /** Browser autocomplete tokens for text fields. */
   readonly autocomplete?: string;
+  /** Optional completions for free text. */
+  readonly suggestions?: TextSuggestions;
   /** Buttons for a text field or tree picker. */
   readonly actions?: readonly FieldAction[];
   /** Restricts this host field to read-only. */
@@ -328,6 +331,7 @@ export class Form extends AsterElement {
       actions: configured?.actions,
       masked: configured?.masked,
       autocomplete: configured?.autocomplete,
+      suggestions: configured?.suggestions,
       control: configured?.control,
       radio: configured?.radio,
       describeValue: configured?.describeValue,
@@ -435,7 +439,7 @@ export class Form extends AsterElement {
     if (!(target instanceof HTMLElement)) return;
     if (target.closest("[data-readonly], [data-disabled]")) return;
     // A textarea takes its own newline; buttons, links and comboboxes have their own Enter.
-    if (target.closest("textarea, button, a, [role=button], [role=combobox], input[type=checkbox], input[type=radio]")) return;
+    if (target.closest("textarea, button, a, [role=button], [role=combobox]:not([data-text-suggestions]), input[type=checkbox], input[type=radio]")) return;
     const model = this.#model.peek();
     if (!model) return;
     if (!this.emit<FormSubmitDetail>("form-submit", { model })) return;

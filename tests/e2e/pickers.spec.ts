@@ -23,6 +23,90 @@ async function project(page: Page, id = 2) {
   return client;
 }
 
+test("picker columns format timestamps without changing their sort or selected value", async ({ page }) => {
+  await page.goto("/playground/composition.html");
+  const timestamp = "2026-12-09T14:58:35.185522Z";
+  const formatted = await page.evaluate(async (timestamp) => {
+    const ui = await import("/lib/aster-ui.js" as string);
+    const { createMockService } = await import("/lib/aster-ui-mock.js" as string);
+    const metadata = { $Version: "4.01", $EntityContainer: "Test.Container", Test: {
+      Option: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, name: {},
+        updatedAt: { $Type: "Edm.DateTimeOffset", "@Core.Description": "Updated" },
+        email: { "@AsterData.Type": "email" }, alternateEmail: { "@AsterData.Type": "email" } },
+      Request: { $Kind: "EntityType", $Key: ["id"], id: { $Type: "Edm.Int32" }, optionId: { $Type: "Edm.Int32" } },
+      Container: { $Kind: "EntityContainer", Options: { $Collection: true, $Type: "Test.Option" },
+        Requests: { $Collection: true, $Type: "Test.Request" } },
+    } };
+    const mock = await createMockService({ metadata, wasm: new URL("/lib/odata_mock.wasm", location.href),
+      data: { Options: [
+        { id: 1, name: "First", updatedAt: timestamp, email: "first@example.test", alternateEmail: "alternate@example.test" },
+        { id: 2, name: "Second", updatedAt: "2026-11-30T11:00:00Z", email: "second@example.test", alternateEmail: "backup@example.test" },
+      ] },
+    });
+    const ctx = await ui.DataContext.connect(mock.transport);
+    const picker = document.createElement("aster-picker") as import("@getaster/elements").Picker;
+    picker.id = "updated-picker";
+    picker.label = "Recent options";
+    picker.model = new ui.EditModel(ctx, "Requests");
+    picker.field = "optionId";
+    picker.options = new ui.PickerOptions(ctx, { set: "Options", display: "name", columns: ["updatedAt"] });
+    document.querySelector("main")!.prepend(picker);
+    return ui.absoluteTime(timestamp) as string;
+  }, timestamp);
+  const picker = page.locator("#updated-picker");
+  const input = picker.getByRole("combobox", { name: "Recent options" });
+  await input.click();
+  const options = picker.getByRole("option");
+  const first = options.filter({ hasText: "First" });
+  await expect(first.locator(".aster-option-col")).toHaveText(formatted);
+  await expect(first).toHaveAccessibleName(`First ${formatted}`);
+  await picker.getByRole("button", { name: "Sort by Updated" }).click();
+  await expect(options.first()).toContainText("Second");
+  await first.click();
+  await expect(input).toHaveValue("First");
+  expect(await picker.evaluate((element: import("@getaster/elements").Picker) => element.model?.values.value.optionId)).toBe(1);
+
+  const invalid = await picker.evaluate(async (element: import("@getaster/elements").Picker) => {
+    const ui = await import("/lib/aster-ui.js" as string);
+    const { ctx, spec } = element.options as import("@getaster/elements").PickerOptions;
+    const fieldPresentation = { fields: { updatedAt: {
+      formatter: ({ value }: import("@getaster/elements").FieldPresentationContext) => String(value).slice(0, 10),
+    } } };
+    element.options = new ui.PickerOptions(ctx, { ...spec, fieldPresentation });
+    const grid = document.createElement("aster-grid");
+    grid.id = "updated-grid";
+    grid.style.cssText = "display:block; height:200px; width:600px;";
+    Object.assign(grid, { ctx, set: "Options", view: ui.defaultView(ctx.schema.set("Options").type), fieldPresentation });
+    element.after(grid);
+    try {
+      new ui.PickerOptions(ctx, { ...spec, fieldPresentation: { fields: { updatedAt: { formatter: "invalid" } } } });
+    } catch (error) {
+      return (error as Error).message;
+    }
+  });
+  expect(invalid).toContain("PickerOptions.fieldPresentation.fields.updatedAt.formatter");
+  await input.click();
+  await expect(first.locator(".aster-option-col")).toHaveText("2026-12-09");
+  await expect(page.locator("#updated-grid").getByRole("gridcell", { name: "2026-12-09", exact: true })).toBeVisible();
+
+  await input.press("Escape");
+  await picker.evaluate(async (element: import("@getaster/elements").Picker) => {
+    const { PickerOptions } = await import("/lib/aster-ui.js" as string);
+    const { ctx, spec } = element.options as import("@getaster/elements").PickerOptions;
+    element.model = undefined;
+    element.multiple = true;
+    element.values = [1];
+    element.options = new PickerOptions(ctx, { ...spec, display: "email", columns: ["alternateEmail"],
+      fieldPresentation: { fields: { alternateEmail: { treatment: "email" } } } });
+  });
+  await input.click();
+  await expect(options.first().locator(".aster-option-col")).toContainText("alternate@example.test");
+  await expect(options.locator("a")).toHaveCount(0);
+  const chip = picker.locator(".aster-chip");
+  await expect(chip).toContainText("first@example.test");
+  await expect(chip.locator("a")).toHaveCount(0);
+});
+
 test("a composed picker wraps option descriptions and commits the same key", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 720 });
   await page.goto("/playground/composition.html");

@@ -1,19 +1,19 @@
-import { signal } from "@preact/signals-core";
 import { EditModel, keyOf, type Collection, type Entity, type Field as FieldMeta, type Value } from "@getaster/data";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
 import { formatValue } from "../field/values.ts";
-import { presentField, presentedFieldText } from "../field/presentation.ts";
+import { fieldText, presentField, presentedFieldText, resolveFieldPresentation, type FieldPresentation } from "../field/presentation.ts";
 import "../field/field.ts";
 import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
 import { styles } from "../base/styles.ts";
 import "../select/select.ts";
 import "../status/status-icon.ts";
 import { PickerOptions } from "./options.ts";
+import { moreOptions, nearOptionEnd, nextOption, optionId as listOptionId, optionListId, optionPopup, revealOption } from "./option-popup.ts";
+import { OptionSearch } from "./option-search.ts";
 
-const SEARCH_DELAY = 200;
 const COUNT = new Intl.NumberFormat("en-GB");
 
 /** One entry of the open list: an option, or "Create …" at the end. */
@@ -48,15 +48,13 @@ export class Picker extends BoundField {
   readonly #query = this.prop<string | undefined>(undefined);
   readonly #active = this.prop(0);
   readonly #creating = this.prop<EditModel | undefined>(undefined);
-  /** The typed text a server search follows, after a pause. */
-  readonly #search = signal("");
-  #searchTimer: ReturnType<typeof setTimeout> | undefined;
-  readonly #searching = this.prop<Collection | undefined>(undefined);
+  readonly #search = new OptionSearch();
 
   get options(): Collection | PickerOptions | undefined {
     return this.#options.value;
   }
   set options(v: Collection | PickerOptions | undefined) {
+    if (v !== this.#options.peek()) this.#close();
     this.#options.value = v;
   }
   /** The field of an option shown as its text (with a plain collection). */
@@ -103,7 +101,7 @@ export class Picker extends BoundField {
   }
 
   override disconnectedCallback(): void {
-    this.#endSearch();
+    this.#search.clear();
     super.disconnectedCallback();
   }
 
@@ -117,13 +115,13 @@ export class Picker extends BoundField {
     const open = this.#open.value && !c.state.readOnly && !disabled;
     const list = this.#list();
     const loaded = (list?.items.value ?? []).filter((e): e is Entity => e !== undefined);
-    const searching = this.#searching.value;
+    const searching = this.#search.collection.value;
     const local = !searching;
     const typed = query?.trim().toLowerCase() ?? "";
     // A large set answers typed text from the server; until it has, there's nothing to show or count.
     const waiting =
       typed !== "" && source !== undefined && !source.small &&
-      (!searching || this.#search.value.trim().toLowerCase() !== typed || searching.count.value === undefined);
+      (!searching || this.#search.term.value.trim().toLowerCase() !== typed || searching.count.value === undefined);
     const shown = waiting ? [] : local && typed ? loaded.filter((e) => this.#searchText(e).includes(typed)) : loaded;
     const total = waiting ? undefined : local ? (typed || !list ? shown.length : (list.count.value ?? shown.length)) : list?.count.value;
     const createText = source?.spec.create && query?.trim() && !waiting ? query.trim() : undefined;
@@ -132,8 +130,8 @@ export class Picker extends BoundField {
       ...(createText ? [{ kind: "create", text: createText } as const] : []),
     ];
     const active = Math.min(this.#active.value, Math.max(0, entries.length - 1));
-    const listId = `${c.id}-options`;
-    const optionId = (i: number) => `${c.id}-option-${i}`;
+    const listId = optionListId(c.id);
+    const optionId = (i: number) => listOptionId(c.id, i);
     const current = !multiple && chosen.length ? this.#record(chosen[0]) : undefined;
     const label = multiple ? "" : current ? this.#text(current) : chosen.length ? String(chosen[0]) : "";
     const outside = !multiple && current && source && source.fits(current) === false;
@@ -150,7 +148,7 @@ export class Picker extends BoundField {
       if (multiple) {
         this.#setValues(chosen.includes(v) ? chosen.filter((x) => x !== v) : [...chosen, v]);
         this.#query.value = undefined;
-        this.#endSearch();
+        this.#search.clear();
         return;
       }
       this.write(v);
@@ -161,13 +159,12 @@ export class Picker extends BoundField {
       if (!n) return;
       const i = Math.max(0, Math.min(n - 1, to));
       this.#active.value = i;
-      if (list && i >= loaded.length - 5 && !list.complete.peek()) void list.ensure(0, loaded.length + this.#pageSize());
-      this.querySelector(`#${CSS.escape(optionId(i))}`)?.scrollIntoView({ block: "nearest" });
+      if (i >= loaded.length - 5) moreOptions(list, this.#pageSize());
+      revealOption(this, c.id, i);
     };
 
     const more = (e: Event) => {
-      const el = e.currentTarget as HTMLElement;
-      if (list && !list.complete.peek() && el.scrollTop + el.clientHeight > el.scrollHeight - 80) void list.ensure(0, loaded.length + this.#pageSize());
+      if (nearOptionEnd(e)) moreOptions(list, this.#pageSize());
     };
     const options =
       entries.length === 0
@@ -210,12 +207,12 @@ export class Picker extends BoundField {
               case "ArrowUp":
                 e.preventDefault();
                 if (!isOpen) return this.#show();
-                return move(active + (e.key === "ArrowDown" ? 1 : -1));
+                return move(nextOption(e.key, active, entries.length)!);
               case "PageDown":
               case "PageUp":
                 if (!isOpen) return;
                 e.preventDefault();
-                return move(active + (e.key === "PageDown" ? 10 : -10));
+                return move(nextOption(e.key, active, entries.length)!);
               case "Home":
               case "End":
                 if (!isOpen) return;
@@ -244,18 +241,8 @@ export class Picker extends BoundField {
           }}>
         <svg class="aster-picker-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>
       </label>
-      ${columns
-        ? html`<div class="aster-picker-list aster-popover" popover="manual" ${openWhen(open && !creating)} data-columns
-            ${styles({ ...anchorPlace(c.id), "grid-template-columns": source!.tracks(multiple) })} @scroll=${more}>
-            ${this.#header(source!)}
-            <div class="aster-picker-options" id=${listId} role="listbox" aria-label=${c.label} aria-multiselectable=${multiple ? "true" : nothing}>
-              ${options}
-            </div>
-          </div>`
-        : html`<div class="aster-picker-list aster-popover" popover="manual" ${openWhen(open && !creating)} ${styles(anchorPlace(c.id))}
-            id=${listId} role="listbox" aria-label=${c.label} aria-multiselectable=${multiple ? "true" : nothing} @scroll=${more}>
-            ${options}
-          </div>`}
+      ${optionPopup({ anchor: c.id, label: c.label, open: open && !creating, options, more, multiple,
+        columns: columns ? { tracks: source!.tracks(multiple), header: this.#header(source!) } : undefined })}
       ${creating && source ? this.#createForm(c, source, creating) : nothing}
       <div class="aster-sr-only" role="status">${statusText}</div>
       ${outside
@@ -269,6 +256,7 @@ export class Picker extends BoundField {
     const group = source?.spec.groupBy;
     const descriptionField = source?.spec.description;
     const descriptionMeta = descriptionField === undefined ? undefined : source?.type.field(descriptionField);
+    const columns = source?.spec.columns ?? [];
     const key = this.#key();
     const option = (entry: Entry, i: number): TemplateResult => {
       const press = (ev: PointerEvent) => ev.preventDefault();
@@ -278,7 +266,6 @@ export class Picker extends BoundField {
       }
       const e = entry.entity;
       const selected = chosen.includes(e[key] ?? null);
-      const columns = source?.spec.columns ?? [];
       const id = optionId(i);
       const description = descriptionField === undefined ? "" : formatValue(descriptionMeta, e[descriptionField]).trim();
       const columnId = (index: number) => `${id}-column-${index}`;
@@ -298,7 +285,7 @@ export class Picker extends BoundField {
           ? html`<span class="aster-option-details"><strong id=${label}>${shown}</strong>
             <span class="aster-option-description" id=${`${id}-description`}>${description}</span></span>`
           : html`<span>${shown}</span>`}
-        ${columns.map((f, index) => html`<span class="aster-option-col" id=${details === nothing ? nothing : columnId(index)}>${source!.text(e, f)}</span>`)}
+        ${columns.map((field, index) => html`<span class="aster-option-col" id=${details === nothing ? nothing : columnId(index)}>${this.#columnView(source!, e, field)}</span>`)}
       </div>`;
     };
     if (!group || !source) return html`${entries.map(option)}`;
@@ -427,18 +414,7 @@ export class Picker extends BoundField {
     this.#query.value = text;
     this.#active.value = 0;
     this.#show();
-    const source = this.#source();
-    if (!source || source.small) return;
-    clearTimeout(this.#searchTimer);
-    this.#searchTimer = setTimeout(() => {
-      if (!text.trim()) return this.#endSearch();
-      this.#search.value = text;
-      if (!this.#searching.peek()) {
-        const searching = source.search(this.#search);
-        this.#searching.value = searching;
-        void searching.ensure(0, source.pageSize);
-      }
-    }, SEARCH_DELAY);
+    this.#search.type(this.#source(), text);
   }
 
   #setValues(values: readonly Value[]): void {
@@ -448,7 +424,7 @@ export class Picker extends BoundField {
 
   #list(): Collection | undefined {
     const o = this.#options.value;
-    return this.#searching.value ?? (o instanceof PickerOptions ? o.all : o);
+    return this.#search.collection.value ?? (o instanceof PickerOptions ? o.all : o);
   }
 
   #source(): PickerOptions | undefined {
@@ -471,8 +447,10 @@ export class Picker extends BoundField {
     const source = this.#source();
     if (source) {
       const name = source.text(e);
-      const presentation = source.spec.presentation;
-      return presentation ? presentedFieldText(this.#displayContext(source, e), presentation, name) : name;
+      if (!source.spec.presentation && !source.spec.fieldPresentation) return name;
+      const context = this.#fieldContext(source, e, source.display);
+      const presentation = resolveFieldPresentation(context.field, context.name, source.spec.fieldPresentation, source.spec.presentation);
+      return presentedFieldText(context, presentation, name);
     }
     const v = e[this.#displayField()];
     return v === null || v === undefined ? "" : String(v);
@@ -480,18 +458,31 @@ export class Picker extends BoundField {
 
   #labelView(entity: Entity, name: string): View | string {
     const source = this.#source();
-    const presentation = source?.spec.presentation;
-    if (!source || !presentation) return name;
-    if (presentation.display) return presentField(this.#displayContext(source, entity), presentation);
+    if (!source || (!source.spec.presentation && !source.spec.fieldPresentation)) return name;
+    const context = this.#fieldContext(source, entity, source.display);
+    const presentation = resolveFieldPresentation(context.field, context.name, source.spec.fieldPresentation, source.spec.presentation);
+    return this.#fieldView(context, presentation, name);
+  }
+
+  #columnView(source: PickerOptions, entity: Entity, name: string): View | string {
+    const context = this.#fieldContext(source, entity, name);
+    const presentation = resolveFieldPresentation(context.field, name, source.spec.fieldPresentation);
+    const text = presentedFieldText(context, presentation, fieldText(context.field, context.value));
+    const view = this.#fieldView(context, presentation, text);
+    return view === text ? text : html`<span inert aria-hidden="true">${view}</span><span class="aster-sr-only">${text}</span>`;
+  }
+
+  #fieldView(context: Parameters<typeof presentField>[0], presentation: FieldPresentation, name: string): View | string {
+    if (presentation.display) return presentField(context, presentation);
     if (presentation.formatter || !presentation.valueMap) return name;
-    const view = presentField(this.#displayContext(source, entity), { ...presentation, treatment: "text" });
+    const view = presentField(context, { ...presentation, treatment: "text" });
     return typeof view === "string" ? name : view;
   }
 
-  #displayContext(source: PickerOptions, entity: Entity) {
+  #fieldContext(source: PickerOptions, entity: Entity, name: string) {
     const key = keyOf(source.type, entity);
     const stored = source.ctx.store.get(source.spec.set, key);
-    return { entity, field: source.type.field(source.display), name: source.display, value: entity[source.display], key,
+    return { entity, field: source.type.field(name), name, value: entity[name], key,
       hidden: stored?.hidden, known: stored?.known };
   }
 
@@ -522,20 +513,11 @@ export class Picker extends BoundField {
     else void o?.loadAll();
   }
 
-  #endSearch(): void {
-    clearTimeout(this.#searchTimer);
-    const searching = this.#searching.peek();
-    if (!searching) return;
-    this.#searching.value = undefined;
-    this.#search.value = "";
-    this.#source()?.release(searching);
-  }
-
   #close(): void {
     this.#open.value = false;
     this.#query.value = undefined;
     this.#active.value = 0;
-    this.#endSearch();
+    this.#search.clear();
   }
 }
 

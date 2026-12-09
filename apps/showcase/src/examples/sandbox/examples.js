@@ -74,7 +74,7 @@ effect(() => render(html\`
   },
   {
     name: "Pickers: descriptions, columns and chips",
-    about: "The assignee field shows each person's email beneath their name. The reviewer picker shows email in a sortable column and uses the same name presentation in its options and chips.",
+    about: "Choose an assignee with an email description, reviewers with chips, or a project with a local timestamp and a formatted budget.",
     code: `${setup}
 const people = new PickerOptions(ctx, {
   set: "People", columns: ["email"],
@@ -83,6 +83,13 @@ const people = new PickerOptions(ctx, {
   },
 });
 const assignees = new PickerOptions(ctx, { set: "People", description: "email" });
+const projects = new PickerOptions(ctx, {
+  set: "Projects", display: "name", columns: ["updatedAt", "budget"],
+  widths: { updatedAt: "minmax(11rem, 1fr)" },
+  fieldPresentation: {
+    fields: { budget: { format: { kind: "number", style: "currency", currency: "GBP" } } },
+  },
+});
 await ctx.reload("Tasks", keyText([1]));
 const task = new EditModel(ctx, "Tasks", keyText([1]));
 let chosen = [];
@@ -91,9 +98,25 @@ effect(() => render(html\`
   <aster-form .model=\${task} .sections=\${[{ items: [{ field: "assigneeId", options: assignees }] }]}></aster-form>
   <aster-picker .options=\${people} .multiple=\${true} .values=\${chosen} .label=\${"Reviewers"} .labelled=\${true}
     @change=\${(e) => { chosen = e.detail; document.querySelector("#chosen").textContent = chosen.join(", ") || "none"; }}></aster-picker>
+  <aster-picker .model=\${task} .field=\${"projectId"} .options=\${projects} .label=\${"Project"} .labelled=\${true}></aster-picker>
   <p>Reviewer ids: <span id="chosen">none</span></p>
   <p>Assignee pending: \${task.dirty.value ? "yes" : "no"}</p>
 \`, out));
+`,
+  },
+  {
+    name: "Text fields with suggestions",
+    about: "Choose a suggestion or type another value. The second field searches project names and keeps the text you enter.",
+    code: `${setup}
+const versions = ["1.17.0", "1.16.1", "1.16.0"];
+const projects = new PickerOptions(ctx, {
+  set: "Projects", display: "name", pageSize: 10,
+});
+
+render(html\`
+  <aster-field .label=\${"Version"} .labelled=\${true} .suggestions=\${versions}></aster-field>
+  <aster-field .label=\${"Project name"} .labelled=\${true} .suggestions=\${projects}></aster-field>
+\`, out);
 `,
   },
 ];

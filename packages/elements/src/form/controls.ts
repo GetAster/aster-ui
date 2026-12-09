@@ -2,6 +2,7 @@ import "../status/status-icon.ts";
 import { formPresentationRecord } from "./presentation-record.ts";
 import { presentField, resolveFieldPresentation, type FieldPresentation } from "../field/presentation.ts";
 import { autocompleteToken, maskedText, type MaskedText } from "../field/text-config.ts";
+import { validateTextSuggestions, type TextSuggestions } from "../field/suggestions.ts";
 import type { FieldAction } from "../field/actions.ts";
 import type { Collection, EditModel, Value } from "@getaster/data";
 import type { PickerOptions } from "../picker/options.ts";
@@ -13,7 +14,7 @@ import type { ValueFormat } from "../format.ts";
 import type { ControlContext, LabelPosition } from "../field/bound-field.ts";
 import "../date/date-field.ts";
 import "../field/check.ts";
-import "../field/field.ts";
+import { suggestible } from "../field/field.ts";
 import "../field/number-field.ts";
 import "../picker/picker.ts";
 import "../picker/tree-picker.ts";
@@ -60,6 +61,8 @@ export interface ControlOptions {
   readonly masked?: MaskedText | undefined;
   /** Browser autocomplete tokens for text fields. */
   readonly autocomplete?: string | undefined;
+  /** Optional completions for free text. */
+  readonly suggestions?: TextSuggestions | undefined;
   /** Buttons for a text field or tree picker. */
   readonly actions?: readonly FieldAction[] | undefined;
   /** A typed editor override, or a custom renderer (JavaScript only). */
@@ -137,6 +140,12 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
     throw new TypeError(`Field '${name}' needs a single-line Edm.String editor to use masked`);
   if (opts.autocomplete !== undefined && (!autocompleteToken.validate(opts.autocomplete) || (control !== "text" && control !== "multiline")))
     throw new TypeError(`Field '${name}' needs text autocomplete tokens on a text or multiline editor`);
+  if (opts.suggestions !== undefined) {
+    validateTextSuggestions(opts.suggestions, `Field '${name}'.suggestions`);
+    if (control !== "text" || opts.masked || opts.options || !suggestible(model.type.field(name))) {
+      throw new TypeError(`Field '${name}'.suggestions needs unmasked single-line text`);
+    }
+  }
   let labelPosition = opts.labelPosition ?? "above";
   if (labelPosition === "end" && control !== "check") {
     console.warn(`Field '${name}' needs a checkbox to use labelPosition: "end". Using "above".`);
@@ -195,6 +204,7 @@ export function controlFor(model: EditModel, name: string, opts: ControlOptions)
         .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .multiline=${true} .autocomplete=${opts.autocomplete} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
     case "text":
       return html`<aster-field ${style} .model=${model} .field=${name} .labelled=${labelled} .sharedReasons=${shared} .hostReadOnly=${opts.readOnly ?? false} .hostDisabled=${opts.disabled ?? false}
-        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .masked=${opts.masked ?? false} .autocomplete=${opts.autocomplete} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
+        .label=${label} .labelPosition=${labelPosition} .hint=${hint} .showErrors=${showErrors} .validateOn=${validateOn} .placeholder=${placeholder} .masked=${opts.masked ?? false} .autocomplete=${opts.autocomplete}
+        .suggestions=${opts.suggestions} .trailing=${opts.trailing} .actions=${actions}></aster-field>`;
   }
 }

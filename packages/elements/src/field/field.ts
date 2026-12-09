@@ -1,4 +1,5 @@
 import { effect } from "@preact/signals-core";
+import type { Value } from "@getaster/data";
 import { html, nothing, svg } from "lit-html";
 import { inputView } from "./input.ts";
 import { define, type View } from "../base/element.ts";
@@ -7,11 +8,13 @@ import { fieldActionButton, fieldActions, validateFieldActions, type FieldAction
 import { formatValue, inputKind, parseInput } from "./values.ts";
 import { absoluteTime } from "../format.ts";
 import { autocompleteToken, maskedText, type MaskedText } from "./text-config.ts";
+import { SuggestionPopup, validateTextSuggestions, type TextSuggestions } from "./suggestions.ts";
 
 const revealIcon = (revealed: boolean) => svg`<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M1.5 8S4 4 8 4s6.5 4 6.5 4S12 12 8 12 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.7"/>
   ${revealed ? svg`<path d="M2 2l12 12"/>` : nothing}
 </svg>`;
+const suggestionsIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>`;
 
 /**
  * A text field. Bound to an edit model's field, it shows that field's value
@@ -38,6 +41,10 @@ export class Field extends BoundField {
   #maskWarning: string | undefined;
   readonly #autocomplete = this.prop<string | undefined>(undefined);
   readonly #actions = this.prop<readonly FieldAction[]>([]);
+  readonly #suggestions = this.prop<TextSuggestions | undefined>(undefined);
+  readonly #suggestionPopup = new SuggestionPopup();
+  #suggestionDraft: Value | undefined;
+  #pickingSuggestion = false;
 
   get value(): string {
     return this.#value.value;
@@ -95,6 +102,14 @@ export class Field extends BoundField {
     if (v !== undefined && !autocompleteToken.validate(v)) throw new TypeError("autocomplete must be a non-blank string");
     this.#autocomplete.value = v?.trim();
   }
+  /** Optional completions for unmasked single-line text. The value remains free text. */
+  get suggestions(): TextSuggestions | undefined {
+    return this.#suggestions.value;
+  }
+  set suggestions(value: TextSuggestions | undefined) {
+    if (value !== undefined) validateTextSuggestions(value, "Field.suggestions");
+    this.#suggestions.value = value;
+  }
   get trailing(): View {
     return this.#trailing.value;
   }
@@ -120,6 +135,27 @@ export class Field extends BoundField {
       this.#revealed.value = false;
     }));
     this.onDisconnect(effect(() => {
+      if (this.suggestions !== undefined) {
+        this.model?.key.value;
+        this.field;
+      }
+      this.#suggestionPopup.close();
+    }));
+    this.onDisconnect(effect(() => {
+      if (this.suggestions === undefined) return;
+      const model = this.model;
+      const name = this.field;
+      const meta = model?.type.field(name);
+      const state = model && meta ? model.state(name).value : undefined;
+      const value = model ? model.values.value[name] : this.value;
+      const restricted = this.readOnly || this.hostReadOnly || this.hostDisabled
+        || this.masked || this.multiline || this.rows !== undefined || (model && !suggestible(meta))
+        || (state && (state.readOnly || !state.enabled || !state.visible)) || model?.hidden.value.has(name);
+      if (restricted || value !== this.#suggestionDraft) {
+        this.#suggestionPopup.close();
+      }
+    }));
+    this.onDisconnect(effect(() => {
       const model = this.model;
       const name = this.field;
       const state = model?.type.field(name) ? model.state(name).value : undefined;
@@ -130,10 +166,14 @@ export class Field extends BoundField {
     }));
     this.listen(this, "focusout", (event) => {
       const next = (event as FocusEvent).relatedTarget;
-      if (!(next instanceof Node && this.contains(next))) this.#revealed.value = false;
+      if (!(next instanceof Node && this.contains(next))) {
+        this.#revealed.value = false;
+        this.#suggestionPopup.close();
+      }
     });
     this.onDisconnect(() => {
       this.#revealed.value = false;
+      this.#suggestionPopup.close();
       // The detached element still owns its last rendered input.
       if (this.concealsValue() && !this.hasAttribute("data-value-hidden")) {
         const input = this.querySelector("input");
@@ -172,6 +212,10 @@ export class Field extends BoundField {
         warning = "Masked Field ignores multiline, rows and keyboard.";
       }
     }
+    if (!warning && this.suggestions !== undefined
+      && (this.masked || this.multiline || this.rows !== undefined || this.model && !suggestible(this.model.type.field(this.field)))) {
+      warning = "Field.suggestions needs unmasked single-line text.";
+    }
     if (warning && warning !== this.#maskWarning) console.warn(warning);
     this.#maskWarning = warning;
   }
@@ -184,6 +228,7 @@ export class Field extends BoundField {
     const bound = this.model !== undefined;
     const readOnly = this.#readonly.value || c.state.readOnly;
     const masked = this.#masked.value;
+    const multiline = this.#rows.value !== undefined || this.#multiline.value || isProse(c.meta);
     let text = this.#value.value;
     if (bound) {
       // While typing, a Decimal shows exactly what was typed, not padded to its scale.
@@ -209,13 +254,48 @@ export class Field extends BoundField {
         run: (opener) => this.#toggleReveal(opener),
       }));
     }
-    return inputView({ id: c.id, value: text, type, keyboard: masked ? "" : this.#keyboard.value || kind.inputmode || "",
+    const source = this.#suggestions.value;
+    const suggestions = source !== undefined && !readOnly && c.state.enabled && !masked && !multiline && (!bound || suggestible(c.meta))
+      ? this.#suggestionPopup.view(source, this, c.id, c.label, value => this.#chooseSuggestion(value)) : undefined;
+    if (suggestions) actions.push(fieldActionButton({
+      label: suggestions.combobox.open ? "Hide suggestions" : "Show suggestions",
+      icon: suggestionsIcon, controls: suggestions.combobox.listId, expanded: suggestions.combobox.open, tabIndex: -1,
+      run: () => {
+        this.#suggestionDraft = bound ? c.value : text;
+        this.focus();
+        suggestions.toggle();
+      },
+    }));
+    const input = inputView({ id: c.id, value: text, type, keyboard: masked ? "" : this.#keyboard.value || kind.inputmode || "",
       autocomplete: this.#autocomplete.value,
       ...(this.labelled ? {} : { label: c.label }), placeholder: this.#placeholder.value, readOnly, required: c.state.required,
-      disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(!masked && (this.#rows.value || this.#multiline.value || isProse(c.meta)) ? { rows: this.#rows.value ?? 2 } : {}),
-      actions,
-      input: (text) => { if (bound) this.write(parseInput(c.meta, text)); else this.#value.value = text; } });
+      disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(!masked && multiline ? { rows: this.#rows.value ?? 2 } : {}),
+      actions, combobox: suggestions?.combobox,
+      input: (text, event) => {
+        const value = bound ? parseInput(c.meta, text) : text;
+        this.#suggestionDraft = value;
+        if (bound) this.write(value);
+        else this.#value.value = text;
+        if (!this.#pickingSuggestion) suggestions?.input(event);
+      } });
+    return suggestions ? html`${input}${suggestions.popup}` : input;
   }
+
+  #chooseSuggestion(value: string): void {
+    const input = this.querySelector("input");
+    if (!input || input.disabled || input.readOnly || input.value === value) return;
+    this.#pickingSuggestion = true;
+    try {
+      input.value = value;
+      input.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertReplacementText", data: value }));
+    } finally {
+      this.#pickingSuggestion = false;
+    }
+  }
+}
+
+export function suggestible(field: ControlContext["meta"]): boolean {
+  return field?.type === "Edm.String" && !field.allowedValues && !isProse(field);
 }
 
 /** Long text (over 500 characters allowed) edits in a textarea that grows with it. */

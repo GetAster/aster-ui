@@ -1,6 +1,131 @@
 import { expect, test, type Page, type Locator } from "@playwright/test";
 import type { EditModel } from "@getaster/data";
 import type { Form } from "@getaster/elements";
+import type { RichTextField, RichTextSnapshot } from "@getaster/elements-preview/rich-text";
+
+type RangeTestField = RichTextField & { testSnapshot: RichTextSnapshot };
+
+test("rich text ranges target a snapshot of the editor document", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const field = document.createElement("aster-rich-text") as RichTextField;
+    field.id = "range-field";
+    field.settings = { label: "Range draft" };
+    field.formats = ["bold", "heading", "bulletList", "codeBlock", "image"];
+    field.attachments = { referenceSchemes: ["attachment"] };
+    field.value = '<h2>Check &amp; revise</h2><p>First 🚀 <strong>repeat</strong><br>after</p><p></p>'
+      + '<ul><li><p>Second repeat</p><ul><li><p>Nested</p></li></ul></li></ul>'
+      + '<p>before<img src="attachment:logo.png" alt="Logo">after</p><pre><code>  x\n y</code></pre>';
+    field.addEventListener("value-change", () => { field.dataset.changed = "yes"; });
+    document.body.prepend(field);
+  });
+  const field = page.locator("#range-field");
+  const textbox = field.getByRole("textbox", { name: "Range draft" });
+  await expect(textbox).toBeVisible();
+  const snapshot = await field.evaluate((element: RangeTestField) => {
+    element.testSnapshot = element.textSnapshot()!;
+    return { text: element.testSnapshot.text, frozen: Object.isFrozen(element.testSnapshot) };
+  });
+  expect(snapshot).toEqual({
+    text: "Check & revise\nFirst 🚀 repeat\nafter\n\nSecond repeat\nNested\nbefore\uFFFCafter\n  x\n y",
+    frozen: true,
+  });
+  const chosen = await field.evaluate((element: RangeTestField) => {
+    const snapshot = element.testSnapshot;
+    const split = snapshot.text.indexOf("🚀") + 1;
+    const from = snapshot.text.lastIndexOf("repeat");
+    return {
+      split: element.selectTextRange(snapshot, { from: split, to: split }),
+      foreign: element.selectTextRange({ text: snapshot.text }, { from, to: from + 6 }),
+      selected: element.selectTextRange(snapshot, { from, to: from + 6 }),
+    };
+  });
+  expect(chosen).toEqual({ split: false, foreign: false, selected: true });
+  await expect(textbox).toBeFocused();
+  await expect.poll(() => textbox.evaluate(node => {
+    const selection = document.getSelection()!;
+    const range = selection.getRangeAt(0);
+    return { text: selection.toString(), inItem: node.contains(range.startContainer)
+      && range.startContainer.parentElement?.closest("li")?.textContent?.startsWith("Second repeat") === true };
+  })).toEqual({ text: "repeat", inItem: true });
+  await expect(field).not.toHaveAttribute("data-changed");
+  await expect(field.getByRole("button", { name: "Undo" })).toBeDisabled();
+  await insertText(page, "changed");
+  await expect(textbox).toContainText("Second changed");
+  expect(await field.evaluate((element: RangeTestField) =>
+    element.selectTextRange(element.testSnapshot, { from: 0, to: 1 }))).toBe(false);
+  await field.getByRole("button", { name: "Undo" }).click();
+  await expect(textbox).toContainText("Second repeat");
+  const boundary = await field.evaluate((element: RangeTestField) => {
+    const snapshot = element.textSnapshot()!;
+    return {
+      undone: element.selectTextRange(element.testSnapshot, { from: 0, to: 1 }),
+      boundary: element.selectTextRange(snapshot, { from: 0, to: snapshot.text.indexOf("\n") }),
+    };
+  });
+  expect(boundary).toEqual({ undone: false, boundary: true });
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe("Check & revise");
+  expect(await field.evaluate((element: RichTextField) => {
+    const snapshot = element.textSnapshot()!;
+    const from = snapshot.text.indexOf("\uFFFC") + 1;
+    return element.selectTextRange(snapshot, { from, to: from + 5 });
+  })).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.getSelection()?.toString())).toBe("after");
+
+  const rebuilt = await field.evaluate((element: RangeTestField) => {
+    element.testSnapshot = element.textSnapshot()!;
+    element.attachments = { referenceSchemes: ["attachment"] };
+    return element.selectTextRange(element.testSnapshot, { from: 0, to: 1 });
+  });
+  expect(rebuilt).toBe(false);
+  await expect.poll(() => field.evaluate((element: RangeTestField) => {
+    const fresh = element.textSnapshot();
+    return Boolean(fresh && fresh !== element.testSnapshot && !element.selectTextRange(element.testSnapshot, { from: 0, to: 1 }));
+  })).toBe(true);
+});
+
+test("rich text range navigation reveals a caret inside a scrolling modal", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await page.evaluate(async () => {
+    await import("/lib/aster-ui-rich-text.js" as string);
+    const dialog = document.createElement("dialog");
+    dialog.id = "range-dialog";
+    dialog.style.cssText = "width: 400px; height: 180px; overflow: auto;";
+    const field = document.createElement("aster-rich-text") as RichTextField;
+    field.settings = { label: "Modal draft", readOnly: true };
+    field.value = Array.from({ length: 60 }, (_, index) => `<p>Paragraph ${index + 1}</p>`).join("");
+    const reveal = document.createElement("button");
+    reveal.textContent = "Reveal last paragraph";
+    reveal.addEventListener("click", () => {
+      const snapshot = field.textSnapshot()!;
+      const from = snapshot.text.lastIndexOf("Paragraph 60");
+      dialog.dataset.revealed = String(field.selectTextRange(snapshot, { from, to: from }));
+    });
+    dialog.append(reveal, field);
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  const dialog = page.locator("#range-dialog");
+  const input = dialog.getByRole("textbox", { name: "Modal draft" });
+  await expect(input).toBeVisible();
+  await dialog.getByRole("button", { name: "Reveal last paragraph" }).press("Enter");
+  await expect(dialog).toHaveAttribute("data-revealed", "true");
+  await expect(input).toBeFocused();
+  await expect.poll(() => input.evaluate(element => {
+    const selection = document.getSelection();
+    const last = element.querySelector("p:last-child");
+    return selection?.isCollapsed === true && last?.contains(selection.anchorNode) === true;
+  })).toBe(true);
+  await expect.poll(() => dialog.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  expect(await dialog.locator("aster-rich-text").evaluate((element: RichTextField) => {
+    const snapshot = element.textSnapshot()!;
+    element.settings = { ...element.settings, disabled: true };
+    const disabled = element.selectTextRange(snapshot, { from: 0, to: 0 });
+    element.remove();
+    return { disabled, detached: element.selectTextRange(snapshot, { from: 0, to: 0 }) };
+  })).toEqual({ disabled: false, detached: false });
+});
 
 
 /**

@@ -4,6 +4,27 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## Unreleased
+
+### Added
+
+- Field and Form accept optional suggestions for free-text fields. Supply
+  a string list or a PickerOptions source, then let users pick a suggestion
+  or enter any text accepted by the field's validation.
+- The preview rich text editor can select and reveal a range reported
+  by a validator or search over its current text snapshot.
+
+### Changed
+
+- Picker columns now format timestamps and other typed values using shared
+  field formatting. Configure per-field or semantic-type overrides through
+  `PickerOptions` using the same `fieldPresentation` map as Grid and Form.
+
+### Fixed
+
+- Replacing a rich text editor's attachment settings now immediately applies
+  the new policy and expires text snapshots from the previous editor.
+
 ## 0.5.94
 
 The rich text editor and Markdown reader now support links and images,

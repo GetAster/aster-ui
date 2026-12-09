@@ -3,6 +3,7 @@ import { html, svg, nothing } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
 import type { mountWordgard } from "./wordgard.ts";
+import type { RichTextRange, RichTextSnapshot } from "./ranges.ts";
 import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
 import { isRichTextToggle, richTextFormats } from "./settings.ts";
 import { attachmentConfig, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
@@ -11,6 +12,7 @@ import type { AttachmentStatus } from "./media.ts";
 export type { RichTextAttachments, RichTextReferenceKind, RichTextReferencePolicy, RichTextResolveContext, RichTextUploadContext } from "./references.ts";
 export { RichMarkdown } from "./reader.ts";
 export type { RichTextFormat, RichTextSettings } from "./settings.ts";
+export type { RichTextRange, RichTextSnapshot } from "./ranges.ts";
 export { describeRichText } from "./description.ts";
 export { markdownToHtml, markdownToRichHtml, richHtmlToMarkdown } from "./markdown.ts";
 
@@ -95,6 +97,22 @@ export class RichTextField extends AsterElement {
     else super.focus(options);
   }
 
+  /** Returns a plain-text snapshot of the currently loaded editor document. */
+  textSnapshot(): RichTextSnapshot | undefined {
+    return this.#currentEditor()?.textSnapshot();
+  }
+
+  /** Focuses and reveals a range from the current snapshot. Equal offsets place the caret. */
+  selectTextRange(snapshot: RichTextSnapshot, range: RichTextRange): boolean {
+    return this.#currentEditor()?.selectTextRange(snapshot, range) ?? false;
+  }
+
+  #currentEditor(): ReturnType<typeof mountWordgard> | undefined {
+    if (!this.isConnected || this.#settings.peek().disabled || this.#loadedValue !== this.#value.peek()
+      || this.#loadedFormats !== this.#formats.peek() || this.#loadedAttachments !== this.#attachments.peek()) return undefined;
+    return this.#editor;
+  }
+
   override disconnectedCallback(): void {
     this.#editor?.destroy();
     this.#editor = undefined;
@@ -121,6 +139,7 @@ export class RichTextField extends AsterElement {
     const preferred = this.#toolbarStop.value;
     const stop = enabled.includes(preferred) ? preferred : enabled[0];
     this.#value.value;
+    this.#attachments.value;
     return html`<div class="aster-rich-text" ?data-invalid=${invalid} ?data-disabled=${disabled}>
       ${!readOnly && !disabled ? html`
         <div class="aster-rich-text-actions" role="toolbar" aria-label="Text formatting" aria-keyshortcuts="Alt+F10"

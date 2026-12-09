@@ -3,13 +3,14 @@ import { serialize, type ChangeSet } from "wordgard/doc";
 import { Wordgard } from "wordgard/editor";
 import { history, undo, redo, undoDepth, redoDepth } from "wordgard/history";
 import { blockDoc, blockquote, bulletList, code, codeBlock, emphasis, heading, lineBreak, orderedList, paragraph, strikethrough, strong } from "wordgard/schema";
-import { GardState } from "wordgard/state";
+import { GardSelection, GardState } from "wordgard/state";
 import { Heading, Paragraph } from "wordgard/types";
 import { editorHtml } from "./html.ts";
 import { richMedia, type AttachmentStatus } from "./media.ts";
 import type { RichTextAttachments, RichTextReferenceKind } from "./references.ts";
 import { isRichTextToggle } from "./settings.ts";
 import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
+import { captureText, textBoundary, type RichTextRange, type RichTextSnapshot } from "./ranges.ts";
 
 const toggles = {
   bold: { extension: strong, button: strong.button },
@@ -63,6 +64,7 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
   const field = GardState.Compartment.define("aster-field");
   const enabledToggles = enabled.filter(isRichTextToggle);
   const media = richMedia(enabled, policy, report, reportFailures);
+  let projection: ReturnType<typeof captureText> | undefined;
   const update = (state: GardState) => {
     const block = state.sel.head.parent.node;
     updateToolbar({
@@ -90,6 +92,7 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
       Wordgard.transactionListener.of((transactions, view) => {
         media.changed(transactions);
         if (transactions.some(transaction => transaction.docChanged)) {
+          projection = undefined;
           const doc = view.state.doc;
           // Empty paragraphs at the end carry no content; Firefox leaves one after a code block.
           const value = serialize(doc).toHTML();
@@ -127,6 +130,19 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
   return {
     focus: () => editor.focus(),
     hasFocus: () => editor.hasFocus,
+    textSnapshot: () => (projection ??= captureText(editor.state.doc)).snapshot,
+    selectTextRange: (snapshot: RichTextSnapshot, range: RichTextRange): boolean => {
+      if (!projection || projection.snapshot !== snapshot || !range) return false;
+      const { from, to } = range;
+      if (from > to || !textBoundary(snapshot.text, from) || !textBoundary(snapshot.text, to)) return false;
+      const anchor = projection.positions[from], head = projection.positions[to];
+      if (anchor === undefined || head === undefined) return false;
+      editor.focus();
+      if (!host.isConnected || !editor.hasFocus || projection?.snapshot !== snapshot) return false;
+      const selection = GardSelection.range(anchor, head);
+      editor.dispatch({ selection, effects: Wordgard.scrollIntoView(selection) });
+      return true;
+    },
     configure: (settings: RichTextSettings) => {
       if (settings.disabled || settings.readOnly) media.cancel();
       editor.dispatch({ effects: field.reconfigure(fieldState(settings)) });

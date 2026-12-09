@@ -58,6 +58,40 @@ To register the component in a YAML composition, use
 `compositeElement(RichTextField)` in the host registry. The package exposes
 the settings and formats contract through that registration.
 
+## Select and reveal text
+
+Use `textSnapshot()` to get the plain text of the loaded editor and keep
+the returned object with a search or validation request. The snapshot is
+frozen. Pass the same object and a half-open range to
+`selectTextRange(snapshot, { from, to })`. The editor focuses and scrolls
+the selection into view. Equal endpoints place the caret.
+
+```ts
+const snapshot = editor.textSnapshot();
+if (snapshot) {
+  const finding = await validate(snapshot.text);
+  if (finding) editor.selectTextRange(snapshot, finding.range);
+}
+```
+
+Offsets count UTF-16 code units, like JavaScript string indexes. The
+projection preserves text whitespace, inserts a newline for each hard
+line break and between adjacent text blocks, and represents each image
+with U+FFFC. Empty text blocks count in that sequence. A boundary before a
+block separator is the preceding block's end, and a boundary after it is
+the next block's start. Picture alt text, visual list numbering and
+attachment references are outside the projection. The saved HTML and its
+Markdown conversion each have their own offsets.
+
+`textSnapshot()` returns `undefined` before the editor is ready or when
+it is disabled or disconnected. `selectTextRange()` returns `false` if
+the editor is unavailable, the range is invalid, or the snapshot is from
+another field or an older document. Out-of-bounds offsets, reversed ranges
+and boundaries inside a surrogate pair are invalid. An offset can still
+split a grapheme cluster. Editing, undo, replacing the value, and rebuilding
+the editor after a format or attachment-policy change expire its snapshots.
+Selection works in read-only mode. It leaves the field value, change
+events and undo history untouched.
 
 ## Links and attachments
 
