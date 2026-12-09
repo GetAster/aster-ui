@@ -86,10 +86,19 @@ test("rich attachments preserve references and keep previews out of the draft", 
   await expect(image).toHaveAttribute("src", /^blob:/);
   expect(await page.evaluate(() => (window as any).attachmentTest.calls.resolutions)).toBe(1);
 
+  await editor.focus();
+  await editor.evaluate(node => {
+    const paragraph = node.querySelector("p")!;
+    const end = paragraph.childNodes.length;
+    document.getSelection()!.setBaseAndExtent(paragraph, end, paragraph, end);
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await field.getByRole("button", { name: "Insert or edit image" }).click();
   await expect(page.getByRole("dialog", { name: "Image" })).toBeVisible();
   await page.getByLabel("Upload files").setInputFiles({ name: "notes.log", mimeType: "text/plain", buffer: Buffer.from("log") });
   await expect.poll(() => field.evaluate(element => (element as any).value)).toContain("attachment:notes.log");
+  await expect(editor.locator("p")).toHaveCount(2);
+  await expect(editor.locator("p").last().getByRole("link", { name: "notes.log" })).toBeVisible();
   await editor.evaluate(node => {
     const data = new DataTransfer();
     data.items.add(new File(["log"], "reject.log", { type: "text/plain" }));
@@ -129,6 +138,114 @@ test("rich attachments preserve references and keep previews out of the draft", 
   expect(errors).toEqual([]);
 });
 
+test("uploaded images split a list paragraph and keep failed previews visible", async ({ page }) => {
+  await page.goto("/playground/rich-text.html");
+  await expect(page.getByRole("textbox", { name: "Customer request draft" })).toBeVisible();
+  await page.evaluate(async () => {
+    const lib = await import("/lib/aster-ui-rich-text.js" as string);
+    const editor = document.createElement("aster-rich-text");
+    const preview = document.createElement("aster-rich-markdown");
+    const policy = {
+      referenceSchemes: ["attachment"],
+      upload: async (file: File) => "attachment:" + file.name,
+      resolve: () => new Promise<Blob>((_resolve, reject) => {
+        ((window as any).imageRejections ??= []).push(reject);
+      }),
+    };
+    const value = '<ol start="3"><li><p>Before <strong>AB</strong> after</p></li><li><p>Last</p></li></ol>';
+    Object.assign(editor, { id: "split-draft", value, formats: ["bold", "orderedList", "image", "link"], attachments: policy });
+    Object.assign(preview, { id: "image-reader", value: "![screen.png](attachment:screen.png) ![Copy](attachment:screen.png)", attachments: policy });
+    document.body.replaceChildren(editor, preview);
+    (window as any).splitDraft = { lib, policy, value };
+  });
+  const field = page.locator("#split-draft");
+  const textbox = field.getByRole("textbox");
+  await textbox.focus();
+  await textbox.evaluate(node => {
+    const text = node.querySelector("strong")!.firstChild!;
+    document.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+  });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const pasteFile = async (name: string, mimeType: string) => textbox.evaluate((node, { name, mimeType }) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["synthetic"], name, { type: mimeType }));
+    const event = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    if (!event.clipboardData?.files.length) Object.defineProperty(event, "clipboardData", { value: data });
+    node.dispatchEvent(event);
+  }, { name, mimeType });
+  await pasteFile("screen.png", "image/png");
+  const paragraphs = textbox.locator("li").first().locator("p");
+  await expect(paragraphs).toHaveCount(3);
+  await expect(paragraphs.first()).toHaveText("Before A");
+  await expect(paragraphs.last()).toHaveText("B after");
+  await expect(textbox.locator("li")).toHaveCount(2);
+  await expect(textbox.locator("ol")).toHaveAttribute("start", "3");
+  await expect(paragraphs.nth(1)).toContainText("screen.png");
+  await expect(paragraphs.nth(1)).toContainText("Loading image");
+  const reader = page.locator("#image-reader");
+  await expect(reader).toContainText("Loading image");
+  await page.evaluate(() => {
+    for (const reject of (window as any).imageRejections) reject(new Error("File removed"));
+  });
+  await expect(paragraphs.nth(1)).toContainText("Image unavailable");
+  await expect(paragraphs.nth(1)).toContainText("screen.png");
+  await expect(reader).toContainText("Image unavailable");
+  await expect(field.getByRole("status")).toContainText("1 image could not be loaded.");
+  await expect(reader.getByRole("status")).toContainText("2 images could not be loaded.");
+
+  const roundTrip = await field.evaluate(element => {
+    const { lib, policy } = (window as any).splitDraft;
+    const formats = (element as any).formats;
+    const markdown = lib.richHtmlToMarkdown((element as any).value, policy);
+    return {
+      markdown,
+      html: lib.markdownToRichHtml(markdown, formats, policy),
+      statusInset: Math.round(element.querySelector("[role=status]")!.getBoundingClientRect().left - element.getBoundingClientRect().left),
+    };
+  });
+  expect(roundTrip.markdown).toContain("   ![screen.png](attachment:screen.png)");
+  expect(roundTrip.html).toContain('<ol start="3">');
+  expect(roundTrip.html.match(/<li>/g)).toHaveLength(2);
+  expect(roundTrip.statusInset).toBeGreaterThan(6);
+
+  await field.getByRole("button", { name: "Undo" }).click();
+  await expect(textbox.locator("li").first().locator("p")).toHaveCount(1);
+  await field.getByRole("button", { name: "Redo" }).click();
+  await expect(paragraphs).toHaveCount(3);
+
+  const placeCaret = async (selector: string, atEnd: boolean) => {
+    await textbox.focus();
+    await textbox.evaluate((node, { selector, atEnd }) => {
+      const target = node.querySelector(selector)!;
+      const range = document.createRange();
+      range.selectNodeContents(target);
+      range.collapse(!atEnd);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+    }, { selector, atEnd });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  };
+  await placeCaret("li:first-child p:last-child", true);
+  await pasteFile("first.log", "text/plain");
+  await expect(textbox.getByRole("link", { name: "first.log" })).toBeVisible();
+  await placeCaret("li:first-child p:last-child", true);
+  await pasteFile("second.log", "text/plain");
+  await expect(paragraphs.last()).toHaveText("B after first.log second.log");
+
+  await field.evaluate(element => {
+    Object.assign(element, { formats: ["heading", "codeBlock", "image"], value: "<h2>Heading</h2><pre>log content</pre>" });
+  });
+  await expect(textbox.getByRole("heading", { name: "Heading" })).toBeVisible();
+  await placeCaret("h2", false);
+  await pasteFile("after-heading.png", "image/png");
+  await expect(textbox.locator("h2 + p")).toContainText("after-heading.png");
+  await placeCaret("pre", false);
+  await pasteFile("after-code.png", "image/png");
+  await expect(textbox.locator("pre + p")).toContainText("after-code.png");
+  await expect(textbox.locator("pre")).toHaveText("log content");
+});
+
 test("attachments respect editor lifetime and keep remote and embedded media inert", async ({ page }) => {
   await page.goto("/playground/rich-text.html");
   await expect(page.getByRole("textbox", { name: "Customer request draft" })).toBeVisible();
@@ -164,7 +281,13 @@ test("attachments respect editor lifetime and keep remote and embedded media ine
   });
   expect(await drop()).toBe(true);
   await expect(field.getByRole("status")).toContainText("40%");
-  await expect(field.getByRole("button", { name: "Cancel uploads" })).toBeVisible();
+  await page.setViewportSize({ width: 375, height: 760 });
+  await page.emulateMedia({ forcedColors: "active" });
+  const cancel = field.getByRole("button", { name: "Cancel uploads" });
+  await expect(cancel).toBeVisible();
+  await editor.focus();
+  await editor.press("Tab");
+  await expect(cancel).toBeFocused();
   await field.evaluate(element => { (element as any).value = "<p>Replacement</p>"; });
   await expect(editor).toContainText("Replacement");
   const stopped = await page.evaluate(() => {

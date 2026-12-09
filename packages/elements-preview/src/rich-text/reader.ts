@@ -1,9 +1,10 @@
 import { AsterElement, compositeTypes as t, define, type View } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
+import { imagePreview, imageFailureMessage, ImagePreviewFailures } from "./image-preview.ts";
 import { markdownReaderHtml } from "./markdown.ts";
 import { openAttachment, ReferencePreviews } from "./previews.ts";
-import { attachmentConfig, type RichTextAttachments } from "./references.ts";
+import { attachmentConfig, referenceType, type RichTextAttachments } from "./references.ts";
 
 /** Displays Markdown with optional authenticated attachment resolution. */
 export class RichMarkdown extends AsterElement {
@@ -12,9 +13,11 @@ export class RichMarkdown extends AsterElement {
 
   readonly #value = this.prop("");
   readonly #attachments = this.prop<RichTextAttachments | undefined>(undefined);
+  readonly #failedImages = this.prop(0);
   readonly #status = this.prop<string | undefined>(undefined);
   readonly #readyLink = this.prop<string | undefined>(undefined);
   #previews: ReferencePreviews | undefined;
+  #failures: ImagePreviewFailures | undefined;
   #shown: string | undefined;
   #policy: RichTextAttachments | undefined;
 
@@ -27,8 +30,9 @@ export class RichMarkdown extends AsterElement {
   }
 
   protected render(): View {
+    const status = [this.#status.value, imageFailureMessage(this.#failedImages.value)].filter(Boolean).join(" ");
     return html`<div class="aster-rich-markdown-content" @click=${this.#open}>${unsafeHTML(markdownReaderHtml(this.value, this.attachments))}</div>
-      <div class="aster-rich-text-status" role="status">${this.#status.value ?? ""}${this.#readyLink.value ? html` <a href=${this.#readyLink.value} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>`;
+      <div class="aster-rich-text-status" role="status">${status}${this.#readyLink.value ? html` <a href=${this.#readyLink.value} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>`;
   }
 
   protected override updated(): void {
@@ -41,29 +45,30 @@ export class RichMarkdown extends AsterElement {
     this.#status.value = undefined;
     this.#readyLink.value = undefined;
     const previews = this.#previews = new ReferencePreviews(policy);
+    this.#failedImages.value = 0;
+    this.#failures?.dispose();
+    const failures = this.#failures = new ImagePreviewFailures(count => { this.#failedImages.value = count; });
     for (const placeholder of this.querySelectorAll<HTMLElement>("[data-image-reference]")) {
-      placeholder.textContent = placeholder.dataset.imageAlt || "Image";
-      const reference = placeholder.dataset.imageReference;
-      if (!reference || !policy?.resolve) continue;
-      void previews.acquire(reference, "image").url.then(url => {
-        if (previews !== this.#previews) return;
-        const image = this.ownerDocument.createElement("img");
-        image.alt = placeholder.dataset.imageAlt ?? "";
-        image.referrerPolicy = "no-referrer";
-        image.addEventListener("error", () => {
-          if (previews !== this.#previews) return;
-          placeholder.textContent = image.alt || "Image";
-          this.#status.value = "This attachment could not be opened.";
+      const reference = placeholder.dataset.imageReference ?? "";
+      const preview = imagePreview(placeholder, placeholder.dataset.imageAlt ?? "", failed => failures.set(placeholder, failed));
+      const kind = referenceType(reference, "image", policy);
+      if (kind === "public" && policy?.remoteImages) {
+        preview.loading();
+        preview.show(reference);
+      } else if (kind === "application" && policy?.resolve) {
+        preview.loading();
+        void previews.acquire(reference, "image").url.then(url => {
+          if (previews === this.#previews) preview.show(url);
+        }, () => {
+          if (previews === this.#previews) preview.fail();
         });
-        image.src = url;
-        placeholder.replaceChildren(image);
-      }, () => {
-        if (previews === this.#previews) this.#status.value = "This attachment could not be opened.";
-      });
+      }
     }
   }
 
   override disconnectedCallback(): void {
+    this.#failures?.dispose();
+    this.#failures = undefined;
     this.#previews?.dispose();
     this.#previews = undefined;
     super.disconnectedCallback();

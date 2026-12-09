@@ -59,10 +59,10 @@ function fieldState(settings: RichTextSettings): GardState.Extension {
 
 export function mountWordgard(host: HTMLElement, value: string, settings: RichTextSettings, enabled: readonly RichTextFormat[],
   change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void,
-  policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void) {
+  policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void) {
   const field = GardState.Compartment.define("aster-field");
   const enabledToggles = enabled.filter(isRichTextToggle);
-  const media = richMedia(enabled, policy, report);
+  const media = richMedia(enabled, policy, report, reportFailures);
   const update = (state: GardState) => {
     const block = state.sel.head.parent.node;
     updateToolbar({

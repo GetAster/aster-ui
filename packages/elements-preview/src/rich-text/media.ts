@@ -1,7 +1,9 @@
-import { Leaf, Slice, type ChangeSet } from "wordgard/doc";
+import { Leaf, Plot, Slice, type ChangeSet, type Token } from "wordgard/doc";
 import { Decoration, Widget, Wordgard } from "wordgard/editor";
+import { history } from "wordgard/history";
 import { GardState, type Transaction } from "wordgard/state";
-import { Image, ImageAlt, Link } from "wordgard/types";
+import { Image, ImageAlt, Link, Paragraph } from "wordgard/types";
+import { imagePreview, ImagePreviewFailures } from "./image-preview.ts";
 import { openAttachment, ReferencePreviews } from "./previews.ts";
 import { isRaster, referenceType, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
 import type { RichTextFormat } from "./settings.ts";
@@ -30,15 +32,20 @@ function labelOfImage(leaf: { readonly marks: readonly { readonly type: unknown;
 }
 
 export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAttachments | undefined,
-  report: (status: AttachmentStatus) => void) {
+  report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void) {
   const previews = new ReferencePreviews(policy);
   const images = formats.includes("image");
   const links = formats.includes("link");
   const jobs = new Map<AbortController, Anchor>();
-  const views = new WeakMap<Element, ReturnType<ReferencePreviews["acquire"]>>();
+  const views = new WeakMap<HTMLElement, ReturnType<ReferencePreviews["acquire"]>>();
+  const imageViews = new WeakMap<HTMLElement, ReturnType<typeof imagePreview>>();
+  let disposed = false;
+  const failures = new ImagePreviewFailures(reportFailures);
   let dialogAnchor: Anchor | undefined;
 
-  const status = (message: string, href?: string) => report({ message, busy: jobs.size > 0, ...(href ? { href } : {}) });
+  const status = (message: string, href?: string) => {
+    if (!disposed) report({ message, busy: jobs.size > 0, ...(href ? { href } : {}) });
+  };
   const imageView = Widget.define<{ reference: string; alt: string }>({
     eq: (left, right) => left.reference === right.reference && left.alt === right.alt,
     render(value, editor) {
@@ -52,29 +59,34 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
         link.textContent = value.alt || "Image";
         return link;
       }
-      const image = document.createElement("img");
-      image.alt = value.alt;
-      image.referrerPolicy = "no-referrer";
-      image.addEventListener("error", () => {
-        if (image.isConnected) status(attachmentError);
-      });
-      if (kind === "public") image.src = value.reference;
-      return image;
+      const container = document.createElement("span");
+      imageViews.set(container, imagePreview(container, value.alt, failed => failures.set(container, failed)));
+      return container;
     },
     connect(value, node) {
-      if (!(node instanceof HTMLImageElement) || referenceType(value.reference, "image", policy) !== "application" || !policy?.resolve) return;
-      const view = previews.acquire(value.reference, "image");
-      views.set(node, view);
-      void view.url.then(url => {
-        if (views.get(node) === view) node.src = url;
-      }, () => {
-        if (views.get(node) === view) status(attachmentError);
-      });
+      if (!(node instanceof HTMLElement)) return;
+      const preview = imageViews.get(node);
+      const kind = referenceType(value.reference, "image", policy);
+      if (!preview) return;
+      if (kind === "public") {
+        preview.loading();
+        preview.show(value.reference);
+      } else if (kind === "application" && policy?.resolve) {
+        preview.loading();
+        const view = previews.acquire(value.reference, "image");
+        views.set(node, view);
+        void view.url.then(url => {
+          if (!disposed && views.get(node) === view) preview.show(url);
+        }, () => {
+          if (!disposed && views.get(node) === view) preview.fail();
+        });
+      }
     },
     disconnect(_value, node) {
-      if (!(node instanceof Element)) return;
+      if (!(node instanceof HTMLElement)) return;
       views.get(node)?.release();
       views.delete(node);
+      imageViews.get(node)?.reset();
     },
   });
 
@@ -99,12 +111,48 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
     return found;
   };
 
-  const insertItems = (editor: Wordgard, at: Anchor, items: readonly MediaItem[]): void => {
-    const nodes = items.flatMap((item, index) => [
-      ...(index ? [Leaf.text(" ")] : []),
-      item.kind === "image" ? Image.of(item.reference, [ImageAlt.of(item.label)]) : Leaf.text(item.label || item.reference, [Link.of(item.reference)]),
-    ]);
-    editor.dispatch({ changes: { ...at, insert: nodes, fit: true }, userEvent: "input.attachment" });
+  const mediaLeaf = (item: MediaItem): Leaf => item.kind === "image"
+    ? Image.of(item.reference, [ImageAlt.of(item.label)])
+    : Leaf.text(item.label || item.reference, [Link.of(item.reference)]);
+
+  const textLinks = (items: readonly MediaItem[]): Leaf[] => items.flatMap((item, index) =>
+    index ? [Leaf.text(" "), mediaLeaf(item)] : [mediaLeaf(item)]);
+
+  const insertUploads = (editor: Wordgard, at: Anchor, items: readonly MediaItem[]): void => {
+    const { doc } = editor.state;
+    const start = doc.resolve(at.from);
+    const block = start.textblockParent;
+    const hasImages = items.some(item => item.kind === "image");
+    const imageOnlyBlock = block?.node.type === Paragraph.type && block.node.content.length > 0
+      && block.node.content.every(node => node.type === Image);
+    let range = at;
+    let insert: Token[];
+    if (hasImages || imageOnlyBlock) {
+      // Keep an uploaded image out of headings and code blocks.
+      if (block && block.node.type !== Paragraph.type) {
+        const after = Math.max(at.to, block.end + 1);
+        range = { from: after, to: after };
+      }
+      insert = [];
+      let links: MediaItem[] = [];
+      for (const item of items) {
+        if (item.kind === "link") {
+          links.push(item);
+          continue;
+        }
+        if (links.length) insert.push(Paragraph, ...textLinks(links), Plot.End);
+        links = [];
+        insert.push(Paragraph, mediaLeaf(item), Plot.End);
+      }
+      if (links.length) insert.push(Paragraph, ...textLinks(links), Plot.End);
+    } else {
+      const before = start.nodeBefore;
+      const after = doc.resolve(at.to).nodeAfter;
+      insert = textLinks(items);
+      if (before?.type === Image || before?.isText && /\S$/u.test(String(before.tag.param))) insert.unshift(Leaf.text(" "));
+      if (after?.type === Image || after?.isText && /^\S/u.test(String(after.tag.param))) insert.push(Leaf.text(" "));
+    }
+    editor.dispatch({ changes: { ...range, insert, fit: true }, annotations: history.isolate.of(true), userEvent: "input.attachment" });
   };
 
   const upload = async (editor: Wordgard, files: readonly File[], at: Anchor): Promise<void> => {
@@ -139,7 +187,7 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
     }));
     if (!jobs.delete(controller) || !editor.editable) return;
     const items = results.filter(item => item !== undefined);
-    if (items.length) insertItems(editor, at, items);
+    if (items.length) insertUploads(editor, at, items);
     status(rejection ?? (jobs.size ? "Uploading attachments…" : "Attachments added."));
   };
 
@@ -227,7 +275,7 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
       const selectedText = at.from < at.to ? Slice.get(editor.state.doc, at.from, at.to).textContent() : undefined;
       if (item.kind === "link" && selectedText !== undefined && (!item.label || selectedText === item.label))
         editor.dispatch({ changes: { ...at, add: Link.of(item.reference) }, userEvent: "input.link" });
-      else insertItems(editor, at, [item]);
+      else editor.dispatch({ changes: { ...at, insert: [mediaLeaf(item)], fit: true }, userEvent: "input.attachment" });
       return true;
     },
     upload(editor: Wordgard, files: readonly File[]): void {
@@ -244,8 +292,10 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
       status("Uploads cancelled.");
     },
     dispose(): void {
+      disposed = true;
       for (const controller of jobs.keys()) controller.abort();
       jobs.clear();
+      failures.dispose();
       previews.dispose();
     },
   };

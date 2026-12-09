@@ -6,6 +6,7 @@ import type { mountWordgard } from "./wordgard.ts";
 import type { RichTextAction, RichTextFormat, RichTextSettings, RichTextToggle, RichTextToolbar } from "./settings.ts";
 import { isRichTextToggle, richTextFormats } from "./settings.ts";
 import { attachmentConfig, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
+import { imageFailureMessage } from "./image-preview.ts";
 import type { AttachmentStatus } from "./media.ts";
 export type { RichTextAttachments, RichTextReferenceKind, RichTextReferencePolicy, RichTextResolveContext, RichTextUploadContext } from "./references.ts";
 export { RichMarkdown } from "./reader.ts";
@@ -58,6 +59,7 @@ export class RichTextField extends AsterElement {
     this.#styleMenu.value = element instanceof Menu ? element : undefined;
   };
   readonly #attachments = this.prop<RichTextAttachments | undefined>(undefined);
+  readonly #failedImages = this.prop(0);
   readonly #attachmentStatus = this.prop<AttachmentStatus | undefined>(undefined);
   readonly #referenceDialog = this.prop<ReferenceDialog | undefined>(undefined);
   #loadedAttachments: RichTextAttachments | undefined;
@@ -109,6 +111,7 @@ export class RichTextField extends AsterElement {
     const references = formats.filter((name): name is RichTextReferenceKind => name === "image" || name === "link");
     const dialog = this.#referenceDialog.value;
     const attachmentStatus = this.#attachmentStatus.value;
+    const status = [attachmentStatus?.message, imageFailureMessage(this.#failedImages.value)].filter(Boolean).join(" ");
     const hasClear = formats.some(name => ["bold", "italic", "strikethrough", "inlineCode"].includes(name));
     const enabled: ToolbarControl[] = unavailable ? [] : [
       ...(toolbar.canUndo ? ["undo" as const] : []), ...(toolbar.canRedo ? ["redo" as const] : []),
@@ -139,8 +142,10 @@ export class RichTextField extends AsterElement {
         .content=${dialog ? keyed(dialog, this.#referenceForm(dialog)) : nothing}
         @close=${() => { this.#referenceDialog.value = undefined; this.#editor?.closeMedia(); }}>
       </aster-dialog>` : nothing}
-      <div class="aster-rich-text-status" role="status">${attachmentStatus?.message ?? ""}${attachmentStatus?.href ? html` <a href=${attachmentStatus.href} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>
-      ${attachmentStatus?.busy ? html`<aster-button .label=${"Cancel uploads"} @click=${() => this.#editor?.cancelUploads()}></aster-button>` : nothing}
+      <div class="aster-rich-text-feedback">
+        <div class="aster-rich-text-status" role="status">${status}${attachmentStatus?.href ? html` <a href=${attachmentStatus.href} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>
+        ${attachmentStatus?.busy ? html`<aster-button .label=${"Cancel uploads"} @click=${() => this.#editor?.cancelUploads()}></aster-button>` : nothing}
+      </div>
       ${this.#failed.value ? html`<p class="aster-rich-text-error" role="alert">The rich text editor could not load.</p>` : nothing}
     </div>`;
   }
@@ -262,6 +267,7 @@ export class RichTextField extends AsterElement {
       const hadFocus = this.#editor?.hasFocus() || document.activeElement === this;
       this.#editor?.destroy();
       this.#attachmentStatus.value = undefined;
+      this.#failedImages.value = 0;
       this.querySelector<Dialog>(".aster-rich-text-reference-dialog")?.close();
       this.#editor = this.#module.mountWordgard(host, value, settings, formats, next => {
         const { disabled, readOnly } = this.#settings.peek();
@@ -274,7 +280,7 @@ export class RichTextField extends AsterElement {
         const previous = this.#toolbar.peek();
         if (previous.heading !== toolbar.heading || previous.canUndo !== toolbar.canUndo || previous.canRedo !== toolbar.canRedo
           || previous.canClear !== toolbar.canClear || !sameFormats(previous.active, toolbar.active)) this.#toolbar.value = toolbar;
-      }, attachments, status => { this.#attachmentStatus.value = status; });
+      }, attachments, status => { this.#attachmentStatus.value = status; }, count => { this.#failedImages.value = count; });
       if (hadFocus && !settings.disabled) this.#editor.focus();
       this.#loadedValue = value;
       this.#loadedFormats = formats;

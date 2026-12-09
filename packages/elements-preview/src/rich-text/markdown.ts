@@ -19,9 +19,8 @@ function parser(mode: "editor" | "reader" | "text", policy?: RichTextReferencePo
         const kind = referenceType(token.href, "image", policy);
         if (!kind || mode === "text") return alt;
         const reference = escape(token.href);
-        if (mode === "editor" || kind === "public" && policy?.remoteImages)
-          return `<img src="${reference}" alt="${alt}"${mode === "reader" ? ' referrerpolicy="no-referrer"' : ""}>`;
-        if (kind === "public") return `<a href="${reference}" target="_blank" rel="noopener noreferrer">${alt || "Image"}</a>`;
+        if (mode === "editor") return `<img src="${reference}" alt="${alt}">`;
+        if (kind === "public" && !policy?.remoteImages) return `<a href="${reference}" target="_blank" rel="noopener noreferrer">${alt || "Image"}</a>`;
         return `<span data-image-reference="${reference}" data-image-alt="${alt}">${alt || "Image"}</span>`;
       },
       link(token) {

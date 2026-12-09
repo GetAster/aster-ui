@@ -98,7 +98,11 @@ composition host.
 The upload callback receives files from the picker, paste and drop. Report
 progress from 0 to 100 and use the abort signal for cancellation. Files from
 one paste, drop or picker selection are inserted in order once that group
-finishes. Reject a file with a message suitable for the author. PNG, JPEG, GIF, WebP and AVIF
+finishes. Each uploaded image gets its own paragraph. The editor preserves
+surrounding text and keeps the paragraph inside its list item or quotation.
+An upload from a heading or code block inserts the image after that block
+and keeps any selected text in place.
+File links get spaces where they meet adjacent text or links. Reject a file with a message suitable for the author. PNG, JPEG, GIF, WebP and AVIF
 files can become inline images when enabled. Other accepted files need
 `link`. The server should verify content and access regardless of the MIME
 type supplied by the browser. Pasted HTML images carrying data or blob URLs
@@ -111,6 +115,9 @@ The editor may keep resolved data for the current draft so undo and redo
 can show it without fetching again. Replacing the draft or disconnecting
 releases that cache. When a resolver supplies its own blob URL, the host owns that URL. A host
 with a Content Security Policy needs `blob:` in `img-src` for inline previews.
+The editor and Markdown reader display the image label while resolution is
+pending and mark it unavailable if resolution or image loading fails.
+The saved attachment reference stays in the document.
 An absolute HTTP(S) image is shown as a link by default. Set
 `remoteImages: true` to load it inline. Links accept absolute HTTP(S) and
 `mailto`, plus explicitly configured application references. Application

@@ -77,6 +77,20 @@
     text-decoration: underline;
   }
   .aster-rich-markdown-content button[data-link-reference] { cursor: pointer; }
+  .aster-rich-image-preview:is([data-preview-state="loading"], [data-preview-state="unavailable"]) {
+    display: inline-block;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    padding: 2px 6px;
+    border: 1px solid var(--aster-rule);
+    border-radius: var(--aster-r-ctl);
+    background: var(--aster-sunk);
+    color: var(--aster-text-2);
+  }
+  .aster-rich-text-feedback:has(.aster-rich-text-status:not(:empty), aster-button) {
+    padding: 0 10px 8px;
+  }
+  .aster-rich-text-feedback .aster-rich-text-status:not(:empty) { margin-block: 0 var(--aster-row-y); }
   .aster-rich-text-status:not(:empty) { margin-block: var(--aster-gap); }
   .aster-rich-text-reference-form { display: grid; gap: var(--aster-gap); }
   .aster-rich-text-reference-form label { display: grid; gap: var(--aster-row-y); }

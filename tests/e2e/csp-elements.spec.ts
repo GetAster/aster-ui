@@ -210,7 +210,11 @@ for (const allowBlob of [true, false]) test(`resolved rich media respects img-sr
     node.dispatchEvent(event);
   });
   const image = editor.locator("img");
-  await expect(image).toHaveAttribute("src", /^blob:/);
-  if (allowBlob) await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
-  else await expect(page.getByRole("status")).toHaveText("This attachment could not be opened.");
+  if (allowBlob) {
+    await expect(image).toHaveAttribute("src", /^blob:/);
+    await expect.poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth)).toBe(1);
+  } else {
+    await expect(editor.getByText("pixel.gif · Image unavailable")).toBeVisible();
+    await expect(page.getByRole("status")).toContainText("1 image could not be loaded.");
+  }
 });
