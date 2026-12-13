@@ -11,6 +11,7 @@ export function inputView(p: {
   readonly label?: string;
   readonly type?: string;
   readonly keyboard?: string;
+  readonly direction?: "auto" | "ltr" | "rtl" | undefined;
   readonly autocomplete?: string | undefined;
   readonly placeholder?: string;
   readonly readOnly?: boolean;
@@ -29,12 +30,12 @@ export function inputView(p: {
   } | undefined;
 }) {
   const combo = p.combobox;
-  const control = p.rows ? html`<textarea id=${p.id ?? nothing} rows=${p.rows} .value=${live(p.value)} ${styles({ "--rows": p.rows })}
+  const control = p.rows ? html`<textarea id=${p.id ?? nothing} rows=${p.rows} dir=${p.direction ?? nothing} .value=${live(p.value)} ${styles({ "--rows": p.rows })}
       aria-label=${p.label ?? nothing} placeholder=${p.placeholder || nothing} ?readonly=${p.readOnly} ?disabled=${p.disabled}
       aria-required=${p.required ? "true" : nothing} aria-invalid=${p.invalid ? "true" : nothing}
       aria-describedby=${p.describedBy ?? nothing} autocomplete=${p.autocomplete ?? nothing}
       @input=${(e: InputEvent) => p.input((e.target as HTMLTextAreaElement).value, e)}></textarea>`
-      : html`<input id=${p.id ?? nothing} type=${p.type ?? "text"} inputmode=${p.keyboard || nothing} .value=${live(p.value)}
+      : html`<input id=${p.id ?? nothing} type=${p.type ?? "text"} inputmode=${p.keyboard || nothing} dir=${p.direction ?? nothing} .value=${live(p.value)}
         aria-label=${p.label ?? nothing} placeholder=${p.placeholder || nothing} ?readonly=${p.readOnly} ?disabled=${p.disabled}
         aria-required=${p.required ? "true" : nothing} aria-invalid=${p.invalid ? "true" : nothing}
         aria-describedby=${p.describedBy ?? nothing} autocomplete=${p.autocomplete ?? "off"} ?data-op-ignore=${(p.autocomplete ?? "off").toLowerCase() === "off"} spellcheck="false"

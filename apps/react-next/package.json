@@ -1,0 +1,24 @@
+{
+  "name": "@getaster/react-next-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
+  "dependencies": {
+    "@getaster/data": "workspace:*",
+    "@getaster/elements": "workspace:*",
+    "@getaster/react": "workspace:*",
+    "next": "^16.5.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.64.0",
+    "@types/node": "^24",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0"
+  }
+}

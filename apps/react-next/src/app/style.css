@@ -1,0 +1,2 @@
+body { color: var(--aster-text); background: var(--aster-page); font: var(--aster-font-size)/var(--aster-line) var(--aster-font-ui); }
+main { margin-inline: auto; max-inline-size: 60rem; padding: clamp(1rem, 5vw, 3rem); }

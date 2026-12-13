@@ -1,6 +1,9 @@
 import { keyText, type DataContext, type Entity, type EntityType, type StoredRecord, type Value } from "@getaster/data";
 import type { CompositeResolver } from "../composition/registry.ts";
 import { maskPresentationEntity, type FieldPresentation, type FieldPresentationContext, type FieldPresentations } from "./presentation.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const NAMED_TEXT = defineMessages("aster.namedDisplay", { unavailable: "Unavailable" });
 
 export interface DisplayReference { readonly renderer: string }
 export interface DisplayFieldDefinition {
@@ -106,13 +109,13 @@ export function bindFieldPresentations(ctx: DataContext, model: DisplayModel, se
     const requested = [...new Set([...(renderer?.fields ?? []), ...(label ? [label] : [])])].filter(name => readable(relatedType, name));
     fields[field.name] = { display: context => {
       if (context.value === null) return "";
-      if (disposed) return "Unavailable";
+      if (disposed) return NAMED_TEXT.in(context.messages, "unavailable");
       const key = keyText([context.value as Value]);
       ctx.lookup(target, key, requested).value;
       const record = ctx.store.record(target, key).value;
-      if (!record) return "Unavailable";
+      if (!record) return NAMED_TEXT.in(context.messages, "unavailable");
       const entity = permitted(relatedType, record);
-      const fallback = label && Object.hasOwn(entity, label) ? String(entity[label] ?? "") : "Unavailable";
+      const fallback = label && Object.hasOwn(entity, label) ? String(entity[label] ?? "") : NAMED_TEXT.in(context.messages, "unavailable");
       if (!renderer || renderer.fields.some(name => !Object.hasOwn(entity, name))) return fallback;
       return renderer.render({ ...context, key, entity });
     } };

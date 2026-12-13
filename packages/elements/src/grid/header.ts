@@ -1,7 +1,17 @@
 import { html, nothing } from "lit-html";
+import type { Messages } from "@getaster/data";
+import { defineMessages } from "../messages/messages.ts";
 import type { View } from "../base/element.ts";
 import type { MenuItem } from "../menu/menu.ts";
 import { removeSort, sortDirection, type GridView } from "./view.ts";
+
+const SORT_TEXT = defineMessages("aster.gridSort", {
+  sort: "Sort",
+  ascending: "Ascending",
+  descending: "Descending",
+  notSorted: "Not sorted",
+  addToSort: "Add to sort",
+});
 
 export interface GridHeaderControlsOptions {
   readonly title: string;
@@ -46,17 +56,19 @@ export interface GridSortMenuLabels {
 export interface GridSortMenuOptions {
   readonly multi: boolean;
   readonly labels?: GridSortMenuLabels;
+  /** The page's messages, for the default labels. */
+  readonly messages?: Messages | undefined;
   readonly change: (view: GridView) => void;
 }
 
 /** Actions use the captured view; the host applies policy before offering them. */
 export function gridSortMenu(view: GridView, field: string, options: GridSortMenuOptions): Extract<MenuItem, { kind: "group" }> {
   const sorted = view.sort.find((key) => key.field === field);
-  const { labels = {}, change } = options;
-  return { kind: "group", label: labels.sort ?? "Sort", items: [
-    { kind: "radio", label: labels.ascending ?? "Ascending", checked: !!sorted && !sorted.descending, run: () => change(sortDirection(view, field, false, false)) },
-    { kind: "radio", label: labels.descending ?? "Descending", checked: !!sorted?.descending, run: () => change(sortDirection(view, field, true, false)) },
-    { kind: "radio", label: labels.notSorted ?? "Not sorted", checked: !sorted, run: () => change(removeSort(view, field)) },
-    ...(options.multi && view.sort.length > 0 && !sorted ? [{ label: labels.addToSort ?? "Add to sort", run: () => change(sortDirection(view, field, false, true)) }] : []),
+  const { labels = {}, change, messages } = options;
+  return { kind: "group", label: labels.sort ?? SORT_TEXT.in(messages, "sort"), items: [
+    { kind: "radio", label: labels.ascending ?? SORT_TEXT.in(messages, "ascending"), checked: !!sorted && !sorted.descending, run: () => change(sortDirection(view, field, false, false)) },
+    { kind: "radio", label: labels.descending ?? SORT_TEXT.in(messages, "descending"), checked: !!sorted?.descending, run: () => change(sortDirection(view, field, true, false)) },
+    { kind: "radio", label: labels.notSorted ?? SORT_TEXT.in(messages, "notSorted"), checked: !sorted, run: () => change(removeSort(view, field)) },
+    ...(options.multi && view.sort.length > 0 && !sorted ? [{ label: labels.addToSort ?? SORT_TEXT.in(messages, "addToSort"), run: () => change(sortDirection(view, field, false, true)) }] : []),
   ] };
 }

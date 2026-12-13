@@ -1,7 +1,15 @@
 import { html, nothing } from "lit-html";
 import { ifDefined } from "lit-html/directives/if-defined.js";
+import { inlineSign, inlineStep } from "../base/direction.ts";
 import { AsterElement, define, each, read, uid, type Bindable, type View } from "../base/element.ts";
 import "../caret/caret-group.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const TABS_TEXT = defineMessages("aster.tabs", {
+  scrollBackward: "Scroll tabs backward",
+  scrollForward: "Scroll tabs forward",
+  close: "Close {label}",
+});
 
 export interface TabItem {
   readonly value: string;
@@ -72,8 +80,8 @@ export class Tabs extends AsterElement {
     return html`${separateActions ? html`<span class="aster-sr-only" role="tablist" aria-label=${this.#label.value}
       aria-owns=${items.map(t => this.#tabId(t.value)).join(" ")}></span>` : nothing}
     <div class="aster-tabs-strip">
-      <button type="button" class="aster-tabs-scroll" aria-label="Scroll tabs backward" ?hidden=${!this.#overflow.value}
-        @click=${() => this.#scroll(-1)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m10 4-4 4 4 4"/></svg></button>
+      <button type="button" class="aster-tabs-scroll" aria-label=${TABS_TEXT.text(this, "scrollBackward")} ?hidden=${!this.#overflow.value}
+        @click=${() => this.#scroll(-1)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" data-mirror><path d="m10 4-4 4 4 4"/></svg></button>
       <div class="aster-tabs-viewport">
         <aster-caret-group axis="x" class="aster-tabs" role=${separateActions || items.length === 0 ? "presentation" : "tablist"} aria-label=${ifDefined(separateActions || items.length === 0 ? undefined : this.#label.value)}
           @keydown=${(e: KeyboardEvent) => this.#key(e, items)}>
@@ -83,14 +91,14 @@ export class Tabs extends AsterElement {
               aria-controls=${ifDefined(renderer ? this.#panelId(t.value) : this.#controls.value)}
               tabindex=${t.value === active ? 0 : -1}
               @click=${() => this.#choose(t.value)}>${t.label}</button>
-            ${t.closable ? html`<button type="button" class="aster-tab-close" aria-label=${`Close ${t.label}`}
+            ${t.closable ? html`<button type="button" class="aster-tab-close" aria-label=${TABS_TEXT.text(this, "close", { label: t.label })}
               ?disabled=${t.disabled} tabindex=${t.value === active ? 0 : -1}
               @click=${() => this.#close(t.value)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>` : nothing}
           </span>`)}
         </aster-caret-group>
       </div>
-      <button type="button" class="aster-tabs-scroll" aria-label="Scroll tabs forward" ?hidden=${!this.#overflow.value}
-        @click=${() => this.#scroll(1)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m6 4 4 4-4 4"/></svg></button>
+      <button type="button" class="aster-tabs-scroll" aria-label=${TABS_TEXT.text(this, "scrollForward")} ?hidden=${!this.#overflow.value}
+        @click=${() => this.#scroll(1)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" data-mirror><path d="m6 4 4 4-4 4"/></svg></button>
     </div>
     ${renderer ? each(items, t => t.value, t => html`<div role="tabpanel" id=${this.#panelId(t.value)}
       aria-labelledby=${this.#tabId(t.value)} tabindex="0" ?hidden=${t.value !== active}
@@ -106,7 +114,7 @@ export class Tabs extends AsterElement {
 
   #scroll(direction: number): void {
     const viewport = this.querySelector<HTMLElement>(".aster-tabs-viewport");
-    if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth * (getComputedStyle(this).direction === "rtl" ? -1 : 1), behavior: "instant" });
+    if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth * inlineSign(this), behavior: "instant" });
   }
 
   #close(value: string): void {
@@ -192,13 +200,12 @@ export class Tabs extends AsterElement {
     if (i < 0) return;
     const item = items.find(t => t.value === tabs[i]!.dataset.value)!;
     if (e.key === "Delete" && item.closable) { e.preventDefault(); this.#close(item.value); return; }
-    const rtl = getComputedStyle(this).direction === "rtl";
     let n: number;
     switch (e.key) {
       case "Home": n = 0; break;
       case "End": n = tabs.length - 1; break;
-      case "ArrowRight": n = (i + (rtl ? -1 : 1) + tabs.length) % tabs.length; break;
-      case "ArrowLeft": n = (i + (rtl ? 1 : -1) + tabs.length) % tabs.length; break;
+      case "ArrowRight":
+      case "ArrowLeft": n = (i + inlineStep(e.key, this) + tabs.length) % tabs.length; break;
       default: return;
     }
     e.preventDefault();

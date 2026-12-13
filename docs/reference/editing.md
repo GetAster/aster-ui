@@ -363,10 +363,17 @@ validate. [[method:RecordEdit.save]] uses it to put a refused deep update's
 errors on the rows they name. Like any shown error, each one follows its
 field's value from then on.
 
+## attr:EditModel.unread
+
+A signal of the field names holding text their control couldn't read, set by
+`set(name, text, { unread: true })`. Each fails validation with "Title can't be
+read as typed." until the field is set again without `unread`, or reverted.
+
 ## method:EditModel.draft
 
 Returns an [[object:EditDraft]]: the key, baseline, values, ETag, the fields
-forced pending, and the fields typed over a derived value. It's plain data,
+forced pending, the fields typed over a derived value, and the fields holding
+unread text. It's plain data,
 so `JSON.stringify` keeps it. Taking a draft changes nothing.
 
 ```ts
@@ -404,6 +411,12 @@ that the field exists.
 - `entered`: the new value in the field's JSON form: text for strings, dates
   (`"2026-10-07"`), Decimal and Int64; numbers for the other numeric types;
   booleans; `null`.
+- `options.unread`: `entered` is the person's text, which the control couldn't
+  read, such as `1.5` typed where the region writes one and a half as `1,5`. The
+  text is kept, drafts included, so the person can correct it, and the field is
+  in [[attr:EditModel.unread]] until it is set again without this option. A
+  field holding unread text never saves, even when the text would be valid read
+  another way.
 
 When the field's state is read-only (by metadata, a page rule, a hidden or
 deleted record, or a replay), the value doesn't change and the reason is
@@ -804,6 +817,12 @@ The field names forced pending, such as every writable field of a new row.
 
 Absent when there are none. On `resume` these fields keep the person's value
 and take no suggestions.
+
+## attr:EditDraft.unread
+
+The fields holding text their control couldn't read; absent when there are
+none. On `resume` they stay unread, so the edit can't save until each is
+corrected.
 
 ## object:EditOptions
 

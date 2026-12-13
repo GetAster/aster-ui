@@ -75,6 +75,8 @@ export interface EditDraft {
   readonly forced: readonly string[];
   /** Fields with a derived value that the person changed, so the suggestion no longer applies. */
   readonly typed?: readonly string[];
+  /** Fields holding text their control couldn't read; see `set`. */
+  readonly unread?: readonly string[];
 }
 
 export interface Conflict {
@@ -115,6 +117,7 @@ export class EditModel {
   readonly #deleted = signal(false);
   /** Fields with a derived value that the person has changed since. */
   readonly #typed = signal<ReadonlySet<string>>(new Set());
+  readonly #unread = signal<ReadonlySet<string>>(NONE);
   readonly #derived = new Map<string, ReadonlySignal<unknown>>();
   readonly #derivedNow = new Map<string, ReadonlySignal<boolean>>();
   /** Derived fields written in this task, to name them if they never settle. */
@@ -140,6 +143,8 @@ export class EditModel {
   /** Fields the server hides from this caller on the record; their value is unknown, not empty. */
   readonly hidden: ReadonlySignal<ReadonlySet<string>> = this.#hidden;
   readonly errors: ReadonlySignal<FieldErrors> = this.#errors;
+  /** Fields holding text their control couldn't read, which fail validation until set again. */
+  readonly unread: ReadonlySignal<ReadonlySet<string>> = this.#unread;
   /** A failure that isn't about one field. */
   readonly formError: ReadonlySignal<string | undefined> = this.#formError;
   /**
@@ -233,6 +238,7 @@ export class EditModel {
       }
       this.#forced.value = new Set();
       this.#typed.value = new Set();
+      this.#unread.value = NONE;
       this.#errors.value = {};
       this.#formError.value = undefined;
     });
@@ -258,6 +264,7 @@ export class EditModel {
       ...(this.#baseEtag === undefined ? {} : { etag: this.#baseEtag }),
       forced: [...this.#forced.peek()],
       ...(this.#typed.peek().size ? { typed: [...this.#typed.peek()] } : {}),
+      ...(this.#unread.peek().size ? { unread: [...this.#unread.peek()] } : {}),
     };
   }
 
@@ -274,6 +281,7 @@ export class EditModel {
       this.#baseEtag = draft.etag;
       this.#forced.value = new Set(draft.forced);
       this.#typed.value = new Set(draft.typed ?? []);
+      this.#unread.value = new Set(draft.unread ?? []);
     });
     const key = this.#key.peek();
     const stored = key === undefined ? undefined : this.#ctx.store.get(this.entitySet, key);
@@ -292,8 +300,13 @@ export class EditModel {
    * reason as its error. Once a field shows an error, the error follows the
    * value: it changes with it and clears as soon as the value is valid.
    * Empty text is null on a field marked `emptyAsNull`.
+   *
+   * With `unread`, `entered` is text the control couldn't read, such as a
+   * number punctuated for another region. It is kept, in drafts too, so the
+   * person can correct it, and the field fails validation until it is set
+   * again without `unread`.
    */
-  set(name: string, entered: Value): void {
+  set(name: string, entered: Value, options: { readonly unread?: boolean } = {}): void {
     const value = entered === "" && this.#field(name).emptyAsNull ? null : entered;
     const state = this.state(name).peek();
     if (state.readOnly) {
@@ -305,6 +318,12 @@ export class EditModel {
       return;
     }
     batch(() => {
+      if (!!options.unread !== this.#unread.peek().has(name)) {
+        const unread = new Set(this.#unread.peek());
+        if (options.unread) unread.add(name);
+        else unread.delete(name);
+        this.#unread.value = unread;
+      }
       this.#values.value = { ...this.#values.peek(), [name]: value };
       if (this.#derived.has(name) && !this.#typed.peek().has(name)) this.#typed.value = new Set(this.#typed.peek()).add(name);
       if (this.#errors.peek()[name]) {
@@ -531,11 +550,17 @@ export class EditModel {
         this.#values.value = this.#baseline.peek();
         this.#errors.value = {};
         this.#typed.value = new Set();
+        this.#unread.value = NONE;
       } else {
         if (this.#typed.peek().has(name)) {
           const typed = new Set(this.#typed.peek());
           typed.delete(name);
           this.#typed.value = typed;
+        }
+        if (this.#unread.peek().has(name)) {
+          const unread = new Set(this.#unread.peek());
+          unread.delete(name);
+          this.#unread.value = unread;
         }
         this.#values.value = { ...this.#values.peek(), [name]: this.#baseline.peek()[name] ?? null };
         const { [name]: _, ...rest } = this.#errors.peek();
@@ -560,6 +585,7 @@ export class EditModel {
     const mode = untracked(() => this.isNew.value) ? "create" : "update";
     const changed = mode === "create" ? values : this.#changed(values);
     const errors: Record<string, readonly string[]> = { ...validateEntity(this.type, changed, mode) };
+    for (const name of this.#unread.value) errors[name] = [`${this.#title(name)} can't be read as typed.`];
     for (const field of this.type.fields) {
       const name = field.name;
       if (field.computed || this.#hidden.value.has(name)) continue;

@@ -1,9 +1,10 @@
-import { AsterElement, compositeTypes as t, define, type View } from "@getaster/elements";
+import { AsterElement, compositeTypes as t, define, messagesOf, type View } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import { imagePreview, imageFailureMessage, ImagePreviewFailures } from "./image-preview.ts";
 import { markdownReaderHtml } from "./markdown.ts";
 import { openAttachment, ReferencePreviews } from "./previews.ts";
+import { RICH_TEXT_TEXT } from "./text.ts";
 import { attachmentConfig, referenceType, type RichTextAttachments } from "./references.ts";
 
 /** Displays Markdown with optional authenticated attachment resolution. */
@@ -30,9 +31,9 @@ export class RichMarkdown extends AsterElement {
   }
 
   protected render(): View {
-    const status = [this.#status.value, imageFailureMessage(this.#failedImages.value)].filter(Boolean).join(" ");
+    const status = [this.#status.value, imageFailureMessage(this.#failedImages.value, messagesOf(this))].filter(Boolean).join(" ");
     return html`<div class="aster-rich-markdown-content" @click=${this.#open}>${unsafeHTML(markdownReaderHtml(this.value, this.attachments))}</div>
-      <div class="aster-rich-text-status" role="status">${status}${this.#readyLink.value ? html` <a href=${this.#readyLink.value} target="_blank" rel="noopener noreferrer">Open attachment</a>` : nothing}</div>`;
+      <div class="aster-rich-text-status" role="status">${status}${this.#readyLink.value ? html` <a href=${this.#readyLink.value} target="_blank" rel="noopener noreferrer">${RICH_TEXT_TEXT.text(this, "openAttachment")}</a>` : nothing}</div>`;
   }
 
   protected override updated(): void {
@@ -50,7 +51,7 @@ export class RichMarkdown extends AsterElement {
     const failures = this.#failures = new ImagePreviewFailures(count => { this.#failedImages.value = count; });
     for (const placeholder of this.querySelectorAll<HTMLElement>("[data-image-reference]")) {
       const reference = placeholder.dataset.imageReference ?? "";
-      const preview = imagePreview(placeholder, placeholder.dataset.imageAlt ?? "", failed => failures.set(placeholder, failed));
+      const preview = imagePreview(placeholder, placeholder.dataset.imageAlt ?? "", failed => failures.set(placeholder, failed), true, messagesOf(this));
       const kind = referenceType(reference, "image", policy);
       if (kind === "public" && policy?.remoteImages) {
         preview.loading();
@@ -82,13 +83,13 @@ export class RichMarkdown extends AsterElement {
     const previews = this.#previews;
     if (!button || !reference || !previews) return;
     this.#readyLink.value = undefined;
-    this.#status.value = "Opening attachment…";
-    void openAttachment(previews, reference, button.textContent || "Attachment", this.ownerDocument).then(url => {
+    this.#status.value = RICH_TEXT_TEXT.text(this, "openingAttachment");
+    void openAttachment(previews, reference, button.textContent || RICH_TEXT_TEXT.text(this, "attachment"), this.ownerDocument).then(url => {
       if (previews !== this.#previews) return;
       this.#readyLink.value = url;
-      this.#status.value = url ? "Attachment ready." : undefined;
+      this.#status.value = url ? RICH_TEXT_TEXT.text(this, "attachmentReady") : undefined;
     }, () => {
-      if (previews === this.#previews) this.#status.value = "This attachment could not be opened.";
+      if (previews === this.#previews) this.#status.value = RICH_TEXT_TEXT.text(this, "attachmentFailed");
     });
   };
 }

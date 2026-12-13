@@ -7,4 +7,3 @@ Build from the repository root with `bun run site`. The example runs at
 `apps/showcase/build/assets.ts`. Package imports resolve through the static
 site's import map. YAML, where present, is compiled to JSON during the build.
 
-The workflow checks are in `tests/e2e/tiles.spec.ts`.

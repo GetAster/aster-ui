@@ -1,4 +1,14 @@
 import type { PresentationTone } from "../grid/appearance.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+export const SPARKLINE_TEXT = defineMessages("aster.sparkline", {
+  summary: "from {first} to {last}, low {min}, high {max}",
+  single: "{last}",
+  reference: "reference {reference}",
+  empty: "No data",
+  named: "{label}, {summary}",
+  withReference: "{summary}, {reference}",
+});
 
 /** One point: a number, numeric text (an exact decimal), or `null` for a gap that breaks the line. */
 export type SparklineValue = number | string | null;
@@ -35,10 +45,10 @@ export interface SparklineLabels {
 }
 
 export const SPARKLINE_LABEL_DEFAULTS: Readonly<Required<SparklineLabels>> = Object.freeze({
-  summary: "from {first} to {last}, low {min}, high {max}",
-  single: "{last}",
-  reference: "reference {reference}",
-  empty: "No data",
+  summary: SPARKLINE_TEXT.defaults.summary,
+  single: SPARKLINE_TEXT.defaults.single,
+  reference: SPARKLINE_TEXT.defaults.reference,
+  empty: SPARKLINE_TEXT.defaults.empty,
 });
 
 const TONES: readonly string[] = ["neutral", "positive", "caution", "negative", "trend"];

@@ -8,6 +8,8 @@ export { styles, type StyleEntries } from "./base/styles.ts";
 export { claimInset, type InsetClaim, type MeasuredInset } from "./base/insets.ts";
 export { anchorName, anchorPlace } from "./overlay/anchor.ts";
 export { localPreferences, setDefaultPreferences, defaultPreferences } from "./preferences/local.ts";
+export { asterMessages, createMessages, defineMessages, messagesOf, type MessageCatalog, type MessageOptions, type MessageTable, type MessageSettings, type PluralMessage } from "./messages/messages.ts";
+export { createRegionalFormats, type RegionalFormatOptions, type RegionalFormatOverrides, type RegionalFormatSettings } from "./regional/regional.ts";
 export { providePreferences, preferencesOf } from "./preferences/scope.ts";
 export { Composite, compositeComponent, type CompositeOptions, type CompositeChildHandle, type CompositePlacement, type PlaceOptions } from "./composition/composite.ts";
 export { CommandBar } from "./composition/command-bar.ts";
@@ -34,9 +36,9 @@ export type { DashboardValue, DashboardConfig, DashboardSize, DashboardWidget, D
 export type { DashboardMount, DashboardSession, DashboardWidgetType } from "./dashboard/widget.ts";
 export { Toaster, announce, type ToastAction, type ToastBlock, type ToastChangeDetail, type ToastDismissReason, type ToastHold, type ToastHoldSource, type ToastInline, type ToastOptions, type ToastPatch, type ToastPromiseMessages, type ToastPromiseOptions, type ToastVariant, type ToasterChrome, type ToasterFeature, type ToasterPolicy } from "./toast/toast.ts";
 export { Menu, type MenuItem } from "./menu/menu.ts";
-export { morph, setScheme } from "./motion.ts";
+export { followScheme, morph, setScheme } from "./motion.ts";
 export { platformSupport, type PlatformSupport } from "./platform/support.ts";
-export { absoluteTime, formatFigure, relativeTime, type FigureContext, type NumberFormatStyle, type ValueFormat, type ValueFormatter } from "./format.ts";
+export { absoluteTime, formatFigure, relativeTime, type AbsoluteTimeOptions, type FigureContext, type NumberFormatStyle, type ValueFormat, type ValueFormatter } from "./format.ts";
 export { Meter, type MeterChrome, type MeterLabels, type MeterState, type MeterThreshold } from "./meter/meter.ts";
 export { Tooltip, type TooltipPlacement } from "./tooltip/tooltip.ts";
 export { StatusIcon, type StatusIconLabels, type StatusIconSize, type StatusKind } from "./status/status-icon.ts";
@@ -68,7 +70,7 @@ export { Disclosure } from "./section/disclosure.ts";
 export { Section, type SectionChrome } from "./section/section.ts";
 export { Form, type FormChrome, type FormFeature, type FormField, type FormItem, type FormPolicy, type FormSection, type FormSubmitDetail, type FormValue } from "./form/form.ts";
 export { controlFor, type FormControl, type FormControlContext, type FormControlName, type FormControlRender } from "./form/controls.ts";
-export { Split, type SplitChrome, type SplitLabels } from "./split/split.ts";
+export { Split, type SplitChrome, type SplitLabels, type SplitNarrow } from "./split/split.ts";
 export { ListEditor, type ListColumn, type ListEditing, type ListEditorChrome, type ListResponsive } from "./list-edit/list-edit.ts";
 export { Grid, type GridChrome, type GridCsvOptions, type GridFeature, type GridScrollAlign, type GridSummary, type GridToolbar, type Expansion, type ExpansionEditor, type GridTree, type Lookup, type RowControl, type RowState } from "./grid/grid.ts";
 export type { GridTreeMove, GridTreeReorder, GridTreeReparent } from "./grid/tree-move.ts";
@@ -98,3 +100,4 @@ export { gridHeaderControls, gridSortMenu, type GridHeaderControlsOptions, type 
 export { policyPermits } from "./grid/policy.ts";
 
 export { bindFieldPresentations, type DisplayReference, type DisplayModel, type DisplayTypeDefinition, type DisplayFieldDefinition } from "./field/named-display.ts";
+export { inlineSign, inlineSpan, inlineStep, isRtl, languageDirection, scrollFromStart, scrollToStart } from "./base/direction.ts";

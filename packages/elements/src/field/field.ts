@@ -1,14 +1,22 @@
-import { effect } from "@preact/signals-core";
+import { computed, effect } from "@preact/signals-core";
 import type { Value } from "@getaster/data";
 import { html, nothing, svg } from "lit-html";
 import { inputView } from "./input.ts";
-import { define, type View } from "../base/element.ts";
+import { define, scopeOf, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "./bound-field.ts";
 import { fieldActionButton, fieldActions, validateFieldActions, type FieldAction } from "./actions.ts";
 import { formatValue, inputKind, parseInput } from "./values.ts";
 import { absoluteTime } from "../format.ts";
 import { autocompleteToken, maskedText, type MaskedText } from "./text-config.ts";
 import { SuggestionPopup, validateTextSuggestions, type TextSuggestions } from "./suggestions.ts";
+import { PickerOptions } from "../picker/options.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const TEXT_FIELD_TEXT = defineMessages("aster.textField", {
+  showValue: "Show value",
+  hideSuggestions: "Hide suggestions",
+  showSuggestions: "Show suggestions",
+});
 
 const revealIcon = (revealed: boolean) => svg`<svg viewBox="0 0 16 16" aria-hidden="true">
   <path d="M1.5 8S4 4 8 4s6.5 4 6.5 4S12 12 8 12 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="1.7"/>
@@ -34,6 +42,7 @@ export class Field extends BoundField {
   readonly #readonly = this.prop(false);
   readonly #trailing = this.prop<View>(nothing);
   readonly #keyboard = this.prop("");
+  readonly #inputDirection = this.prop<"auto" | "ltr" | "rtl" | undefined>(undefined);
   readonly #multiline = this.prop(false);
   readonly #rows = this.prop<number | undefined>(undefined);
   readonly #masked = this.prop<MaskedText>(false);
@@ -86,6 +95,13 @@ export class Field extends BoundField {
   set keyboard(v: string) {
     this.#keyboard.value = v;
   }
+  get inputDirection() { return this.#inputDirection.value; }
+  set inputDirection(value: "auto" | "ltr" | "rtl" | undefined) {
+    if (value !== undefined && value !== "auto" && value !== "ltr" && value !== "rtl") {
+      throw new TypeError("Field inputDirection must be auto, ltr, rtl or undefined.");
+    }
+    this.#inputDirection.value = value;
+  }
   /** A native password input. Set `{ reveal: true }` to add a reveal button. */
   get masked(): MaskedText {
     return this.#masked.value;
@@ -134,8 +150,14 @@ export class Field extends BoundField {
       this.masked;
       this.#revealed.value = false;
     }));
+    // Assigning another list refreshes an open popup in place; another record,
+    // field or source closes it.
+    const suggestionSource = computed(() => {
+      const source = this.suggestions;
+      return source === undefined || source instanceof PickerOptions ? source : "list";
+    });
     this.onDisconnect(effect(() => {
-      if (this.suggestions !== undefined) {
+      if (suggestionSource.value !== undefined) {
         this.model?.key.value;
         this.field;
       }
@@ -233,7 +255,7 @@ export class Field extends BoundField {
     if (bound) {
       // While typing, a Decimal shows exactly what was typed, not padded to its scale.
       text = typeof c.value === "string" && c.meta?.type === "Edm.Decimal" ? c.value : formatValue(c.meta, c.value);
-      if (readOnly && c.meta?.type === "Edm.DateTimeOffset" && typeof c.value === "string") text = absoluteTime(c.value);
+      if (readOnly && c.meta?.type === "Edm.DateTimeOffset" && typeof c.value === "string") text = absoluteTime(c.value, undefined, { formats: scopeOf(this)?.regional?.value });
     }
     const kind = inputKind(c.meta);
     const revealed = this.#revealed.value && !readOnly && c.state.enabled;
@@ -246,7 +268,7 @@ export class Field extends BoundField {
     });
     if (typeof masked === "object" && masked.reveal === true && !readOnly) {
       actions.unshift(fieldActionButton({
-        label: "Show value", icon: revealIcon(revealed), disabled: !c.state.enabled, pressed: revealed,
+        label: TEXT_FIELD_TEXT.text(this, "showValue"), icon: revealIcon(revealed), disabled: !c.state.enabled, pressed: revealed,
         // Some browsers blur the input on mousedown without focusing the button.
         mouseDown: event => {
           if (this.ownerDocument.activeElement === this.querySelector("input")) event.preventDefault();
@@ -258,7 +280,7 @@ export class Field extends BoundField {
     const suggestions = source !== undefined && !readOnly && c.state.enabled && !masked && !multiline && (!bound || suggestible(c.meta))
       ? this.#suggestionPopup.view(source, this, c.id, c.label, value => this.#chooseSuggestion(value)) : undefined;
     if (suggestions) actions.push(fieldActionButton({
-      label: suggestions.combobox.open ? "Hide suggestions" : "Show suggestions",
+      label: TEXT_FIELD_TEXT.text(this, suggestions.combobox.open ? "hideSuggestions" : "showSuggestions"),
       icon: suggestionsIcon, controls: suggestions.combobox.listId, expanded: suggestions.combobox.open, tabIndex: -1,
       run: () => {
         this.#suggestionDraft = bound ? c.value : text;
@@ -267,6 +289,7 @@ export class Field extends BoundField {
       },
     }));
     const input = inputView({ id: c.id, value: text, type, keyboard: masked ? "" : this.#keyboard.value || kind.inputmode || "",
+      direction: this.#inputDirection.value,
       autocomplete: this.#autocomplete.value,
       ...(this.labelled ? {} : { label: c.label }), placeholder: this.#placeholder.value, readOnly, required: c.state.required,
       disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(!masked && multiline ? { rows: this.#rows.value ?? 2 } : {}),

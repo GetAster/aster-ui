@@ -1,9 +1,11 @@
 import { batch, effect } from "@preact/signals-core";
 import { styles } from "../base/styles.ts";
+import { inlineStep } from "../base/direction.ts";
 import { selectionPublication, type Collection, type Entity, type KeyText, type Selection } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
 import { TileScroll } from "./scroll.ts";
+import { defineMessages } from "../messages/messages.ts";
 import { Menu, type MenuItem } from "../menu/menu.ts";
 
 export interface TileState {
@@ -37,12 +39,49 @@ export interface TileGridPolicy {
   readonly openable?: boolean;
 }
 
+const TILE_TEXT = defineMessages("aster.tileGrid", {
+  noRecords: "No records.",
+  tileLoadFailed: "Could not load that tile. Retry loading, or move to another tile.",
+  loadingRecord: "Loading record {position}",
+  loading: "Loading…",
+  noneLoaded: "No records loaded.",
+  helpArrows: "Arrow keys move between tiles.",
+  helpSelect: "Space selects.",
+  helpControlled: "Selection is controlled by another view.",
+  helpOpen: "Enter opens.",
+  helpActions: "F2 enters actions; Escape returns to the tile.",
+  helpOrder: "Alt+Up and Alt+Down change selection order.",
+  recordsFailed: "Could not load records.",
+  recordCount: "{count} records",
+  moreRecords: "More records may be available.",
+  retryTiles: "Retry loading tiles",
+  selectionPosition: "Selection {position} of {total}.",
+  viewContentOf: "View content of {title}",
+  content: "Content",
+  select: "Select",
+  deselect: "Deselect",
+  selectTile: "Select {title}",
+  deselectTile: "Deselect {title}",
+  moveEarlier: "Move {title} earlier in selection",
+  moveLater: "Move {title} later in selection",
+  hidden: "Hidden",
+  openTile: "Open {title}",
+  open: "Open",
+  actionsFor: "Actions for {title}",
+  selectLimit: "Select at most {max} ordered items. Deselect an item to add another.",
+  movedTo: "Moved to selection position {position}.",
+});
+
 type Tile = { readonly entity: Entity; readonly state: TileState; readonly content: TileContent };
 const CONTROLS = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]';
 const NONE: ReadonlySet<string> = new Set();
 
 /** A collection layout grid, with optional uniform-row windowing and paging. */
 export class TileGrid extends AsterElement {
+  #t(key: Parameters<typeof TILE_TEXT.text>[1], params?: Parameters<typeof TILE_TEXT.text>[2]): string {
+    return TILE_TEXT.text(this, key, params);
+  }
+
   readonly #collection = this.prop<Collection | undefined>(undefined);
   readonly #selection = this.prop<Selection | undefined>(undefined);
   readonly #policy = this.prop<TileGridPolicy>({});
@@ -51,7 +90,7 @@ export class TileGrid extends AsterElement {
   readonly #present = this.prop<TilePresenter | undefined>(undefined);
   readonly #tile = this.prop<TileRenderer | undefined>(undefined);
   readonly #actions = this.prop<((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined>(undefined);
-  readonly #empty = this.prop<View>(html`<p>No records.</p>`);
+  readonly #empty = this.prop<View | undefined>(undefined);
   readonly #layout = this.prop<"uniform" | "content">("uniform");
   readonly #shape = this.prop<"card" | "square">("card");
   readonly #contentAction = this.prop(true);
@@ -123,7 +162,7 @@ export class TileGrid extends AsterElement {
   set renderTile(v: TileRenderer | undefined) { this.#tile.value = v; }
   get actions(): ((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined { return this.#actions.value; }
   set actions(v: ((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined) { this.#actions.value = v; }
-  get empty(): View { return this.#empty.value; }
+  get empty(): View { return this.#empty.value ?? html`<p>${this.#t("noRecords")}</p>`; }
   set empty(v: View) { this.#empty.value = v; }
   get layout(): "uniform" | "content" { return this.#layout.value; }
   set layout(v: "uniform" | "content") { this.#layout.value = v; }
@@ -207,7 +246,7 @@ export class TileGrid extends AsterElement {
     } catch {
       if (generation === this.#navigation && collection.query === query) {
         this.#failedFocus = index;
-        this.#notice.value = "Could not load that tile. Retry loading, or move to another tile.";
+        this.#notice.value = this.#t("tileLoadFailed");
       }
       return false;
     } finally {
@@ -296,21 +335,21 @@ export class TileGrid extends AsterElement {
           ${styles({ top: virtual ? `${(r.index < start || r.index >= end) ? Math.max(0, Math.min(model.extent - this.#stride.value + this.#gap.value, model.rowTop(r.index * this.#stride.value, this.#top.value))) : model.rowTop(r.index * this.#stride.value, this.#top.value)}px` : undefined })}>
           ${each(r.cells, (c) => c.tile?.state.key ?? `placeholder-${c.position}`, (c) => c.tile ? this.#renderTile(c.tile, c.position % cols) : virtual ? html`
             <div class="aster-tile aster-tile-placeholder" role="gridcell" aria-disabled="true" aria-colindex=${c.position % cols + 1}
-              aria-label=${`Loading record ${c.position + 1}`}><span>Loading…</span></div>` : nothing)}
+              aria-label=${this.#t("loadingRecord", { position: c.position + 1 })}><span>${this.#t("loading")}</span></div>` : nothing)}
         </div>`)}
       </div>
       ${count === 0 || (!virtual && tiles.length === 0) ? html`<div class="aster-tile-empty" role="row"><div role="gridcell">
-        ${status === "loading" ? html`<p>Loading…</p>` : collection.count.value === 0 ? this.#empty.value : html`<p>No records loaded.</p>`}
+        ${status === "loading" ? html`<p>${this.#t("loading")}</p>` : collection.count.value === 0 ? this.empty : html`<p>${this.#t("noneLoaded")}</p>`}
       </div></div>` : nothing}
     </div>
-    <p class="aster-sr-only" id=${`${this.#id}-help`}>Arrow keys move between tiles. ${this.selectable ? "Space selects." : "Selection is controlled by another view."}${this.#policy.value.openable !== false ? " Enter opens." : ""} F2 enters actions; Escape returns to the tile.
-      ${this.selectable && this.#selection.value?.ordered ? "Alt+Up and Alt+Down change selection order." : ""}</p>
+    <p class="aster-sr-only" id=${`${this.#id}-help`}>${[this.#t("helpArrows"), this.#t(this.selectable ? "helpSelect" : "helpControlled"), ...(this.#policy.value.openable !== false ? [this.#t("helpOpen")] : []), this.#t("helpActions")].join(" ")}
+      ${this.selectable && this.#selection.value?.ordered ? this.#t("helpOrder") : ""}</p>
     <div class="aster-tile-status" role="status" aria-live="polite" aria-atomic="true">
-      ${status === "error" ? html`<span>Could not load records.</span>` : collection.count.value === undefined ? "Loading…"
-        : exact ? `${count} records` : "More records may be available."}
+      ${status === "error" ? html`<span>${this.#t("recordsFailed")}</span>` : collection.count.value === undefined ? this.#t("loading")
+        : exact ? this.#t("recordCount", { count }) : this.#t("moreRecords")}
       ${this.#notice.value}
     </div>
-    ${status === "error" && virtual ? html`<button type="button" class="aster-button" @click=${() => this.#retry()}>Retry loading tiles</button>` : nothing}
+    ${status === "error" && virtual ? html`<button type="button" class="aster-button" @click=${() => this.#retry()}>${this.#t("retryTiles")}</button>` : nothing}
     `;
   }
 
@@ -322,7 +361,7 @@ export class TileGrid extends AsterElement {
     const state: TileState = { key, index, selected: chosen.includes(key), focused: key === active,
       hidden: stored.hidden ?? NONE, selectionOrder: this.#selection.value?.ordered && chosen.includes(key) ? chosen.indexOf(key) + 1 : undefined };
     const field = collection.type.titleField;
-    const title = field && state.hidden.has(field) ? "Hidden" : String((field ? stored.entity[field] : undefined) ?? key);
+    const title = field && state.hidden.has(field) ? this.#t("hidden") : String((field ? stored.entity[field] : undefined) ?? key);
     return { entity: stored.entity, state, content: this.#present.value?.(stored.entity, state) ?? { title } };
   }
 
@@ -352,22 +391,22 @@ export class TileGrid extends AsterElement {
         ${content.description ? html`<small class="aster-tile-description" aria-hidden="true">${content.description}</small>` : nothing}
       `}</div>
       ${content.description || state.selectionOrder ? html`<span class="aster-sr-only" id=${`${id}-description`}>${content.description ?? ""}
-        ${state.selectionOrder ? `Selection ${state.selectionOrder} of ${this.#selection.value!.count.value}.` : ""}</span>` : nothing}
+        ${state.selectionOrder ? this.#t("selectionPosition", { position: state.selectionOrder, total: this.#selection.value!.count.value ?? 0 }) : ""}</span>` : nothing}
       ${state.selectionOrder ? html`<span class="aster-tile-order" aria-hidden="true">${state.selectionOrder}</span>` : nothing}
       ${contentAction || pickAction || reorderActions || openAction || menu.length ? html`<div class="aster-tile-actions">
         ${contentAction ? html`<button type="button" class="aster-button" tabindex="-1"
-          aria-label=${`View content of ${content.title}`} @click=${() => this.#enter(state.key)}>Content</button>` : nothing}
+          aria-label=${this.#t("viewContentOf", { title: content.title })} @click=${() => this.#enter(state.key)}>${this.#t("content")}</button>` : nothing}
         ${pickAction ? html`<button type="button" class="aster-button" tabindex="-1" data-selection-action
-          aria-label=${`${state.selected ? "Deselect" : "Select"} ${content.title}`} aria-pressed=${String(state.selected)}
-          @click=${() => this.#toggle(state.key)}><span class="aster-label-swap"><span ?data-off=${state.selected}>Select</span><span ?data-off=${!state.selected}>Deselect</span></span></button>` : nothing}
+          aria-label=${this.#t(state.selected ? "deselectTile" : "selectTile", { title: content.title })} aria-pressed=${String(state.selected)}
+          @click=${() => this.#toggle(state.key)}><span class="aster-label-swap"><span ?data-off=${state.selected}>${this.#t("select")}</span><span ?data-off=${!state.selected}>${this.#t("deselect")}</span></span></button>` : nothing}
         ${reorderActions ? html`
-          <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${`Move ${content.title} earlier in selection`}
+          <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${this.#t("moveEarlier", { title: content.title })}
             ?disabled=${state.selectionOrder === 1} @click=${() => this.#move(state.key, -1)}>↑</button>
-          <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${`Move ${content.title} later in selection`}
+          <button type="button" class="aster-button" tabindex="-1" data-selection-action aria-label=${this.#t("moveLater", { title: content.title })}
             ?disabled=${state.selectionOrder === this.#selection.value!.count.value} @click=${() => this.#move(state.key, 1)}>↓</button>` : nothing}
-        ${openAction ? html`<button type="button" class="aster-button" tabindex="-1" data-tile-open aria-label=${`Open ${content.title}`}
-          @click=${() => this.#openTile(state.key)}>Open</button>` : nothing}
-        ${menu.length ? html`<button type="button" class="aster-button" tabindex="-1" aria-haspopup="menu" aria-label=${`Actions for ${content.title}`}
+        ${openAction ? html`<button type="button" class="aster-button" tabindex="-1" data-tile-open aria-label=${this.#t("openTile", { title: content.title })}
+          @click=${() => this.#openTile(state.key)}>${this.#t("open")}</button>` : nothing}
+        ${menu.length ? html`<button type="button" class="aster-button" tabindex="-1" aria-haspopup="menu" aria-label=${this.#t("actionsFor", { title: content.title })}
           @click=${(e: MouseEvent) => this.#openMenu(t, menu, e.currentTarget as HTMLElement)}>…</button>` : nothing}
       </div>` : nothing}
     </div>`;
@@ -569,7 +608,7 @@ export class TileGrid extends AsterElement {
     }
   }
   #selectionResult(accepted: boolean): void {
-    this.#notice.value = accepted ? "" : `Select at most ${this.#selection.peek()?.maxOrdered} ordered items. Deselect an item to add another.`;
+    this.#notice.value = accepted ? "" : this.#t("selectLimit", { max: String(this.#selection.peek()?.maxOrdered) });
   }
   #toggle(key: KeyText): void {
     if (this.#policy.peek().selectable === false) return;
@@ -581,7 +620,7 @@ export class TileGrid extends AsterElement {
     const selection = this.#selection.peek();
     if (!selection) return;
     const index = selection.keys.peek().indexOf(key) + delta;
-    if (selection.move(key, index)) this.#notice.value = `Moved to selection position ${index + 1}.`;
+    if (selection.move(key, index)) this.#notice.value = this.#t("movedTo", { position: index + 1 });
   }
   #enter(key: KeyText): void {
     this.#inside.value = key;
@@ -625,7 +664,7 @@ export class TileGrid extends AsterElement {
     this.#menu ??= new Menu();
     if (!this.#menu.isConnected) this.append(this.#menu);
     const rect = opener.getBoundingClientRect();
-    this.#menu.openAt(point ?? { x: rect.left, y: rect.bottom }, items, `Actions for ${t.content.title}`, opener);
+    this.#menu.openAt(point ?? { x: rect.left, y: rect.bottom }, items, this.#t("actionsFor", { title: t.content.title }), opener);
   }
   #key(e: KeyboardEvent, tiles: readonly Tile[], cols: number): void {
     const key = this.#tileOf(e)?.dataset.key ?? this.#active.peek();
@@ -649,12 +688,11 @@ export class TileGrid extends AsterElement {
       e.preventDefault(); this.#move(key!, e.key === "ArrowUp" ? -1 : 1); return;
     }
     const total = this.#windowed() ? this.collection!.count.peek() ?? tiles.length : tiles.length;
-    const rtl = getComputedStyle(this.#grid()!).direction === "rtl";
     const keys = this.#windowed() ? this.#keys() : tiles.map((t) => t.state.key);
     let next: number | undefined;
     switch (e.key) {
-      case "ArrowRight": next = index + (rtl ? -1 : 1); break;
-      case "ArrowLeft": next = index + (rtl ? 1 : -1); break;
+      case "ArrowRight":
+      case "ArrowLeft": next = index + (inlineStep(e.key, this.#grid()!) === 1 ? 1 : -1); break;
       case "ArrowDown": next = Math.min(total - 1, index + cols); break;
       case "ArrowUp": next = index - cols; break;
       case "PageDown":

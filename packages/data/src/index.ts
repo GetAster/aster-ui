@@ -8,7 +8,7 @@ export { Lifetime } from "./composition/lifetime.ts";
 export { Command, command, type CommandOptions } from "./composition/command.ts";
 export { parseCsdl, SchemaError } from "./schema/csdl.ts";
 export type { ComputeColumn, Criteria, Query, RelationshipAddress, RelativeDate, SortKey } from "./criteria/ast.ts";
-export { FilterDraft, filterOperators, describeCriteria, type FilterNode, type FilterGroup, type FilterCondition, type FilterRelated, type FilterProblem, type FilterResult, type FilterChange } from "./criteria/filter-draft.ts";
+export { FilterDraft, filterOperators, describeCriteria, CRITERIA_MESSAGES, type FilterNode, type FilterGroup, type FilterCondition, type FilterRelated, type FilterProblem, type FilterResult, type FilterChange } from "./criteria/filter-draft.ts";
 export { hasRelative, isRelative, resolveRelative, relatedOf } from "./criteria/relative.ts";
 export { criteriaRule, type CriteriaValidator, type OwnCriteria, type OwnTest } from "./validate/criteria-rule.ts";
 export { parseTemplate, TemplateError, type Template } from "./template/template.ts";
@@ -57,6 +57,7 @@ export {
   type FieldState,
   type Publication,
   type Ruled,
+  type RegionalFormats,
   type ScopeName,
   type ScopeSchema,
   type SelectedValue,
@@ -88,3 +89,4 @@ export { exportCsv, type CsvOptions, type ExportColumn } from "./export/csv.ts";
 
 export { SessionActivity, ActivityTask, type ActivityOptions, type ActivityRun, type InactivePolicy } from "./composition/activity.ts";
 export { KeyedSessions, KeyedSession, type SessionDescriptor, type SessionResource, type SessionMount, type KeyedSessionsOptions, type SessionStatus } from "./composition/sessions.ts";
+export { fillMessage, messageText, type MessageParams, type Messages } from "./messages/messages.ts";

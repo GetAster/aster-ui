@@ -31,6 +31,12 @@ await mkdir(resolve(output, "workers/default"), { recursive: true });
 await cp(source, resolve(output, "workers/default/assets"), { recursive: true });
 await instrumentDirectory(resolve(output, "workers/default/assets"));
 if (Object.hasOwn(receipt.files, "_redirects")) throw new Error("_redirects is reserved for deployment routing");
+if (Object.hasOwn(receipt.files, "_headers")) throw new Error("_headers is reserved for deployment caching");
+// Only files whose URL changes with their contents can skip revalidation.
+const immutable = Object.keys(receipt.files)
+  .filter(path => /^showcase\/(?:chunk-[a-z0-9]+\.(?:js|css)|fonts\/[a-z0-9-]+-[a-f0-9]{16}\.woff2)$/.test(path))
+  .sort().map(path => `/${path}\n  Cache-Control: public, max-age=31536000, immutable`);
+await writeFile(resolve(output, "workers/default/assets/_headers"), immutable.join("\n") + "\n");
 const routes = Object.keys(receipt.files).filter(path => path === "index.html" || path.endsWith("/index.html"))
   .sort().flatMap(path => {
     const directory = `/${path.slice(0, -"index.html".length)}`;

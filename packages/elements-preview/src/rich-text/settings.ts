@@ -13,6 +13,7 @@ export interface RichTextToolbar {
 
 export interface RichTextSettings {
   readonly label: string;
+  readonly direction?: "auto" | "ltr" | "rtl";
   readonly id?: string;
   readonly describedBy?: string;
   readonly disabled?: boolean;

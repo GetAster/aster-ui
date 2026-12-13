@@ -93,7 +93,7 @@ all of them (`packages/elements/test/contract.test.ts:41`). Fixed pixel sizes
 in the element styles follow them (`calc(var(--aster-row-y) + 2px)` and so
 on), so one change of density moves every element together.
 
-The geometry test is `tests/e2e/density.spec.ts`. In each density it measures
+A browser geometry check covers this. In each density it measures
 a text field, a select and a picker, each as high as `--aster-ctl`, and a
 button two pixels less (`:75`). Across the three it measures 13 kinds of
 element, among them tabs, nav items, options, menu items, list-editor rows,
@@ -918,8 +918,8 @@ The slicer doesn't build filters itself. The reference's Slicer picks a
 control from a field's type (chips for a value list, a date range, a
 two-handle range for numbers). Here, contributors are the page's own
 controls, and the slicer only shows and removes what they contributed.
-`tests/e2e/reports.spec.ts` covers the keyboard, the focus moves, the
-announcements, and axe in light and dark.
+Browser checks cover the keyboard, the focus moves, the announcements, and axe
+in light and dark.
 
 ### Overlays (`overlay/anchor.ts`)
 
@@ -1063,7 +1063,7 @@ entry's hours and date are read-only, with the reason, by a rule that reads
 entry's project suggests billable when the project has a client and not
 billable when it hasn't, read through `row.values.project.clientId`; opening
 a row changes nothing, and unticking or ticking it yourself sticks
-(`:37`; `tests/e2e/derived.spec.ts`). The row menu moves an entry through Submit,
+(`:37`). The row menu moves an entry through Submit,
 Approve, Back to draft and Reopen, or deletes it, each with an Undo toast
 (`:49`). At phone width the grid is a list of cards.
 
@@ -1144,7 +1144,7 @@ entries' `project`. The chart follows everything but its own bar (`self`,
 `:79`), so every status stays visible. The open-tasks list follows health
 only, and says so: "Follows Project health: Behind. Doesn't follow Last 30
 days, Status: Approved: they're about other records." (`#follows`, `:220`).
-`tests/e2e/reports.spec.ts` checks every figure against the server's data.
+A browser check compares every figure with the server's data.
 
 **Home** (`app.ts:375`). The pinned projects as cards in an `aster-carousel`,
 one at a time on a phone.

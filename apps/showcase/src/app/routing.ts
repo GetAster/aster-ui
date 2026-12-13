@@ -6,7 +6,7 @@ export const mobileExamples = "(max-width: 720px), (pointer: coarse) and (max-wi
 export function exampleUrl(file: string, theme: string, scheme: string): string {
   const url = new URL(`playground/${file}`, libraryRoot());
   url.searchParams.set("theme", theme);
-  url.searchParams.set("scheme", scheme);
+  if (new URLSearchParams(location.search).has("scheme")) url.searchParams.set("scheme", scheme);
   url.searchParams.set("showcase", "1");
   url.searchParams.set("app", new URL(".", document.baseURI).pathname);
   return url.href;

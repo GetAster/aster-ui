@@ -3,6 +3,8 @@ import { Decoration, Widget, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardState, type Transaction } from "wordgard/state";
 import { Image, ImageAlt, Link, Paragraph } from "wordgard/types";
+import type { MessageParams, Messages } from "@getaster/data";
+import { RICH_TEXT_TEXT } from "./text.ts";
 import { imagePreview, ImagePreviewFailures } from "./image-preview.ts";
 import { openAttachment, ReferencePreviews } from "./previews.ts";
 import { isRaster, referenceType, type RichTextAttachments, type RichTextReferenceKind } from "./references.ts";
@@ -25,14 +27,13 @@ interface MediaItem {
   readonly reference: string;
 }
 
-const attachmentError = "This attachment could not be opened.";
-
 function labelOfImage(leaf: { readonly marks: readonly { readonly type: unknown; readonly value: unknown }[] }): string {
   return String(leaf.marks.find(mark => mark.type === ImageAlt)?.value ?? "");
 }
 
 export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAttachments | undefined,
-  report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void) {
+  report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void, messages: () => Messages | undefined) {
+  const text = (key: keyof typeof RICH_TEXT_TEXT.defaults, params?: MessageParams) => RICH_TEXT_TEXT.in(messages(), key, params);
   const previews = new ReferencePreviews(policy);
   const images = formats.includes("image");
   const links = formats.includes("link");
@@ -56,11 +57,11 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
         link.href = value.reference;
         link.rel = "noopener noreferrer";
         link.target = "_blank";
-        link.textContent = value.alt || "Image";
+        link.textContent = value.alt || text("image");
         return link;
       }
       const container = document.createElement("span");
-      imageViews.set(container, imagePreview(container, value.alt, failed => failures.set(container, failed), false));
+      imageViews.set(container, imagePreview(container, value.alt, failed => failures.set(container, failed), false, messages()));
       return container;
     },
     connect(value, node) {
@@ -158,30 +159,30 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
 
   const upload = async (editor: Wordgard, files: readonly File[], at: Anchor): Promise<void> => {
     if (!editor.editable || !policy?.upload || !images && !links) {
-      status("Files cannot be attached here.");
+      status(text("cannotAttach"));
       return;
     }
     const controller = new AbortController();
     const uploadFile = policy.upload;
     let rejection: string | undefined;
     jobs.set(controller, at);
-    status("Uploading attachments…");
+    status(text("uploading"));
     const results = await Promise.all(files.map(async (file): Promise<MediaItem | undefined> => {
       const kind = images && isRaster(file) ? "image" : "link";
       try {
-        if (kind === "link" && !links) throw new Error("Enable links to attach this file type.");
+        if (kind === "link" && !links) throw new Error(text("enableLinks"));
         const reference = await uploadFile(file, {
           signal: controller.signal,
           progress: percent => {
             if (!controller.signal.aborted && Number.isFinite(percent))
-              status(`Uploading ${file.name} (${Math.max(0, Math.min(100, Math.round(percent)))}%).`);
+              status(text("uploadProgress", { name: file.name, percent: Math.max(0, Math.min(100, Math.round(percent))) }));
           },
         });
-        if (!referenceType(reference, kind, policy)) throw new Error("The upload returned an unsupported reference.");
+        if (!referenceType(reference, kind, policy)) throw new Error(text("badReference"));
         return { kind, reference, label: file.name };
       } catch (error) {
         if (!controller.signal.aborted) {
-          rejection = error instanceof Error && error.message ? error.message : "An attachment could not be uploaded.";
+          rejection = error instanceof Error && error.message ? error.message : text("uploadFailed");
           status(rejection);
         }
       }
@@ -189,7 +190,7 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
     if (!jobs.delete(controller) || !editor.editable) return;
     const items = results.filter(item => item !== undefined);
     if (items.length) insertUploads(editor, at, items);
-    status(rejection ?? (jobs.size ? "Uploading attachments…" : "Attachments added."));
+    status(rejection ?? (jobs.size ? text("uploading") : text("attachmentsAdded")));
   };
 
   const transfer = (event: ClipboardEvent | DragEvent, editor: Wordgard): boolean => {
@@ -212,11 +213,11 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
     }
     if (!policy?.resolve || referenceType(reference, "link", policy) !== "application") return false;
     event.preventDefault();
-    status("Opening attachment…");
-    void openAttachment(previews, reference, link.textContent || "Attachment", editor.dom.ownerDocument).then(url => {
-      if (editor.dom.isConnected) status(url ? "Attachment ready." : "", url);
+    status(text("openingAttachment"));
+    void openAttachment(previews, reference, link.textContent || text("attachment"), editor.dom.ownerDocument).then(url => {
+      if (editor.dom.isConnected) status(url ? text("attachmentReady") : "", url);
     }, () => {
-      if (editor.dom.isConnected) status(attachmentError);
+      if (editor.dom.isConnected) status(text("attachmentFailed"));
     });
     return true;
   };
@@ -290,7 +291,7 @@ export function richMedia(formats: readonly RichTextFormat[], policy: RichTextAt
       if (!jobs.size) return;
       for (const controller of jobs.keys()) controller.abort();
       jobs.clear();
-      status("Uploads cancelled.");
+      status(text("uploadsCancelled"));
     },
     dispose(): void {
       disposed = true;

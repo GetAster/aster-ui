@@ -1,7 +1,23 @@
 import type { Contribution, SharedFilters } from "@getaster/data";
 import { html, nothing } from "lit-html";
+import { inlineStep } from "../base/direction.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
 import { announce } from "../toast/toast.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SLICER_TEXT = defineMessages("aster.slicer", {
+  label: "Filters",
+  empty: "None. Showing everything.",
+  removeFilter: "Remove filter: {label}",
+  fixedFilter: "Filter: {label}, set by its source",
+  clearAll: "Clear all",
+  removed: "Removed filter: {label}. {left}",
+  cleared: "Cleared all filters.",
+  clearedRemovable: "Cleared the filters that can be removed. {left}",
+  noFilters: "No filters.",
+  filterLeft: "1 filter left.",
+  filtersLeft: "{count} filters left.",
+});
 
 const CROSS = html`<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6M8 2l-6 6" /></svg>`;
 
@@ -18,8 +34,8 @@ const CROSS = html`<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 2l6 6
  */
 export class Slicer extends AsterElement {
   readonly #filters = this.prop<SharedFilters | undefined>(undefined);
-  readonly #label = this.prop("Filters");
-  readonly #empty = this.prop("None. Showing everything.");
+  readonly #label = this.prop<string | undefined>(undefined);
+  readonly #empty = this.prop<string | undefined>(undefined);
   /** The roving tab stop, by position among the toolbar's items. */
   readonly #active = this.prop(0);
   readonly #id = uid("aster-slicer");
@@ -34,14 +50,14 @@ export class Slicer extends AsterElement {
   }
   /** Names the toolbar, and shows before the chips. */
   get label(): string {
-    return this.#label.value;
+    return this.#label.value ?? SLICER_TEXT.text(this, "label");
   }
   set label(v: string) {
     this.#label.value = v;
   }
   /** Shown, and focused after the last removal, when there are no contributions. */
   get empty(): string {
-    return this.#empty.value;
+    return this.#empty.value ?? SLICER_TEXT.text(this, "empty");
   }
   set empty(v: string) {
     this.#empty.value = v;
@@ -51,9 +67,9 @@ export class Slicer extends AsterElement {
     const filters = this.#filters.value;
     if (!filters) return nothing;
     const items = filters.contributions.value;
-    const label = html`<span class="aster-slicer-label" id=${`${this.#id}-label`}>${this.#label.value}</span>`;
+    const label = html`<span class="aster-slicer-label" id=${`${this.#id}-label`}>${this.label}</span>`;
     if (items.length === 0) {
-      return html`<div class="aster-slicer">${label}<p class="aster-slicer-empty" tabindex="-1" aria-describedby=${`${this.#id}-label`}>${this.#empty.value}</p></div>`;
+      return html`<div class="aster-slicer">${label}<p class="aster-slicer-empty" tabindex="-1" aria-describedby=${`${this.#id}-label`}>${this.empty}</p></div>`;
     }
     const count = items.length + (items.length > 1 ? 1 : 0);
     const active = Math.min(this.#active.value, count - 1);
@@ -67,7 +83,7 @@ export class Slicer extends AsterElement {
             const i = items.indexOf(c);
             const removable = filters.removable(c.by);
             return html`<button type="button" class="aster-slicer-chip" data-index=${i} tabindex=${i === active ? 0 : -1}
-              aria-label=${removable ? `Remove filter: ${c.label}` : `Filter: ${c.label}, set by its source`}
+              aria-label=${SLICER_TEXT.text(this, removable ? "removeFilter" : "fixedFilter", { label: c.label })}
               aria-disabled=${removable ? nothing : "true"}
               @click=${() => this.#remove(c, i)} @focus=${() => (this.#active.value = i)}>
               <span>${c.label}</span>${removable ? CROSS : nothing}
@@ -76,7 +92,7 @@ export class Slicer extends AsterElement {
         )}
         ${items.length > 1
           ? html`<button type="button" class="aster-slicer-clear" data-index=${items.length} tabindex=${active === items.length ? 0 : -1}
-              @click=${() => this.#clearAll()} @focus=${() => (this.#active.value = items.length)}>Clear all</button>`
+              @click=${() => this.#clearAll()} @focus=${() => (this.#active.value = items.length)}>${SLICER_TEXT.text(this, "clearAll")}</button>`
           : nothing}
       </div>
     </div>`;
@@ -93,14 +109,13 @@ export class Slicer extends AsterElement {
   #key(e: KeyboardEvent, count: number): void {
     const at = Number((e.target as HTMLElement).closest("[data-index]")?.getAttribute("data-index") ?? 0);
     let to: number | undefined;
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : inlineStep(e.key, this);
     switch (e.key) {
       case "ArrowRight":
-      case "ArrowDown":
-        to = (at + 1) % count;
-        break;
       case "ArrowLeft":
+      case "ArrowDown":
       case "ArrowUp":
-        to = (at - 1 + count) % count;
+        to = (at + step + count) % count;
         break;
       case "Home":
         to = 0;
@@ -130,8 +145,12 @@ export class Slicer extends AsterElement {
     const next = left === 0 ? "empty" : Math.min(at, left - 1);
     this.#active.value = next === "empty" ? 0 : next;
     this.#refocus = next;
-    announce(`Removed filter: ${c.label}. ${left === 0 ? "No filters." : left === 1 ? "1 filter left." : `${left} filters left.`}`);
+    announce(SLICER_TEXT.text(this, "removed", { label: c.label, left: this.#left(left) }));
     this.emit("slicer-change", { removed: [c.by] });
+  }
+
+  #left(left: number): string {
+    return left === 0 ? SLICER_TEXT.text(this, "noFilters") : SLICER_TEXT.text(this, left === 1 ? "filterLeft" : "filtersLeft", { count: left });
   }
 
   #clearAll(): void {
@@ -142,7 +161,7 @@ export class Slicer extends AsterElement {
     const left = filters.contributions.peek().length;
     this.#active.value = 0;
     this.#refocus = left === 0 ? "empty" : 0;
-    announce(left === 0 ? "Cleared all filters." : `Cleared the filters that can be removed. ${left === 1 ? "1 filter left." : `${left} filters left.`}`);
+    announce(left === 0 ? SLICER_TEXT.text(this, "cleared") : SLICER_TEXT.text(this, "clearedRemovable", { left: this.#left(left) }));
     this.emit("slicer-change", { removed: before.filter((b) => !filters.contributions.peek().some((c) => c.by === b)) });
   }
 }

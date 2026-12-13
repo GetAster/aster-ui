@@ -54,6 +54,7 @@ export const COMPONENT_VARS = {
   window: ["header-height", "title-size", "control-size", "inset", "body-padding-block", "body-padding-inline"],
   dialog: ["max-width"],
   scrollbar: ["clearance"],
+  "app-loading": ["delay", "cycle", "stagger", "size", "step", "from"],
 } as const;
 /** Every name in [[constant:COMPONENT_VARS]] as a full custom property name, such as `--aster-grid-header-height`. */
 export const COMPONENT_VAR_NAMES: readonly string[] = Object.entries(COMPONENT_VARS)

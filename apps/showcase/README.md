@@ -42,7 +42,7 @@ On small or touch displays, categories open full-page examples with a return lin
    staged; YAML definitions are compiled to `.ui.json` beside the entry.
 4. Add discoverable category metadata in `src/app/catalogue.ts`. The gallery,
    navigation and preview model consume that list without another YAML edit.
-5. Add a workflow test under `tests/e2e/`. For a documented example, add its
+5. Add a browser workflow test. For a documented example, add its
    editorial description and feature excerpts under `apps/docs/build/`.
 
 Each example owns its data context, commands and cleanup. Share navigation and

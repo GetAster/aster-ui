@@ -8,6 +8,19 @@ control can wait for sign-in without losing its draft.
 **Expire session**, then send it. The dialog offers simulated passkey, email and
 SSO flows adapted from Aster's account-access preview. Nothing is sent outside
 the local mock service. Cancelling sign-in leaves the draft available for retry.
+Try formatting the message and attaching a file before expiring the session,
+then switch to another draft. The editor, attachments and error stay with the
+original draft. After signing in, retry and reopen the message from Sent.
+Reply fills the recipient, subject and quoted message without marking the draft
+as edited. Closing an untouched reply returns to the reader. After making an
+edit, closing asks whether to discard it.
+
+The sample mailbox adapts conversations from Sinabis GmbH's
+[Sinabis Oil synthetic email dataset](https://huggingface.co/datasets/sinabis-group/sinabis-1k-synthetic-emails)
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The showcase
+selects conversations, changes the mailbox owner's identity and address
+domains, shortens quotations, and assigns folders and read state. The opening
+North Dock conversation and Arabic and Hebrew threads were written for Aster.
 
 ## Connect your authentication mechanism
 

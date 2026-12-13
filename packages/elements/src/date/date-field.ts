@@ -1,12 +1,14 @@
 import type { Field as FieldMeta, Value } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
-import { define, type View } from "../base/element.ts";
+import { define, scopeOf, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
 import { anchorName } from "../overlay/anchor.ts";
 import { styles } from "../base/styles.ts";
-import { CalendarState, calendarView, closeOutside } from "./calendar.ts";
+import { CalendarState, DATE_TEXT, calendarView, closeOutside } from "./calendar.ts";
+import { messagesOf } from "../messages/messages.ts";
 import { formatDate, isIsoDate, parseDate, today, type DateFormat } from "./dates.ts";
+import { readDate, weekStart } from "../regional/input.ts";
 
 /**
  * A date field: typed dates in the forms people write them ("7 Oct",
@@ -25,6 +27,10 @@ export class DateField extends BoundField {
   readonly #calendar = new CalendarState();
   /** What's being typed, while the input has focus. */
   readonly #draft = this.prop<string | undefined>(undefined);
+  /** The locale a draft began under; it reads the draft until the field returns to rest. */
+  #draftLocale: string | undefined;
+  /** The calendar's locale, fixed while it is open so its layout changes only between sessions. */
+  readonly #calendarLocale = this.prop<string | undefined>(undefined);
   readonly #min = this.prop<string | undefined>(undefined);
   readonly #max = this.prop<string | undefined>(undefined);
   readonly #format = this.prop<DateFormat>("medium");
@@ -78,9 +84,10 @@ export class DateField extends BoundField {
     if (typeof value !== "string" || !isIsoDate(value)) return undefined;
     const min = this.#min.value;
     const max = this.#max.value;
-    if (min !== undefined && max !== undefined && min > max) return "The earliest date is after the latest date.";
-    if (min !== undefined && value < min) return `Choose ${formatDate(min)} or later.`;
-    if (max !== undefined && value > max) return `Choose ${formatDate(max)} or earlier.`;
+    if (min !== undefined && max !== undefined && min > max) return DATE_TEXT.text(this, "earliestAfterLatest");
+    const regional = scopeOf(this)?.regional?.value;
+    if (min !== undefined && value < min) return DATE_TEXT.text(this, "chooseOrLater", { date: formatDate(min, "medium", regional) });
+    if (max !== undefined && value > max) return DATE_TEXT.text(this, "chooseOrEarlier", { date: formatDate(max, "medium", regional) });
     return undefined;
   }
 
@@ -89,8 +96,10 @@ export class DateField extends BoundField {
     const readOnly = c.state.readOnly;
     const disabled = !c.state.enabled;
     const open = this.#calendar.open.value;
-    const text = this.#draft.value ?? (value === undefined ? "" : formatDate(value, this.#format.value));
-    const placeholder = this.#placeholder.value || (c.meta?.nullable ? "None" : "A date, like 7 Oct");
+    // Under a region the date reads the region's way, and typed text is read back the same way.
+    const regional = scopeOf(this)?.regional?.value;
+    const text = this.#draft.value ?? (value === undefined ? "" : formatDate(value, this.#format.value, regional));
+    const placeholder = this.#placeholder.value || (c.meta?.nullable ? DATE_TEXT.text(this, "none") : DATE_TEXT.text(this, "placeholder"));
     const button = `${c.id}-calendar`;
     const close = (refocus: boolean) => {
       this.#calendar.open.value = false;
@@ -107,13 +116,19 @@ export class DateField extends BoundField {
           autocomplete="off" data-op-ignore spellcheck="false"
           @input=${(e: InputEvent) => {
             const t = (e.target as HTMLInputElement).value;
+            if (this.#draftLocale === undefined) this.#draftLocale = scopeOf(this)?.regional?.peek()?.locale ?? "";
             this.#draft.value = t;
-            this.write(t.trim() === "" ? null : parseDate(t, Number(today().slice(0, 4))) ?? t);
+            const thisYear = Number(today().slice(0, 4));
+            const read = this.#draftLocale ? readDate(t, this.#draftLocale, thisYear) : parseDate(t, thisYear);
+            this.write(t.trim() === "" ? null : read ?? t);
           }}
-          @blur=${() => (this.#draft.value = undefined)}>
+          @blur=${() => {
+            this.#draft.value = undefined;
+            this.#draftLocale = undefined;
+          }}>
         ${readOnly
           ? nothing
-          : html`<button type="button" class="aster-date-button" id=${button} aria-label=${`Choose ${c.label}`}
+          : html`<button type="button" class="aster-date-button" id=${button} aria-label=${DATE_TEXT.text(this, "choose", { label: c.label })}
               aria-haspopup="dialog" aria-expanded=${open ? "true" : "false"} aria-controls=${`${c.id}-dialog`}
               ?disabled=${disabled}
               @pointerdown=${(e: PointerEvent) => (e.currentTarget as HTMLElement).focus()}
@@ -127,7 +142,10 @@ export class DateField extends BoundField {
         anchor: c.id,
         value,
         today: today(),
-        label: `Choose ${c.label}`,
+        label: DATE_TEXT.text(this, "choose", { label: c.label }),
+        messages: messagesOf(this),
+        locale: this.#calendarLocale.value,
+        weekStart: this.#calendarLocale.value ? weekStart(this.#calendarLocale.value) : undefined,
         min: this.#min.value,
         max: this.#max.value,
         choose: (date) => {
@@ -142,6 +160,7 @@ export class DateField extends BoundField {
   }
 
   #open(value: string | undefined): void {
+    this.#calendarLocale.value = scopeOf(this)?.regional?.peek()?.locale;
     this.#calendar.show(value, today());
     closeOutside(this.#calendar, this);
   }

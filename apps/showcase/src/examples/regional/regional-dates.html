@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regional formats — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css">
+<style>
+body { min-height:100dvh; height:auto; padding:24px; } main { max-width:1100px; margin:auto; }
+h2 { margin:24px 0 8px; font-size:17px; }
+.bar { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-block:16px; }
+.regional-grids { display:grid; gap:8px; }
+.regional-grids aster-grid { block-size:180px; min-inline-size:0; }
+.regional-panes { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 20rem), 1fr)); gap:24px; }
+.regional-host { margin:0; display:grid; grid-template-columns:max-content 1fr; gap:4px 16px; }
+.regional-host dt { color:var(--aster-text-2); }
+.regional-host dd { margin:0; }
+a { color:var(--aster-accent); }
+@media(max-width:500px) { body { padding:12px; } .regional-host { grid-template-columns:1fr; } .regional-host dd { margin-block-end:8px; } }
+</style><link rel="stylesheet" href="../../shared/navigation/showcase.css"></head><body><main>
+<h1>Regional dates, times and numbers</h1>
+<p>Switch from UTC to Los Angeles. The “Cannot sign in” request moves from 7 December to 6 December. The entitlement still starts on 7 December. Choose Deutsch (Deutschland) and look at the separators in the Workspaces price. You can switch regions while typing a date in the editable form.</p>
+<div class="bar">
+<div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div>
+<div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div>
+</div>
+<div id="out" aria-live="polite">Loading the local OData service…</div>
+<a href="./">Back to the playground</a>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./regional-dates.js"></script></body></html>

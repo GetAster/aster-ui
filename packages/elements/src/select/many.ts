@@ -1,6 +1,7 @@
 import type { Value } from "@getaster/data";
 import { html, nothing } from "lit-html";
-import type { Option } from "./choice.ts";
+import type { Messages } from "@getaster/data";
+import { SELECT_TEXT, type Option } from "./choice.ts";
 
 /** The same finite multi-choice control for record rules and query drafts. */
 export function manyView(p: {
@@ -12,9 +13,10 @@ export function manyView(p: {
   readonly invalid?: boolean;
   readonly describedBy?: string;
   readonly pending?: boolean;
+  readonly messages?: Messages | undefined;
 }) {
   const missing = p.values.filter((v) => !p.options.some((o) => o.value === v));
-  const options = [...p.options, ...missing.map((value) => ({ value, label: `Unavailable: ${String(value)}` }))];
+  const options = [...p.options, ...missing.map((value) => ({ value, label: SELECT_TEXT.in(p.messages, "unavailable", { value: String(value) }) }))];
   return html`<fieldset class="aster-rule-many" tabindex="-1" aria-invalid=${p.invalid ? "true" : nothing}
     aria-describedby=${p.describedBy ?? nothing} ?disabled=${p.readOnly} ?data-pending=${p.pending}>
     <legend class="aster-sr-only">${p.label}</legend>

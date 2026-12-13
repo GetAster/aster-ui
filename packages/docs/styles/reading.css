@@ -1,0 +1,18 @@
+/* Reading theme. Keep the article and examples in the site's own theme. */
+:root { --reading-current:#126450; --reading-current-text:#fff; }
+
+.ref-nav { position:sticky; top:var(--head); align-self:start; height:calc(100dvh - var(--head)); overflow:auto; padding:28px 18px 48px 0; border-right:1px solid var(--rule); font-size:14px; line-height:1.45; scrollbar-width:thin; }
+.ref-nav ul { list-style:none; margin:0; padding:0; }
+.ref-nav li { margin:2px 0; }
+.ref-nav a { display:block; padding:5px 12px; color:var(--text-2); text-decoration:none; border-radius:5px; }
+.ref-nav a:hover { color:var(--text); background:var(--aster-rule-2); }
+.ref-nav a[aria-current] { color:var(--reading-current-text); background:var(--reading-current); font-weight:550; }
+.ref-nav .nav-label { margin:24px 12px 8px; color:var(--text); font-size:16px; font-weight:600; letter-spacing:-.02em; }
+.ref-nav summary { cursor:pointer; padding:7px 12px; color:var(--text-2); }
+.ref-nav details ul { margin-left:16px; border-left:1px solid var(--rule); }
+.ref-outline { position:sticky; top:calc(var(--head) + 36px); align-self:start; max-height:calc(100dvh - var(--head) - 60px); overflow:auto; font-size:13px; line-height:1.5; padding-top:4px; }
+.ref-outline p { font-size:16px; font-weight:600; letter-spacing:-.02em; margin:0 0 12px; }
+.ref-outline ul { list-style:none; padding:0; margin:0; border-left:1px solid var(--rule); }
+.ref-outline a { display:block; padding:4px 12px; color:var(--text-2); text-decoration:none; }
+.ref-outline a[aria-current] { color:var(--accent); border-left:2px solid var(--accent); margin-left:-1px; }
+.ref-outline .level-h3 { padding-left:10px; }

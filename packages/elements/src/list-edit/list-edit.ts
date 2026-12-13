@@ -9,6 +9,7 @@ import { TreeChoices } from "../picker/tree-choices.ts";
 import type { FormControl } from "../form/controls.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
 import { holds, pressDrag } from "../base/drag.ts";
+import { defineMessages } from "../messages/messages.ts";
 import { controlFor } from "../form/controls.ts";
 import { formatValue } from "../field/values.ts";
 import { formatFigure, isNumericField, type ValueFormat } from "../format.ts";
@@ -34,6 +35,33 @@ export interface ListColumn {
   /** In a [[attr:ListEditor.layout]], when the cell is drawn: always (the default), only while the row reads, or only while it shows its controls. */
   readonly show?: "always" | "reading" | "editing";
 }
+
+const LIST_EDIT_TEXT = defineMessages("aster.listEdit", {
+  add: "Add",
+  order: "Order",
+  actions: "Actions",
+  newRowName: "new row",
+  toBeRemoved: "To be removed: ",
+  newRow: "New: ",
+  revertNamed: "Revert {name}",
+  revertChanges: "Revert changes",
+  undoRemoving: "Undo removing {name}",
+  undoRemove: "Undo remove",
+  reverted: "{name} reverted",
+  cancelEditingNamed: "Cancel editing {name}",
+  cancelEditingHint: "Cancel editing (Esc)",
+  removeNamed: "Remove {name}",
+  remove: "Remove",
+  moveNamed: "Move {name}",
+  dragHint: "Drag, or Alt+↑ and Alt+↓",
+  movedTo: "{name}, moved to {position} of {total}",
+  pickedUp: "Picked up {name}, {position} of {total}",
+  notMoved: "{name} not moved",
+  editing: "Editing {name}",
+  finishedEditing: "Finished editing {name}",
+  newRowDiscarded: "New row discarded",
+  editingCancelled: "Editing {name} cancelled",
+});
 
 /** Draws a field's value wherever the list shows it as text: a row that reads, or a field the row can't change. */
 
@@ -104,10 +132,14 @@ export class ListEditor extends AsterElement {
     this.#fieldPresentation.value = value;
   }
 
+  #t(key: Parameters<typeof LIST_EDIT_TEXT.text>[1], params?: Parameters<typeof LIST_EDIT_TEXT.text>[2]): string {
+    return LIST_EDIT_TEXT.text(this, key, params);
+  }
+
   readonly #list = this.prop<ListEdit | undefined>(undefined);
   readonly #columns = this.prop<readonly ListColumn[]>([]);
   readonly #label = this.prop("");
-  readonly #addLabel = this.prop("Add");
+  readonly #addLabel = this.prop<string | undefined>(undefined);
   readonly #empty = this.prop<View>(nothing);
   readonly #readOnly = this.prop<string | undefined>(undefined);
   readonly #mode = this.prop<ListEditing>("always");
@@ -159,7 +191,7 @@ export class ListEditor extends AsterElement {
     this.#label.value = v;
   }
   get addLabel(): string {
-    return this.#addLabel.value;
+    return this.#addLabel.value ?? this.#t("add");
   }
   set addLabel(v: string) {
     this.#addLabel.value = v;
@@ -289,9 +321,9 @@ export class ListEditor extends AsterElement {
         @click=${(e: MouseEvent) => this.#click(e)} @dblclick=${(e: MouseEvent) => this.#dblclick(e)}
         @focusin=${(e: FocusEvent) => this.#focusin(e)} @keydown=${(e: KeyboardEvent) => this.#key(e)}>
         ${(view.rows && view.template) || lines.length > 1 ? nothing : html`<div class="aster-list-edit-row aster-list-edit-head" role="row">
-          ${ordered ? html`<span role="columnheader"><span class="aster-sr-only">Order</span></span>` : nothing}
+          ${ordered ? html`<span role="columnheader"><span class="aster-sr-only">${this.#t("order")}</span></span>` : nothing}
           ${columns.map((c) => html`<span role="columnheader" data-align=${this.#align(c) ?? nothing} ?data-input=${!view.rows && !readOnly && !type.field(c.field)?.computed}>${type.field(c.field)?.title ?? c.field}</span>`)}
-          ${actions ? html`<span role="columnheader"><span class="aster-sr-only">Actions</span></span>` : nothing}
+          ${actions ? html`<span role="columnheader"><span class="aster-sr-only">${this.#t("actions")}</span></span>` : nothing}
         </div>`}
         ${each(rows, (r) => r.id, (r) => this.#row(r, lines, layout !== undefined, readOnly, ordered, view, cell, actions))}
         ${drag && !drag.outside ? html`<div class="aster-list-edit-drop" aria-hidden="true" ${styles({ "--at": drag.to })}></div>` : nothing}
@@ -302,7 +334,7 @@ export class ListEditor extends AsterElement {
       ${readOnly || this.#chrome.value.add === false
         ? nothing
         : html`<button type="button" class="aster-list-edit-add" @click=${() => this.#add(list)}>
-            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.#addLabel.value}
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.addLabel}
           </button>`}`;
   }
 
@@ -313,9 +345,9 @@ export class ListEditor extends AsterElement {
     const editing = view.rows && view.editing === row.id && !row.removing && !readOnly;
     // In "row" mode a row not being edited reads as text, or as the host's template.
     const reading = (view.rows && !editing) || row.removing || readOnly;
-    const first = String(edit.values.value[columns[0]?.field ?? ""] ?? "") || "new row";
+    const first = String(edit.values.value[columns[0]?.field ?? ""] ?? "") || this.#t("newRowName");
     // Struck through or marked new is drawn; the first cell also says it.
-    const said = row.removing ? "To be removed: " : row.isNew ? "New: " : "";
+    const said = row.removing ? this.#t("toBeRemoved") : row.isNew ? this.#t("newRow") : "";
     // Stacked, the header row is gone, so a cell names its column. A control already carries that name as its label.
     const caption = (c: ListColumn, control: boolean) => (view.stacked
       ? html`<span class="aster-list-edit-caption" aria-hidden=${control ? "true" : nothing}>${edit.type.field(c.field)?.title ?? c.field}</span>`
@@ -370,34 +402,34 @@ export class ListEditor extends AsterElement {
     const revert = (after: () => void) => html`<button type="button" class="aster-list-edit-action" data-icon @click=${() => {
         edit.revert();
         after();
-      }} aria-label=${`Revert ${first}`} title="Revert changes">${backIcon}</button>`;
+      }} aria-label=${this.#t("revertNamed", { name: first })} title=${this.#t("revertChanges")}>${backIcon}</button>`;
     // In "row" mode the row being edited offers Cancel editing and Remove; a row that reads keeps Undo when it's being removed and Revert when it has changes.
     const action = readOnly
       ? nothing
       : row.removing
       ? html`<button type="button" class="aster-list-edit-action" data-icon @click=${() => list.restore(row.id)}
-          aria-label=${`Undo removing ${first}`} title="Undo remove">${backIcon}</button>`
+          aria-label=${this.#t("undoRemoving", { name: first })} title=${this.#t("undoRemove")}>${backIcon}</button>`
       : view.rows && !editing
       // Revert's button goes with the changes, so focus returns to its row.
       ? (edit.dirty.value && !row.isNew ? revert(() => {
-          this.#said.value = `${first} reverted`;
+          this.#said.value = this.#t("reverted", { name: first });
           this.#toward(row.id, "row");
         }) : nothing)
       : html`${editing
             // The row being edited offers Escape's own cancel, in the slot Revert takes otherwise, so the actions keep their width.
             ? html`<button type="button" class="aster-list-edit-action" data-icon data-cancel @click=${() => this.#finish(false)}
-                aria-label=${`Cancel editing ${first}`} aria-keyshortcuts="Escape" title="Cancel editing (Esc)">${cancelIcon}</button>`
+                aria-label=${this.#t("cancelEditingNamed", { name: first })} aria-keyshortcuts="Escape" title=${this.#t("cancelEditingHint")}>${cancelIcon}</button>`
             : edit.dirty.value && !row.isNew
             ? revert(() => {})
             : nothing}
           <button type="button" class="aster-list-edit-action" data-icon @click=${() => list.remove(row.id)}
-            aria-label=${`Remove ${first}`} title="Remove">${removeIcon}</button>`;
+            aria-label=${this.#t("removeNamed", { name: first })} title=${this.#t("remove")}>${removeIcon}</button>`;
     const handle = !ordered
       ? nothing
       : row.removing
       ? html`<span role=${cell} class="aster-list-edit-grip"></span>`
-      : html`<span role=${cell} class="aster-list-edit-grip"><button type="button" class="aster-list-edit-handle" aria-label=${`Move ${first}`}
-          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title="Drag, or Alt+↑ and Alt+↓"
+      : html`<span role=${cell} class="aster-list-edit-grip"><button type="button" class="aster-list-edit-handle" aria-label=${this.#t("moveNamed", { name: first })}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" title=${this.#t("dragHint")}
           @keydown=${(e: KeyboardEvent) => this.#moveKey(e, row, first)}
           @pointerdown=${(e: PointerEvent) => this.#dragStart(e, row, first)}>
           <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3.5h.01M9 3.5h.01M5 7h.01M9 7h.01M5 10.5h.01M9 10.5h.01"/></svg>
@@ -437,7 +469,7 @@ export class ListEditor extends AsterElement {
     const to = Math.max(0, Math.min(count - 1, index));
     if (to === from) return;
     this.#list.peek()!.move(row.id, to);
-    this.#said.value = `${name}, moved to ${to + 1} of ${count}`;
+    this.#said.value = this.#t("movedTo", { name, position: to + 1, total: count });
     this.#focus = { id: row.id, to: "handle", visible: keyboard };
   }
 
@@ -469,7 +501,7 @@ export class ListEditor extends AsterElement {
     let target: number | undefined;
     let outside = false;
     pressDrag(e, { distance: 4, vertical: true, capture: handle, escape: true }, {
-      lift: () => (this.#said.value = `Picked up ${name}, ${from + 1} of ${count}`),
+      lift: () => (this.#said.value = this.#t("pickedUp", { name, position: from + 1, total: count })),
       move: (x, y) => {
         target = indexAt(y);
         const el = others()[target - 1];
@@ -481,7 +513,7 @@ export class ListEditor extends AsterElement {
       end: (drop) => {
         this.#drag.value = undefined;
         if (drop && !outside && target !== undefined && target !== from) this.#moveTo(row, target, name);
-        else this.#said.value = `${name} not moved`;
+        else this.#said.value = this.#t("notMoved", { name });
       },
     });
   }
@@ -532,7 +564,7 @@ export class ListEditor extends AsterElement {
       this.#session = { id, draft: row.edit.draft(), fresh: row.isNew && !this.#kept.has(id) };
       this.#editingId.value = id;
       this.#active.value = id;
-      this.#said.value = `Editing ${this.#name(row)}`;
+      this.#said.value = this.#t("editing", { name: this.#name(row) });
     }
     this.#toward(id, "control");
   }
@@ -545,7 +577,7 @@ export class ListEditor extends AsterElement {
 
   #name(row: ListRow): string {
     const first = (this.#layout.peek() ?? [this.#columns.peek()])[0]?.[0]?.field ?? "";
-    return String(row.edit.values.peek()[first] ?? "") || "new row";
+    return String(row.edit.values.peek()[first] ?? "") || this.#t("newRowName");
   }
 
   /** Ends the row being edited: kept as a pending draft, or put back as it was when editing began. */
@@ -560,7 +592,7 @@ export class ListEditor extends AsterElement {
     const name = this.#name(row);
     if (keep) {
       this.#kept.add(row.id);
-      this.#said.value = `Finished editing ${name}`;
+      this.#said.value = this.#t("finishedEditing", { name });
       this.#toward(row.id, "row");
       return;
     }
@@ -569,14 +601,14 @@ export class ListEditor extends AsterElement {
       const at = live.findIndex((r) => r.id === row.id);
       const next = live[at + 1] ?? live[at - 1];
       list.remove(row.id);
-      this.#said.value = "New row discarded";
+      this.#said.value = this.#t("newRowDiscarded");
       if (next) this.#toward(next.id, "row");
       else this.#toward(row.id, "add");
       return;
     }
     row.edit.resume(session.draft);
     row.edit.showErrors({});
-    this.#said.value = `Editing ${name} cancelled`;
+    this.#said.value = this.#t("editingCancelled", { name });
     this.#toward(row.id, "row");
   }
 

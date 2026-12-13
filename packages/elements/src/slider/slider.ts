@@ -1,4 +1,5 @@
 import type { Field as FieldMeta, Shared, SharedFilters, Value } from "@getaster/data";
+import { isRtl } from "../base/direction.ts";
 import { styles } from "../base/styles.ts";
 import { computed, effect } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
@@ -8,6 +9,14 @@ import { canonicalNumeric } from "../field/numeric.ts";
 import { formatFigure, validateValueFormat, type ValueFormat, type ValueFormatter } from "../format.ts";
 import { toMeterNumber } from "../meter/config.ts";
 import "../field/number-field.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SLIDER_TEXT = defineMessages("aster.slider", {
+  noValue: "No value",
+  minimum: "Minimum {label}",
+  maximum: "Maximum {label}",
+  useRange: "Use a value from {min} to {max}",
+});
 import {
   fractionOf, keyTarget, moveThumb, nearestThumb, rangeCriteria, snap, thumbBounds, tickLabelKeep, tickLabelStride, tickValues, validateSliderChrome, validateSliderNumber, validateSliderTicks, valueAt, decimalsOf,
   type SliderChrome, type SliderScale, type SliderTicks,
@@ -216,7 +225,7 @@ export class Slider extends BoundField {
     const outside = (raw: unknown) => {
       const n = toMeterNumber(raw);
       return n !== undefined && (n < scale.min || n > scale.max)
-        ? `Use a value from ${formatFigure(scale.min, this.#format.peek(), { range: scale, field: meta })} to ${formatFigure(scale.max, this.#format.peek(), { range: scale, field: meta })}`
+        ? SLIDER_TEXT.text(this, "useRange", { min: formatFigure(scale.min, this.#format.peek(), { range: scale, field: meta }), max: formatFigure(scale.max, this.#format.peek(), { range: scale, field: meta }) })
         : undefined;
     };
     if (!this.#range.value) return outside(model ? bound : this.#value.value);
@@ -263,7 +272,7 @@ export class Slider extends BoundField {
   #fraction(e: PointerEvent, rail: HTMLElement): number {
     const box = rail.getBoundingClientRect();
     const x = box.width > 0 ? (e.clientX - box.left) / box.width : 0;
-    return getComputedStyle(this).direction === "rtl" ? 1 - x : x;
+    return isRtl(this) ? 1 - x : x;
   }
 
   /** A press on a thumb drags it; a press on the track moves the nearer thumb there, then drags it. */
@@ -316,7 +325,7 @@ export class Slider extends BoundField {
     if (!s || s.readOnly || s.disabled || e.altKey || e.ctrlKey || e.metaKey) return;
     const values = s.values.length ? s.values : [s.scale.min];
     const room = thumbBounds(thumb, values as unknown as Pair, s.scale, this.#minGap.peek());
-    const to = keyTarget(e.key, values[thumb] ?? s.scale.min, room, s.scale, s.largeStep, getComputedStyle(this).direction === "rtl");
+    const to = keyTarget(e.key, values[thumb] ?? s.scale.min, room, s.scale, s.largeStep, isRtl(this));
     if (to === undefined) return;
     e.preventDefault();
     if (to !== values[thumb] || s.values.length === 0) this.#commit(this.#place(thumb, to, values, s.scale));
@@ -363,7 +372,7 @@ export class Slider extends BoundField {
     // Labels are thinned by intent: JS says which to keep from the track width it read; CSS draws them.
     const tickText = ticks.map(say);
     const labelKeep = tickLabelKeep(ticks.length, tickLabelStride(ticks.length, Math.max(0, ...tickText.map((t) => t.length)) * 7 + 10, this.#labelRoom.value));
-    const shownValue = empty ? "No value" : range ? `${say(lo)} – ${say(hi)}` : say(hi);
+    const shownValue = empty ? SLIDER_TEXT.text(this, "noValue") : range ? `${say(lo)} – ${say(hi)}` : say(hi);
     // The value text reserves the width of its longest reading, so the track does not resize while it is dragged.
     const longest = [scale.min, scale.max, (scale.min + scale.max) / 2].map(say).reduce((a, b) => (b.length > a.length ? b : a));
     const reserve = range ? `${longest} – ${longest}` : longest;
@@ -376,7 +385,7 @@ export class Slider extends BoundField {
       const onGrid = n === undefined || snap(n, scale) === n;
       const text: string | number | null = n === undefined ? null : typed !== undefined && Number(typed) === n ? typed : n;
       return html`<aster-number-field class="aster-slider-input" data-thumb-input=${thumb}
-        .label=${range ? `${thumb === 0 ? "Minimum" : "Maximum"} ${c.label}` : c.label} .value=${text}
+        .label=${range ? SLIDER_TEXT.text(this, thumb === 0 ? "minimum" : "maximum", { label: c.label }) : c.label} .value=${text}
         .min=${scale.min} .max=${scale.max} .step=${onGrid ? scale.step : undefined}
         .numericType=${Number.isInteger(scale.step) && Number.isInteger(scale.min) && (n === undefined || Number.isInteger(n)) ? "integer" : "decimal"}
         .readOnly=${readOnly || disabled} .format=${format ? (v: string | number | null) => (v === null ? "" : say(Number(v))) : undefined}
@@ -386,11 +395,11 @@ export class Slider extends BoundField {
     const thumb = (i: 0 | 1) => {
       const v = values[i] ?? scale.min;
       const bounds = room(i);
-      const name = range ? `${i === 0 ? "Minimum" : "Maximum"} ${c.label}` : undefined;
+      const name = range ? SLIDER_TEXT.text(this, i === 0 ? "minimum" : "maximum", { label: c.label }) : undefined;
       return html`<div class="aster-slider-thumb" role="slider" data-thumb=${i} ?data-active=${this.#active.value === i}
         id=${i === 0 ? c.id : nothing} tabindex=${disabled ? -1 : 0}
         aria-orientation="horizontal" aria-valuemin=${bounds.lower} aria-valuemax=${bounds.upper} aria-valuenow=${v}
-        aria-valuetext=${empty ? "No value" : say(v)}
+        aria-valuetext=${empty ? SLIDER_TEXT.text(this, "noValue") : say(v)}
         aria-label=${name ?? base ?? nothing} aria-labelledby=${name === undefined && this.labelled ? labelId : nothing}
         aria-disabled=${disabled ? "true" : nothing} aria-readonly=${readOnly ? "true" : nothing} aria-invalid=${c.invalid ? "true" : nothing}
         aria-describedby=${c.describedBy ?? nothing} aria-required=${c.state.required && !range ? "true" : nothing}

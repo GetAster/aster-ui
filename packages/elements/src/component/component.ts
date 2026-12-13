@@ -3,6 +3,17 @@ import { html, nothing } from "lit-html";
 import { progressPolicy, type ProgressPolicy, type PageScope } from "@getaster/data";
 import "../progress/status.ts";
 import { AsterElement, define, scopeOf, uid, type View } from "../base/element.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const COMPONENT_TEXT = defineMessages("aster.component", {
+  name: "Chart",
+  unavailable: "Visualisation unavailable.",
+  needsAlternative: "Provide an accessible alternative to enable this visualisation.",
+  loading: "Loading visualisation…",
+  ready: "Visualisation ready",
+  retry: "Retry visualisation",
+  alternative: "{label} data and actions",
+});
 
 /** Browser preferences and CSS-owned content dimensions, refreshed by the host. */
 export interface ComponentEnvironment {
@@ -59,7 +70,7 @@ export class ComponentHost extends AsterElement {
   readonly #progressPolicy = this.prop<ProgressPolicy>({});
   readonly #adapter = this.prop<ComponentAdapter | undefined>(undefined);
   readonly #alternative = this.prop<(() => View) | undefined>(undefined);
-  readonly #label = this.prop("Chart");
+  readonly #label = this.prop<string | undefined>(undefined);
   readonly #locale = this.prop<string | undefined>(undefined);
   readonly #attempt = signal(0);
   readonly #status = this.prop<"waiting" | "loading" | "ready" | "error">("waiting");
@@ -83,7 +94,7 @@ export class ComponentHost extends AsterElement {
   get alternative(): (() => View) | undefined { return this.#alternative.value; }
   set alternative(value: (() => View) | undefined) { this.#alternative.value = value; }
   /** Visible heading and accessible name for this component. */
-  get label(): string { return this.#label.value; }
+  get label(): string { return this.#label.value ?? COMPONENT_TEXT.text(this, "name"); }
   set label(value: string) { this.#label.value = value; }
   /** Defaults to the nearest lang attribute, then the browser language. */
   get locale(): string | undefined { return this.#locale.value; }
@@ -167,14 +178,15 @@ export class ComponentHost extends AsterElement {
     this.#locale.value;
     const status = this.#status.value;
     const alternative = this.#alternative.value;
+    const label = this.label;
     return html`<section class="aster-component" aria-labelledby=${this.#id}>
-      <h3 id=${this.#id}>${this.#label.value}</h3>
+      <h3 id=${this.#id}>${label}</h3>
       <div class="aster-component-surface" aria-hidden="true"></div>
       <div class="aster-component-status"><aster-progress-status .busy=${status === "loading"}
-        .error=${status === "error" ? "Visualisation unavailable." : !alternative ? "Provide an accessible alternative to enable this visualisation." : undefined}
-        .progressPolicy=${this.#progressPolicy.value} .pendingText=${"Loading visualisation…"} .completeText=${"Visualisation ready"}></aster-progress-status>
-        ${status === "error" ? html`<button class="aster-button" type="button" @click=${() => this.retry()}>Retry visualisation</button>` : nothing}</div>
-      <div class="aster-component-alternative" role="region" aria-label=${`${this.#label.value} data and actions`} tabindex="0">${alternative?.() ?? nothing}</div>
+        .error=${status === "error" ? COMPONENT_TEXT.text(this, "unavailable") : !alternative ? COMPONENT_TEXT.text(this, "needsAlternative") : undefined}
+        .progressPolicy=${this.#progressPolicy.value} .pendingText=${COMPONENT_TEXT.text(this, "loading")} .completeText=${COMPONENT_TEXT.text(this, "ready")}></aster-progress-status>
+        ${status === "error" ? html`<button class="aster-button" type="button" @click=${() => this.retry()}>${COMPONENT_TEXT.text(this, "retry")}</button>` : nothing}</div>
+      <div class="aster-component-alternative" role="region" aria-label=${COMPONENT_TEXT.text(this, "alternative", { label })} tabindex="0">${alternative?.() ?? nothing}</div>
     </section>`;
   }
 

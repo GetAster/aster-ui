@@ -1,10 +1,13 @@
-import type { Entity, Field, KeyText, Value } from "@getaster/data";
+import type { Entity, Field, KeyText, Messages, RegionalFormats, Value } from "@getaster/data";
+import { defineMessages } from "../messages/messages.ts";
 import { html } from "lit-html";
 import type { View } from "../base/element.ts";
 import { formatValue } from "./values.ts";
 import { formatDate, type DateFormat } from "../date/dates.ts";
-import { absoluteTime, formatFigure, isNumericField, validateValueFormat, type ValueFormat } from "../format.ts";
+import { absoluteTime, formatFigure, isNumericField, localFigure, validateValueFormat, type ValueFormat } from "../format.ts";
 import { STATUS_KINDS, type StatusKind } from "../status/glyphs.ts";
+
+const VALUE_TEXT = defineMessages("aster.value", { yes: "Yes" });
 
 export type FieldFormat = { readonly kind: "date"; readonly style?: DateFormat } | ({ readonly kind: "number" } & ValueFormat);
 /** A mapped value: its text, and optionally a status glyph with a reason. */
@@ -40,6 +43,8 @@ export interface FieldPresentationContext {
   readonly value: Value | undefined;
   readonly entity: Entity;
   readonly key: KeyText;
+  /** The page's messages, for Aster's own words in a display. */
+  readonly messages?: Messages | undefined;
 }
 export interface FieldPresentation {
   readonly format?: FieldFormat;
@@ -73,12 +78,12 @@ export function resolveFieldPresentation(field: Field | undefined, name: string,
   return result as FieldPresentation;
 }
 
-type LoadedField = FieldPresentationContext & { readonly hidden?: ReadonlySet<string> | undefined; readonly known?: ReadonlySet<string> | undefined };
+type LoadedField = FieldPresentationContext & { readonly hidden?: ReadonlySet<string> | undefined; readonly known?: ReadonlySet<string> | undefined; readonly regional?: RegionalFormats | undefined };
 
 function visibleField(context: LoadedField): FieldPresentationContext | undefined {
   if (context.value === undefined || context.hidden?.has(context.name) || context.known && !context.known.has(context.name)) return undefined;
   const entity = Object.freeze(Object.fromEntries(Object.entries(context.entity).filter(([name, value]) => (value === null || ["string", "number", "boolean"].includes(typeof value)) && !context.hidden?.has(name) && (!context.known || context.known.has(name))))) as Entity;
-  const safe: FieldPresentationContext = { field: context.field, name: context.name, value: context.value, key: context.key, entity };
+  const safe: FieldPresentationContext = { field: context.field, name: context.name, value: context.value, key: context.key, entity, ...(context.messages ? { messages: context.messages } : {}) };
   if (context.hidden?.size) hiddenScopes.set(safe, new Set(context.hidden));
   return safe;
 }
@@ -95,7 +100,7 @@ export function presentedFieldText(context: LoadedField, presentation: FieldPres
   if (presentation.formatter) return presentation.formatter(safe);
   const mapped = mappedField(safe.value, presentation.valueMap);
   return (typeof mapped === "string" ? mapped : mapped?.label)
-    ?? (presentation.format ? fieldText(safe.field, safe.value, presentation.format) : fallback);
+    ?? (presentation.format ? fieldText(safe.field, safe.value, presentation.format, context.regional, context.messages) : fallback);
 }
 
 /** Display only: values retain their original types in queries, edits and exports. */
@@ -106,7 +111,7 @@ export function presentField(context: LoadedField, presentation: FieldPresentati
   if (presentation.formatter) return presentation.formatter(safe);
   const mapped = mappedField(context.value, presentation.valueMap);
   if (mapped !== undefined) return mappedView(mapped);
-  const text = fieldText(context.field, context.value, presentation.format);
+  const text = fieldText(context.field, context.value, presentation.format, context.regional, context.messages);
   if (presentation.treatment === "email" && typeof context.value === "string" && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(context.value)) {
     return html`<a class="aster-field-link" href=${`mailto:${encodeURIComponent(context.value).replace(/%40/gi, "@")}`}>${text}</a>`;
   }
@@ -151,12 +156,17 @@ export function validateFieldPresentations(value: unknown, path = "fieldPresenta
   }
 }
 
-export function fieldText(field: Field | undefined, value: Value | undefined, format?: FieldFormat): string {
+/**
+ * A value as display text; `regional` presents dates, times and numbers for
+ * the page's region, and `messages` gives Aster's own words in its language.
+ */
+export function fieldText(field: Field | undefined, value: Value | undefined, format?: FieldFormat, regional?: RegionalFormats, messages?: Messages): string {
   if (value === null || value === undefined) return "";
-  if (format?.kind === "date" && field?.type === "Edm.Date" && typeof value === "string") return formatDate(value, format.style);
-  if (format?.kind === "number" && isNumericField(field) && (typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))))) return formatFigure(value, format, { field });
-  if (field?.type === "Edm.Boolean") return value ? "Yes" : "";
-  if (field?.type === "Edm.Date" && typeof value === "string") return formatDate(value);
-  if (field?.type === "Edm.DateTimeOffset" && typeof value === "string") return absoluteTime(value);
+  if (format?.kind === "date" && field?.type === "Edm.Date" && typeof value === "string") return formatDate(value, format.style, regional);
+  if (format?.kind === "number" && isNumericField(field) && (typeof value === "number" || (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))))) return formatFigure(value, format, { field, locale: regional?.locale });
+  if (field?.type === "Edm.Boolean") return value ? VALUE_TEXT.in(messages, "yes") : "";
+  if (field?.type === "Edm.Date" && typeof value === "string") return formatDate(value, "medium", regional);
+  if (field?.type === "Edm.DateTimeOffset" && typeof value === "string") return absoluteTime(value, undefined, { formats: regional });
+  if (regional && isNumericField(field) && (typeof value === "number" || typeof value === "string") && !field?.allowedValues?.some(a => a.value === value && a.label)) return localFigure(field, value, regional.locale);
   return formatValue(field, value);
 }

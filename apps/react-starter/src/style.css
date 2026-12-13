@@ -1,0 +1,12 @@
+:root { font-family: system-ui, sans-serif; color-scheme: light dark; }
+body { margin: 0; }
+main { max-inline-size: 64rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+nav { display: flex; gap: 1.5rem; margin-block-end: 2rem; }
+.workspace { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 2rem; }
+.issues ul { list-style: none; padding: 0; display: grid; gap: .5rem; }
+form { align-self: start; display: grid; gap: .75rem; }
+button, input { font: inherit; padding: .55rem .75rem; }
+button[aria-pressed="true"] { font-weight: 650; border-color: currentColor; }
+:is(button, input, a):focus-visible { outline: 2px solid Highlight; outline-offset: 3px; }
+.issue-composite { margin-block-start: 1rem; }
+aster-react-content { display: contents; }

@@ -1,4 +1,4 @@
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
 export async function buildBrowserLibrary(ROOT: string, OUT: string, production: { conditions: string[]; define: Record<string, string> }): Promise<void> {
@@ -18,6 +18,8 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
   copyFileSync(WASM, join(LIB, "odata_mock.wasm"));
   const STYLES = join(ROOT, "packages/elements/src/styles");
   writeFileSync(join(LIB, "aster-ui.css"), ["base.css", "field-selection.css", "elements.css"].map((f) => readFileSync(join(STYLES, f), "utf8").replace('@import "./field-selection.css";', "")).join("\n"));
+  copyFileSync(join(STYLES, "fonts.css"), join(LIB, "fonts.css"));
+  cpSync(join(STYLES, "fonts"), join(LIB, "fonts"), { recursive: true });
   mkdirSync(join(LIB, "themes"), { recursive: true });
   for (const theme of ["lamplight.css", "harbour.css"]) copyFileSync(join(STYLES, theme), join(LIB, "themes", theme));
   mkdirSync(join(LIB, "demo"), { recursive: true });

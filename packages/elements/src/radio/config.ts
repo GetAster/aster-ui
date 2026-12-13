@@ -1,4 +1,10 @@
-import type { AllowedValue, Value } from "@getaster/data";
+import type { AllowedValue, Messages, Value } from "@getaster/data";
+import { defineMessages } from "../messages/messages.ts";
+
+export const RADIO_TEXT = defineMessages("aster.radio", {
+  none: "None",
+  notAChoice: "Not one of the choices",
+});
 
 /** One radio option: a value, its label, and optionally a description under the label and a disabled state. */
 export interface RadioChoice {
@@ -109,6 +115,7 @@ export function radioOptions(
   nullable: boolean,
   choices: readonly RadioChoice[] | undefined,
   details: RadioChoiceDetails | undefined,
+  messages?: Messages,
 ): readonly RadioOption[] {
   if (choices && details) throw new TypeError(`${field} takes choices or choiceDetails, not both`);
   if (choices) return choices;
@@ -125,5 +132,5 @@ export function radioOptions(
   for (const raw of Object.keys(details ?? {})) {
     if (!allowed.some((a) => String(a.value) === raw)) throw new TypeError(`choiceDetails[${JSON.stringify(raw)}] matches no option of ${field}`);
   }
-  return nullable ? [{ value: null, label: "None", none: true }, ...listed] : listed;
+  return nullable ? [{ value: null, label: RADIO_TEXT.in(messages, "none"), none: true }, ...listed] : listed;
 }

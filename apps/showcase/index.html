@@ -5,9 +5,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="aster-library-root" content="../">
 <title>Aster</title>
+<!-- Before the first paint, so the loading screen opens in the tab's scheme and the chosen theme. -->
+<script>{const q=new URLSearchParams(location.search),r=document.documentElement;let s=q.get("scheme");if(s!=="light"&&s!=="dark"){try{s=sessionStorage.getItem("aster-ui-scheme")}catch{}}r.dataset.scheme=s==="light"||s==="dark"?s:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";let i=q.get("identity");if(!i){try{i=localStorage.getItem("aster-demo-identity")}catch{}}if(i==="harbour")r.dataset.identity=i}</script>
+<!-- A startup that definitely failed (the entry module or the mock could not load) says so and offers a retry.
+     A slow start keeps waiting. Once the app replaces the screen, later errors leave it alone. -->
+<script>
+{
+  const fail = () => {
+    const screen = document.querySelector("body > .aster-app-loading");
+    if (!screen || screen.hasAttribute("data-failed")) return;
+    screen.setAttribute("data-failed", "");
+    const message = screen.querySelector("p");
+    message.textContent = "The workspace couldn’t start.";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "aster-button";
+    retry.textContent = "Try again";
+    retry.addEventListener("click", () => location.reload());
+    message.after(retry);
+  };
+  addEventListener("error", event => {
+    const entry = document.querySelector('script[type="module"][src]');
+    if (entry && (event.target === entry || event.filename === entry.src)) fail();
+  }, true);
+  addEventListener("aster-startup-failed", fail, { once: true });
+}
+</script>
 <link rel="stylesheet" href="./src/workspace/styles.css">
 <script type="module" src="./src/app/bootstrap.ts"></script>
 </head>
 <body>
+<div class="aster-app-loading" role="status">
+  <svg class="aster-app-loading-mark" viewBox="0 0 512 512" width="72" height="72" aria-hidden="true">
+    <rect width="512" height="512" rx="112" fill="#0B0F14"/>
+    <circle class="aster-app-loading-part" style="--aster-app-loading-step:0;--aster-app-loading-from:scale(.8)" cx="256" cy="256" r="176" stroke="#2A3442" stroke-width="10" opacity=".55" fill="none"/>
+    <polygon class="aster-app-loading-part" style="--aster-app-loading-step:1;--aster-app-loading-from:rotate(-45deg) scale(.8)" points="256,106 406,256 256,406 106,256" stroke="#61D6C2" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <polygon class="aster-app-loading-part" style="--aster-app-loading-step:2;--aster-app-loading-from:rotate(45deg) scale(.8)" points="362.07,149.93 362.07,362.07 149.93,362.07 149.93,149.93" stroke="#61D6C2" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <polygon class="aster-app-loading-part" style="--aster-app-loading-step:3;--aster-app-loading-from:scale(.7)" points="256,136 340.85,171.15 376,256 340.85,340.85 256,376 171.15,340.85 136,256 171.15,171.15" stroke="#78A6FF" stroke-width="10" opacity=".38" stroke-linejoin="round" fill="none"/>
+    <polygon class="aster-app-loading-part" style="--aster-app-loading-step:4;--aster-app-loading-from:scale(.6)" points="256,194 299.84,212.16 318,256 299.84,299.84 256,318 212.16,299.84 194,256 212.16,212.16" fill="#0B0F14" stroke="#78A6FF" stroke-width="12" stroke-linejoin="round"/>
+    <circle class="aster-app-loading-part" style="--aster-app-loading-step:5;--aster-app-loading-from:scale(0)" cx="256" cy="256" r="14" fill="#E6C06B"/>
+  </svg>
+  <p>Loading the Aster workspace…</p>
+</div>
 </body>
 </html>

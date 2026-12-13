@@ -2,6 +2,13 @@ import { html, nothing } from "lit-html";
 import { AsterElement, define, each, type View } from "../base/element.ts";
 import { reorderIds, visibilityModeFromMultiple, type VisibilityMode } from "./policy.ts";
 import "./section.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const ACCORDION_TEXT = defineMessages("aster.accordion", {
+  collapseAll: "Collapse all",
+  moveUp: "Move {heading} up",
+  moveDown: "Move {heading} down",
+});
 
 export interface AccordionItem {
   readonly id: string;
@@ -89,7 +96,7 @@ export class Accordion extends AsterElement {
     const items = this.#items.value;
     return html`<div class="aster-accordion" @keydown=${(e: KeyboardEvent) => this.#key(e)}>
       ${this.#canCollapseAll.value ? html`<div class="aster-accordion-tools">
-        <button type="button" class="aster-accordion-collapse-all" @click=${() => this.#collapseAll()}>Collapse all</button>
+        <button type="button" class="aster-accordion-collapse-all" @click=${() => this.#collapseAll()}>${ACCORDION_TEXT.text(this, "collapseAll")}</button>
       </div>` : nothing}
       ${each(items, i => i.id, item => {
         const open = expanded.includes(item.id);
@@ -122,9 +129,9 @@ export class Accordion extends AsterElement {
   }
   #reorderControls(item: AccordionItem, index: number, count: number): View {
     return html`<span class="aster-accordion-reorder">
-      <button type="button" aria-label=${`Move ${item.heading} up`} ?disabled=${index <= 0}
+      <button type="button" aria-label=${ACCORDION_TEXT.text(this, "moveUp", { heading: item.heading })} ?disabled=${index <= 0}
         @click=${(e: Event) => { e.stopPropagation(); this.#requestReorder(index, index - 1); }}>↑</button>
-      <button type="button" aria-label=${`Move ${item.heading} down`} ?disabled=${index >= count - 1}
+      <button type="button" aria-label=${ACCORDION_TEXT.text(this, "moveDown", { heading: item.heading })} ?disabled=${index >= count - 1}
         @click=${(e: Event) => { e.stopPropagation(); this.#requestReorder(index, index + 1); }}>↓</button>
     </span>`;
   }

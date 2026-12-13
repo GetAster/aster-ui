@@ -1,0 +1,34 @@
+/* An app's loading screen: static markup that paints before any module loads
+   and is replaced by the app's first render. It fades in only after a delay,
+   so a quick start shows nothing. Its fallbacks repeat base.css's defaults so the
+   file also works on its own, before or without a theme. */
+@layer aster.elements {
+  .aster-app-loading {
+    box-sizing: border-box; min-block-size: 100dvh; display: grid; place-content: center; justify-items: center;
+    gap: 20px; padding: var(--aster-pad, 16px); color: var(--aster-text-2); text-align: center;
+    animation: aster-app-loading-in 300ms ease-out var(--aster-app-loading-delay, 250ms) both;
+  }
+  .aster-app-loading p { margin: 0; }
+  .aster-app-loading-mark { inline-size: var(--aster-app-loading-size, 72px); block-size: auto; overflow: visible; }
+  /* Each part enters from its own --aster-app-loading-from transform, in --aster-app-loading-step order, holds, then fades. */
+  .aster-app-loading-part {
+    transform-box: fill-box; transform-origin: center;
+    animation: aster-app-loading-part var(--aster-app-loading-cycle, 2.4s) cubic-bezier(.2, .7, .2, 1)
+      calc(var(--aster-app-loading-step, 0) * var(--aster-app-loading-stagger, 120ms)) infinite both;
+  }
+  @keyframes aster-app-loading-in { from { opacity: 0; } }
+  @keyframes aster-app-loading-part {
+    0% { opacity: 0; transform: var(--aster-app-loading-from, scale(.85)); }
+    22%, 72% { opacity: 1; transform: none; }
+    92%, 100% { opacity: 0; transform: none; }
+  }
+  @keyframes aster-app-loading-pulse { 50% { opacity: .55; } }
+  @media (prefers-reduced-motion: reduce) {
+    .aster-app-loading-part { animation: none; }
+    .aster-app-loading-mark { animation: aster-app-loading-pulse 2s ease-in-out infinite; }
+  }
+  /* A host that cannot start marks the screen failed: the mark stops and its message changes. */
+  .aster-app-loading[data-failed] .aster-app-loading-part,
+  .aster-app-loading[data-failed] .aster-app-loading-mark { animation: none; }
+  @media (forced-colors: active) { .aster-app-loading { color: CanvasText; } }
+}

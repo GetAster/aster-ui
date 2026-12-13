@@ -32,6 +32,12 @@ import {
   type FormChrome,
   type FormPolicy,
 } from "./policy.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
+
+const FORM_TEXT = defineMessages("aster.form", {
+  problem: "There is 1 problem",
+  problems: "There are {count} problems",
+});
 
 export type { FormFeature } from "./features.ts";
 export type { FormChrome, FormPolicy } from "./policy.ts";
@@ -374,7 +380,7 @@ export class Form extends AsterElement {
       .filter(isField).filter(item => typeof item === "object" && item.masked).map(nameOf));
     const all = Object.entries(model.errors.value).map(([name, messages]) =>
       [name, masked.has(name) && messages.length
-        ? [maskedValueError(model.values.value[name], model.state(name).value.required && !model.hidden.value.has(name))]
+        ? [maskedValueError(model.values.value[name], model.state(name).value.required && !model.hidden.value.has(name), messagesOf(this))]
         : messages] as const);
     const errors = fields ? all.filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
     const unplaced = all.filter(([name]) => !labels.has(name) || !model.state(name).value.visible);
@@ -383,7 +389,7 @@ export class Form extends AsterElement {
     const problems = errors.length + unplaced.length + rules.length;
     if (!problems && !formError) return nothing;
     return html`<div class="aster-form-summary" role="alert" tabindex="-1">
-      ${problems ? html`<p class="aster-form-summary-title">${problems === 1 ? "There is 1 problem" : `There are ${problems} problems`}</p>` : nothing}
+      ${problems ? html`<p class="aster-form-summary-title">${FORM_TEXT.text(this, problems === 1 ? "problem" : "problems", { count: problems })}</p>` : nothing}
       ${formError ? html`<p class="aster-form-summary-form">${formError}</p>` : nothing}
       ${problems ? html`<ul>${errors.map(([name, messages]) => html`<li>${messages.map((message) =>
         html`<button type="button" @click=${() => this.#focusField(name)}>${labels.get(name)}: ${message}</button>`)}</li>`)}

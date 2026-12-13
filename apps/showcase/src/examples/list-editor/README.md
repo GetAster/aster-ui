@@ -6,4 +6,3 @@ Build from the repository root with `bun run site`. The example runs at
 `/playground/list-editor.html`; its public filenames are declared in
 `apps/showcase/build/assets.ts`.
 
-The checks are in `tests/e2e/list-editor.spec.ts`.

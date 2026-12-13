@@ -7,4 +7,4 @@ the HTML is the pattern; the Shell choice and its `?shell=` parameter exist
 only so the example can compare the two.
 
 Build from the repository root with `bun run site`. The example runs at
-`/playground/app-shell.html`. The checks are in `tests/e2e/app-shell.spec.ts`.
+`/playground/app-shell.html`.

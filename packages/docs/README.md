@@ -13,12 +13,11 @@ script with Bun. During local development, install the tarball produced by
 `bun run docs:package` instead of a registry version:
 
 ```sh
-bun add --dev /path/to/getaster-docs-0.1.0.tgz
+bun add --dev /path/to/getaster-docs-0.1.2.tgz
 bun scripts/build-docs.ts
 ```
 
-For a published version, use `bun add --dev --exact @getaster/docs@0.1.0`.
-Version 0.1.0 is prepared locally; preparing a tarball does not publish it.
+For a published version, use `bun add --dev --exact @getaster/docs@0.1.2`.
 
 ```ts
 // scripts/build-docs.ts
@@ -59,6 +58,12 @@ including distinct IDs for repeated headings. Ordinary Markdown builds escape ra
 HTML and omit HTML comments. The content is project-controlled; this package is
 not an HTML sanitizer for untrusted input.
 
+## Colour preferences in 0.1.2
+
+New sessions follow the system colour scheme, including changes while a page is open. Selecting Light or Dark saves the choice for this tab in `sessionStorage`. Selecting System clears it. The picker ignores older `localStorage` preferences so a previously saved choice cannot override the system in a new session.
+
+Both `buildDocsSite` and `renderShell` accept `schemeStorageKey`. The default is `aster-docs-scheme`. Use a distinct key for independent sites on one origin, or pass the same key as your app’s `followScheme({ storageKey })` to share its preference.
+
 ## Integrate an existing site
 
 The primitives can be adopted without replacing a project's content pipeline:
@@ -92,6 +97,11 @@ these along with page links. The default styles are available under
 `docs.css`. The default theme uses the same Aster colour tokens as Aster UI but
 is distributed independently. Font files retain their SIL Open Font Licences.
 
+The reading theme in `styles/reading.css` styles the sidebar and page outline.
+`docs.css` imports it automatically. To customise the selected page, set
+`--reading-current` and `--reading-current-text` on `.ref-nav`. These settings
+leave the article, code samples and embedded examples unchanged.
+
 The body, navigation HTML and optional head additions passed to `renderShell`
 must already be trusted HTML. Text configuration values are escaped. Projects
 own their content, navigation, product pages, API generation, live examples,
@@ -108,7 +118,7 @@ bun run docs:package
 
 The second command compiles JavaScript and TypeScript declarations, includes
 styles, fonts and licence notices, and writes
-`dist-docs/getaster-docs-0.1.0.tgz`. It does not run UI, WASM or Rust builds and
+`dist-docs/getaster-docs-0.1.2.tgz`. It does not run UI, WASM or Rust builds and
 does not publish to a registry. The docs package version is independent of the
 Aster UI package release version.
 

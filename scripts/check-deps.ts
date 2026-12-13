@@ -14,6 +14,8 @@ const ALLOWED: Record<string, readonly string[]> = {
   react: ["data", "elements"],
   "app:docs": ["docs"],
   "app:showcase": ["data", "elements", "elements-preview", "data-navigator", "mock"],
+  "app:react-starter": ["data", "elements", "react", "mock"],
+  "app:react-next": ["data", "elements", "react"],
 };
 
 /** A strict CSP blocks style attributes; elements set inline style through `styles()` (CSSOM). */

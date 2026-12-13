@@ -113,16 +113,14 @@ If you want to keep working offline against the same model, see
 
 There is nothing to unwrap. Copy this directory into your application, remove
 `node_modules/`, `dist/` and any repository remote you do not want, rename the
-`package.json`, and keep the files you use. The template pins the 0.5 release
-line (`^0.5.0`); `bun update
+`package.json`, and keep the files you use. The template pins the 0.6 release
+line (`^0.6.0`); `bun update
 @getaster/data @getaster/elements @getaster/mock` moves within it, and reinstalls
 the matching skill. Read the release notes before moving to a new minor line.
 
-All four packages, `@getaster/data`, `@getaster/elements`,
-`@getaster/elements-preview` and `@getaster/mock`, are released together at one
-version and pin each other exactly; keep them at the same version. The template
-leaves out the experimental `@getaster/elements-preview`; add it at the same
-version when you need it.
+Keep the template's `@getaster/data`, `@getaster/elements` and `@getaster/mock`
+packages at the same release version. Add the experimental
+`@getaster/elements-preview` at that version when you need it.
 
 A dependency cooldown (in your package manager or a guard such as PMG) delays
 new versions for several days, so installs resolve the previous release for a

@@ -14,11 +14,16 @@ const NAMED: Readonly<Record<string, string>> = {
   up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight",
 };
 
+/** Logical arrow names; bare `end` stays the End key. */
+const LOGICAL_ARROWS: Readonly<Record<string, number>> = { arrowstart: -1, arrowend: 1 };
+
 /**
  * The `aria-keyshortcuts` value for a human shortcut hint ("Ctrl+S", "⌘K"),
  * or `undefined` when it isn't a keyboard shortcut this attribute can carry.
+ * `Left` and `Right` (or `ArrowLeft`, `ArrowRight`) name physical arrows;
+ * `ArrowStart` and `ArrowEnd` follow the reading direction, `rtl` saying which.
  */
-export function ariaKeyshortcuts(shortcut: string | undefined): string | undefined {
+export function ariaKeyshortcuts(shortcut: string | undefined, rtl = false): string | undefined {
   if (!shortcut) return undefined;
   let text = shortcut.trim();
   const modifiers: string[] = [];
@@ -35,7 +40,9 @@ export function ariaKeyshortcuts(shortcut: string | undefined): string | undefin
     if (!modifier) return undefined;
     modifiers.push(modifier);
   }
-  const named = NAMED[key.toLowerCase()] ?? (/^F([1-9]|1[0-2])$/i.test(key) ? key.toUpperCase() : undefined);
+  const logical = LOGICAL_ARROWS[key.toLowerCase()];
+  const named = (logical === undefined ? NAMED[key.toLowerCase()] : (logical < 0) !== rtl ? "ArrowLeft" : "ArrowRight")
+    ?? (/^F([1-9]|1[0-2])$/i.test(key) ? key.toUpperCase() : undefined);
   const last = named ?? (key.length === 1 && /\S/.test(key) ? key.toUpperCase() : undefined);
   return last ? [...modifiers, last].join("+") : undefined;
 }

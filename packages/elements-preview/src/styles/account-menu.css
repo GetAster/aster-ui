@@ -62,7 +62,7 @@
   aster-account-menu .aster-menu[data-depth="0"][data-anchored] {
     position-area: bottom span-left;
   }
-  aster-account-menu:dir(rtl) .aster-menu[data-depth="0"][data-anchored] {
+  aster-account-menu .aster-menu:dir(rtl)[data-depth="0"][data-anchored] {
     position-area: bottom span-right;
   }
 }

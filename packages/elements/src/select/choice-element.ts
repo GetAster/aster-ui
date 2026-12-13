@@ -1,6 +1,7 @@
 import type { Value } from "@getaster/data";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
-import { ChoiceState, choiceView, type Option } from "./choice.ts";
+import { messagesOf } from "../messages/messages.ts";
+import { ChoiceState, SELECT_TEXT, choiceView, type Option } from "./choice.ts";
 
 /**
  * A select-only combobox not bound to a form: `options`, a `value`, and a
@@ -10,10 +11,10 @@ export class Choice extends AsterElement {
   readonly #options = this.prop<readonly Option[]>([]);
   readonly #value = this.prop<Value | undefined>(undefined);
   readonly #label = this.prop("");
-  readonly #placeholder = this.prop("Choose…");
+  readonly #placeholder = this.prop<string | undefined>(undefined);
   readonly #filter = this.prop(false);
   readonly #clearable = this.prop(false);
-  readonly #noResults = this.prop("No matches");
+  readonly #noResults = this.prop<string | undefined>(undefined);
   readonly #disabled = this.prop(false);
   readonly #state = new ChoiceState();
   readonly #id = uid("aster-choice");
@@ -37,7 +38,7 @@ export class Choice extends AsterElement {
     this.#label.value = v;
   }
   get placeholder(): string {
-    return this.#placeholder.value;
+    return this.#placeholder.value ?? SELECT_TEXT.text(this, "choose");
   }
   set placeholder(v: string) {
     this.#placeholder.value = v;
@@ -58,7 +59,7 @@ export class Choice extends AsterElement {
   }
   /** What the filtered list says when nothing matches. Default "No matches". */
   get noResults(): string {
-    return this.#noResults.value;
+    return this.#noResults.value ?? SELECT_TEXT.text(this, "noResults");
   }
   set noResults(v: string) {
     this.#noResults.value = v;
@@ -80,11 +81,12 @@ export class Choice extends AsterElement {
       id: this.#id,
       options: this.#options.value,
       value: this.#value.value,
-      placeholder: this.#placeholder.value,
+      placeholder: this.placeholder,
       label: this.#label.value,
       filter: this.#filter.value,
       clearable: this.#clearable.value,
-      noResults: this.#noResults.value,
+      noResults: this.noResults,
+      messages: messagesOf(this),
       disabled: this.#disabled.value,
       choose: (v) => {
         this.#value.value = v;

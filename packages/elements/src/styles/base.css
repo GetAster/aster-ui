@@ -39,6 +39,12 @@
     --aster-window-body-padding-inline: var(--aster-window-inset);
     --aster-dialog-max-width: 100%;
     --aster-scrollbar-clearance: 16px;
+    --aster-app-loading-delay: 250ms;
+    --aster-app-loading-cycle: 2.4s;
+    --aster-app-loading-stagger: 120ms;
+    --aster-app-loading-size: 72px;
+    --aster-app-loading-step: 0;
+    --aster-app-loading-from: scale(.85);
   }
 
   /* Viewport insets: the distance from each viewport edge to the usable

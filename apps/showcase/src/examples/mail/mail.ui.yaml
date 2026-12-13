@@ -15,6 +15,9 @@ commands:
     enabledWhen: messages.any
     reason: Select messages to open.
   read: { use: model.commands.read }
+  unread: { use: model.commands.unread }
+  star: { use: model.commands.star }
+  archive: { use: model.commands.archive }
   refresh: { use: model.commands.refresh }
   send: { use: model.commands.send }
 children:
@@ -26,16 +29,17 @@ children:
       items: { bind: inputs.folders }
       value: { bind: model.folder }
   actions:
-    type: CommandBar
+    type: MailToolbar
     props:
       label: Mail actions
-      showErrors: false
       commands:
         - { ref: commands.compose }
         - { ref: commands.open }
         - { ref: commands.read }
+        - { ref: commands.unread }
+        - { ref: commands.star }
+        - { ref: commands.archive }
         - { ref: commands.refresh }
-        - { ref: commands.send }
   messages:
     type: Grid
     props:
@@ -43,7 +47,7 @@ children:
       ctx: { ref: inputs.ctx }
       collection: { ref: model.collection }
       selection: { ref: model.selection }
-      selectionColumn: false
+      selectionColumn: true
       editable: false
       fieldPresentation:
         fields:

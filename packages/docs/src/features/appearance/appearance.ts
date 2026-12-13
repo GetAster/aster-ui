@@ -4,18 +4,24 @@ type Scheme = "system" | "light" | "dark";
 const SCHEMES: readonly Scheme[] = ["system", "light", "dark"];
 const OPTION_PREFIX = "doc-scheme-option-";
 
+const key = document.documentElement.dataset.schemeKey || "aster-docs-scheme";
 const media = matchMedia("(prefers-color-scheme: dark)");
 const resolve = (value: Scheme): "light" | "dark" => value === "system" ? (media.matches ? "dark" : "light") : value;
 
-let appearance: { choose(value: Scheme): void } | undefined;
+let appearance: { choose(value: Scheme, persist: boolean): void } | undefined;
 
-/** Programmatic selection, used when a URL such as ?scheme=dark drives a demo. */
+function preference(): Scheme {
+  try {
+    const saved = sessionStorage.getItem(key);
+    if (saved && SCHEMES.includes(saved as Scheme)) return saved as Scheme;
+  } catch { /* Storage is optional. */ }
+  return "system";
+}
+
+/** A preview URL only changes the current page. */
 export function setAppearance(value: Scheme): void {
-  if (appearance) appearance.choose(value);
-  else {
-    try { localStorage.setItem("aster-docs-scheme", value); } catch { /* Storage is optional. */ }
-    document.documentElement.dataset.scheme = resolve(value);
-  }
+  if (appearance) appearance.choose(value, false);
+  else document.documentElement.dataset.scheme = resolve(value);
 }
 
 export function initAppearance(onChange?: (scheme: string) => void): void {
@@ -24,18 +30,14 @@ export function initAppearance(onChange?: (scheme: string) => void): void {
   const list = $("#doc-scheme-options");
   const options = [...list.querySelectorAll<HTMLElement>("[role=option]")];
   const valueOf = (option: HTMLElement) => option.dataset.scheme as Scheme;
-  let scheme: Scheme = "system";
-  try {
-    const saved = localStorage.getItem("aster-docs-scheme");
-    if (saved && SCHEMES.includes(saved as Scheme)) scheme = saved as Scheme;
-  } catch { /* Storage is optional. */ }
+  let scheme = preference();
+  let preview = false;
   const indexOf = (value: Scheme) => Math.max(0, options.findIndex(option => valueOf(option) === value));
   let active = indexOf(scheme);
   const apply = () => {
     document.documentElement.dataset.scheme = resolve(scheme);
     label.textContent = options[indexOf(scheme)]!.textContent;
     for (const option of options) option.setAttribute("aria-selected", String(valueOf(option) === scheme));
-    try { localStorage.setItem("aster-docs-scheme", scheme); } catch { /* Storage is optional. */ }
     onChange?.(resolve(scheme));
   };
   const open = () => {
@@ -53,7 +55,14 @@ export function initAppearance(onChange?: (scheme: string) => void): void {
     button.setAttribute("aria-activedescendant", `${OPTION_PREFIX}${valueOf(options[i]!)}`);
     for (const [j, option] of options.entries()) option.toggleAttribute("data-active", j === i);
   };
-  const choose = (value: Scheme) => {
+  const choose = (value: Scheme, persist = true) => {
+    preview = !persist;
+    if (persist) {
+      try {
+        if (value === "system") sessionStorage.removeItem(key);
+        else sessionStorage.setItem(key, value);
+      } catch { /* Storage is optional. */ }
+    }
     scheme = value;
     close();
     apply();
@@ -91,7 +100,13 @@ export function initAppearance(onChange?: (scheme: string) => void): void {
     option.addEventListener("click", () => { if (!list.hidden) choose(valueOf(option)); });
   }
   document.addEventListener("pointerdown", e => { if (!list.hidden && !(e.target as Element).closest(".scheme-picker")) close(); });
-  media.addEventListener("change", apply);
+  media.addEventListener("change", () => { if (scheme === "system") apply(); });
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && !preview) {
+      scheme = preference();
+      apply();
+    }
+  });
   appearance = { choose };
   apply();
 }

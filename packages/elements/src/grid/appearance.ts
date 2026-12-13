@@ -1,4 +1,6 @@
 import { validateValueStatus } from "../field/presentation.ts";
+import { fillMessage, type Messages } from "@getaster/data";
+import { defineMessages } from "../messages/messages.ts";
 import type { StatusKind } from "../status/glyphs.ts";
 import type { Entity, Field, KeyText, Value } from "@getaster/data";
 import { type DateFormat } from "../date/dates.ts";
@@ -256,7 +258,7 @@ export const GRID_LABEL_DEFAULTS = {
   sortBy: "Sort by {field}",
   addToSort: "; Shift adds it to the sort",
   dragToMove: "Drag to move",
-  dragToResize: "Drag its right edge to resize",
+  dragToResize: "Drag its outer edge to resize",
   columnOptions: "{field} column options",
   rowColumn: "{field} column",
   rowMenu: "Row",
@@ -558,14 +560,15 @@ export function validateGridLabels(value: unknown): asserts value is GridLabels 
   }
 }
 
-/** One label, overridden or defaulted, with `{name}` placeholders filled. */
-export function labelText(labels: GridLabels, key: GridLabel, values?: Readonly<Record<string, string | number>>): string {
-  const template = labels[key] ?? GRID_LABEL_DEFAULTS[key];
-  if (!values) return template;
-  return template.replace(/\{(\w+)\}/g, (whole, name: string) => {
-    const entry = values[name];
-    return entry === undefined ? whole : String(entry);
-  });
+const GRID_MESSAGES = defineMessages("aster.grid", GRID_LABEL_DEFAULTS);
+
+/**
+ * One label with `{name}` placeholders filled: the host's override, else the
+ * page's message for `aster.grid.<key>`, else the shipped default.
+ */
+export function labelText(labels: GridLabels, key: GridLabel, values?: Readonly<Record<string, string | number>>, messages?: Messages, plural?: number): string {
+  const own = labels[key];
+  return own !== undefined ? fillMessage(own, values) : GRID_MESSAGES.in(messages, key, values, plural);
 }
 
 /** Whether one record meets a plain-data match. */

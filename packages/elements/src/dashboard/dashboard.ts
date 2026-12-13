@@ -3,10 +3,23 @@ import { html } from "lit-html";
 import { AsterElement, define, scopeOf, type View } from "../base/element.ts";
 import { copyLayout, type DashboardConfig, type DashboardSize, type DashboardSnapshot, type DashboardWidget } from "./layout.ts";
 import { DashboardPortlet, type DashboardWidgetType } from "./widget.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const DASHBOARD_TEXT = defineMessages("aster.dashboard", {
+  name: "Dashboard",
+  widgets: "{name} widgets",
+  empty: "No widgets yet. Add a widget to build your dashboard.",
+  added: "{title} added.",
+  moved: "{title} moved to position {position} of {count}.",
+  resized: "{title} size: {width} columns by {height} rows. Narrow screens may show fewer columns.",
+  removed: "{title} removed.",
+  restored: "Dashboard layout restored.",
+  layoutFailed: "Layout change failed. Your widgets remain open.",
+});
 
 /** CSS-owned composition; the page owns storage, shared data and widget factories. */
 export class Dashboard extends AsterElement {
-  readonly #label = this.prop("Dashboard");
+  readonly #label = this.prop<string | undefined>(undefined);
   readonly #widgets = this.prop<readonly DashboardWidget[]>([]);
   readonly #maximized = this.prop<string | null>(null);
   readonly #busy = this.prop(false);
@@ -19,7 +32,7 @@ export class Dashboard extends AsterElement {
   #focusAfter: string | null | undefined;
   #dragEnd: (() => void) | undefined;
 
-  get label(): string { return this.#label.value; }
+  get label(): string { return this.#label.value ?? DASHBOARD_TEXT.text(this, "name"); }
   set label(value: string) { this.#label.value = value; }
   get widgets(): readonly DashboardWidget[] { return this.#widgets.value; }
   get maximized(): string | null { return this.#maximized.value; }
@@ -55,7 +68,7 @@ export class Dashboard extends AsterElement {
     if (!this.#types.has(widget.type)) throw new Error(`Unknown widget type: ${widget.type}`);
     this.#commit(copyLayout([...this.#widgets.peek(), widget]));
     this.#focusAfter = widget.id;
-    this.#message.value = `${widget.title} added.`;
+    this.#message.value = DASHBOARD_TEXT.text(this, "added", { title: widget.title });
   }
 
   move(id: string, index: number): void {
@@ -68,7 +81,7 @@ export class Dashboard extends AsterElement {
     const [widget] = list.splice(from, 1);
     list.splice(to, 0, widget!);
     this.#commit(list);
-    this.#message.value = `${widget!.title} moved to position ${to + 1} of ${list.length}.`;
+    this.#message.value = DASHBOARD_TEXT.text(this, "moved", { title: widget!.title, position: to + 1, count: list.length });
   }
 
   resize(id: string, width: DashboardSize, height: DashboardSize): void {
@@ -76,7 +89,7 @@ export class Dashboard extends AsterElement {
     const widget = this.#widgets.peek()[this.#index(id)]!;
     const next = copyLayout(this.#widgets.peek().map(item => item.id === id ? { ...item, width, height } : item));
     this.#commit(next);
-    this.#message.value = `${widget.title} size: ${width} columns by ${height} rows. Narrow screens may show fewer columns.`;
+    this.#message.value = DASHBOARD_TEXT.text(this, "resized", { title: widget.title, width, height });
   }
 
   configure(id: string, config: DashboardConfig, title?: string): void {
@@ -103,7 +116,7 @@ export class Dashboard extends AsterElement {
       const next = this.#widgets.peek().filter(item => item.id !== id);
       this.#focusAfter = next[Math.min(index, next.length - 1)]?.id ?? null;
       this.#commit(next);
-      this.#message.value = `${widget.title} removed.`;
+      this.#message.value = DASHBOARD_TEXT.text(this, "removed", { title: widget.title });
     });
   }
 
@@ -127,7 +140,7 @@ export class Dashboard extends AsterElement {
       const active = document.activeElement;
       if (removed.some(id => this.#cards.get(id)?.contains(active))) this.#focusAfter = next[0]?.id ?? null;
       this.#commit(next);
-      this.#message.value = "Dashboard layout restored.";
+      this.#message.value = DASHBOARD_TEXT.text(this, "restored");
     });
   }
 
@@ -145,10 +158,10 @@ export class Dashboard extends AsterElement {
     this.#registryVersion.value;
     this.#widgets.value;
     this.#maximized.value;
-    return html`<section class="aster-dashboard" aria-label=${this.#label.value}>
+    return html`<section class="aster-dashboard" aria-label=${this.label}>
       <div class="aster-dashboard-status aster-sr-only" role="status" aria-live="polite">${this.#message.value}</div>
-      <div class="aster-dashboard-grid" role="list" aria-label=${`${this.#label.value} widgets`} tabindex="-1" aria-busy=${String(this.#busy.value)}></div>
-      ${this.#widgets.value.length ? html`` : html`<p class="aster-dashboard-empty">No widgets yet. Add a widget to build your dashboard.</p>`}
+      <div class="aster-dashboard-grid" role="list" aria-label=${DASHBOARD_TEXT.text(this, "widgets", { name: this.label })} tabindex="-1" aria-busy=${String(this.#busy.value)}></div>
+      ${this.#widgets.value.length ? html`` : html`<p class="aster-dashboard-empty">${DASHBOARD_TEXT.text(this, "empty")}</p>`}
     </section>`;
   }
 
@@ -175,8 +188,11 @@ export class Dashboard extends AsterElement {
           maximize: () => this.maximize(this.#maximized.peek() === widget.id ? null : widget.id),
           remove: () => { void this.removeWidget(widget.id); },
           retry: () => { void this.retry(widget.id); },
-          drag: event => this.#drag(widget.id, event),
-          edges: () => ({ first: this.#index(widget.id) === 0, last: this.#index(widget.id) === this.#widgets.peek().length - 1 }),
+          drag: (event, moved) => this.#drag(widget.id, event, moved),
+          edges: () => {
+            const widgets = this.#widgets.value;
+            return { first: widgets[0]?.id === widget.id, last: widgets.at(-1)?.id === widget.id };
+          },
         });
         this.#cards.set(widget.id, card);
       }
@@ -212,7 +228,7 @@ export class Dashboard extends AsterElement {
       return true;
     }).catch((error: unknown) => {
       if (generation === this.#generation) {
-        this.#message.value = "Layout change failed. Your widgets remain open.";
+        this.#message.value = DASHBOARD_TEXT.text(this, "layoutFailed");
         this.emit("layouterror", error);
       }
       return false;
@@ -237,16 +253,18 @@ export class Dashboard extends AsterElement {
 
   #assertIdle(): void { if (this.#busy.peek()) throw new Error("A dashboard layout change is pending"); }
 
-  #drag(id: string, event: PointerEvent): void {
+  #drag(id: string, event: PointerEvent, moved: () => void): void {
     if (event.button !== 0 || this.#busy.peek() || this.#maximized.peek()) return;
     const handle = event.currentTarget as HTMLElement;
     this.#dragEnd?.();
     let target: DashboardPortlet | undefined;
     handle.setPointerCapture(event.pointerId);
-    event.preventDefault();
+    // Keep the native click that follows a tap on the move control.
+    if (event.pointerType === "mouse") event.preventDefault();
     handle.focus({ preventScroll: true });
     const clear = () => { if (target) delete target.dataset.drop; };
     const move = (e: PointerEvent) => {
+      if (Math.abs(e.clientX - event.clientX) > 4 || Math.abs(e.clientY - event.clientY) > 4) moved();
       clear();
       const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest("aster-dashboard-widget");
       target = [...this.#cards.values()].find(card => card === hit && card.dataset.widget !== id);

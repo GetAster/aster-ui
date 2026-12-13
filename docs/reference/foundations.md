@@ -61,10 +61,27 @@ field, label, pending/revert, hidden-value and error presentation.
 An explicit step uses min (or zero) as the alignment origin. Without a constraint,
 step actions use metadata scale or one. Off-grid values move to the next grid
 point; actions disable at bounds. Decimal/Int64 operations are exact. No mouse-wheel
-stepping, localized grouping parsing, or numeric ARIA value rounding. Integer
+stepping or numeric ARIA value rounding. Integer
 types require integer values/steps. Input remains text for exact values and
 native text-editing behavior. Empty becomes null; invalid/intermediate text is
 retained. `value-change` reports `{value}`; bound controls also write their model.
+
+Inside a [[class:PageScope]] with [[attr:PageScope.regional]] formats, the field
+shows and reads numbers the region's way:
+- At rest it shows the value with the region's grouping and decimal mark, every
+  digit of a Decimal or Int64 kept.
+- With focus it shows the region's digits and decimal mark without grouping.
+- Typing reads the region's decimal mark and grouping, with or without the
+  grouping. For example, `1.234,5` and `1234,5` in `de-DE`, and `1,234.5` in
+  `en-GB`.
+- Punctuation that can't be read only one way, such as `1,5` in `en-GB` or `1.5`
+  in `de-DE`, stays as typed, also after the input loses focus, and fails
+  validation with "Enter a number". A bound field keeps the text in its model
+  as unread ([[attr:EditModel.unread]]), drafts included, so the record can't
+  save until the person corrects it.
+
+A draft keeps the locale it began under until the input loses focus. Back at
+rest, valid text reformats for the current region.
 
 Control-specific errors are presentation validation. Business constraints needed
 for save must also exist in model rules/server metadata. A control does not

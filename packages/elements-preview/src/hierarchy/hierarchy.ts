@@ -1,5 +1,7 @@
-import { AsterElement, compositeTypes as t, define, each, uid, type View } from "@getaster/elements";
+import { AsterElement, compositeTypes as t, define, defineMessages, each, uid, type View } from "@getaster/elements";
 import { html, nothing } from "lit-html";
+
+const HIERARCHY_TEXT = defineMessages("aster.hierarchy", { contextPath: "Context path", back: "← Back to {title}" });
 
 export interface HierarchyLevel {
   readonly id: string;
@@ -72,7 +74,7 @@ export class ContextualHierarchy extends AsterElement {
   protected render(): View {
     const levels = this.#levels.value, current = levels.at(-1);
     return html`<div class="aster-hierarchy" data-motion=${this.#motion.value} data-direction=${this.#direction.value}>
-      ${this.#navigationVisible.value && levels.length > 1 ? html`<nav aria-label="Context path"><button type="button" @click=${() => this.emit("back", { id: levels.at(-2)!.id })}>← Back to ${levels.at(-2)!.title}</button>
+      ${this.#navigationVisible.value && levels.length > 1 ? html`<nav aria-label=${HIERARCHY_TEXT.text(this, "contextPath")}><button type="button" @click=${() => this.emit("back", { id: levels.at(-2)!.id })}>${HIERARCHY_TEXT.text(this, "back", { title: levels.at(-2)!.title })}</button>
         <span>${levels.map(l => l.title).join(" / ")}</span></nav>` : nothing}
       ${each(levels, l => l.id, l => html`<section class="aster-hierarchy-level" data-hierarchy-level=${l.id} ?hidden=${l.id !== current?.id} ?inert=${l.id !== current?.id}
         aria-labelledby=${`${this.#id}-${encodeURIComponent(l.id)}`}>

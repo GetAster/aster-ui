@@ -195,10 +195,7 @@ Invariants: a key has one publisher per scope; reading an unpublished key gives
 `undefined` and follows it once published; a child scope's keys shadow its
 parent's.
 
-`new PageScope(parent?, { now?, ctx? })`: `parent` makes a child scope; `now` is
-the clock relative dates in rules resolve against (the parent's, else
-`Date.now`); `ctx` is the [[class:DataContext]] that paths through navigations
-read related records with (the parent's when not given).
+Use `new PageScope(parent?, options?)` to create a scope. A child inherits each setting you omit. The options are `now` (the clock for relative dates, defaulting to `Date.now`), `ctx` (the [[class:DataContext]] for navigation paths), `preferences`, `lifetime`, `activity`, [[attr:PageScope.regional]] for dates, times and numbers, and [[attr:PageScope.messages]] for translated text.
 
 ```ts
 const scope = new PageScope(undefined, { ctx, now: () => Date.parse("2026-10-15T09:00:00Z") });
@@ -223,7 +220,50 @@ The [[class:DataContext]] that paths through navigations read related records
 with, or `undefined`, in which case such a path is an error. A child scope has its
 parent's.
 
+## attr:PageScope.regional
+
+A `ReadonlySignal<RegionalFormats | undefined>`, or `undefined`. Grids, forms,
+date and number fields, meters and sparklines in the scope present calendar
+dates, timestamps and numbers with its value, and date and number fields and
+grid range filters read typed values with it; with no signal, or a value of `undefined`, they keep
+Aster's default formatting. A child scope has its parent's unless given its own.
+
+Keep the scope itself stable and let the signal follow the person's settings, so
+open views and dialogs update in place. Usually it is the `resolved` signal of
+[[staticMethod:createRegionalFormats]], through a `computed` that follows the
+active account's controller:
+
+```ts
+const defaults = createRegionalFormats({ defaults: { timeZone: "UTC" } });
+const active = signal(defaults);
+provideScope(app, new PageScope(undefined, { regional: computed(() => active.value.resolved.value) }));
+
+// After sign-in, with that account's preferences ready:
+active.value = createRegionalFormats({
+  defaults: { timeZone: "UTC" },
+  preference: { store: localPreferences(), key: `my-app-regional:${accountId}` },
+});
+```
+
+Elements find the scope through their ancestors. An overlay mounted outside the
+app root needs the opener's scope provided on it with `provideScope`.
+
+## attr:PageScope.messages
+
+A `ReadonlySignal<Messages | undefined>`, or `undefined`: the message language's
+text for elements in the scope, usually the `messages` signal of
+[[staticMethod:createMessages]]. Elements without it keep their built-in English.
+A child scope has its parent's unless given its own. See [Messages](messages.md).
+
+## object:RegionalFormats
+
+`{ locale: string; timeZone: string }`: a resolved BCP 47 formatting locale and
+IANA time zone, from `@getaster/data`. Formatting only: it does not choose the
+message language or set `lang` or `dir`.
+
 ## method:PageScope.child
+
+- `options.preferences`, `options.regional`, `options.messages`: replace the parent's for this child.
 
 Returns a new `PageScope` with this one as its parent, sharing its clock and data
 context. Keys published in the child shadow the parent's for readers in the child

@@ -1,0 +1,45 @@
+{
+  "name": "@getaster/react",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "Apache-2.0",
+  "description": "React hooks and bindings for Aster UI.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GetAster/aster-ui.git",
+    "directory": "packages/react"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./data": "./src/data.ts"
+  },
+  "scripts": {
+    "generate": "bun scripts/generate-bindings.ts",
+    "check:bindings": "bun scripts/generate-bindings.ts --check"
+  },
+  "dependencies": {
+    "@getaster/data": "workspace:*"
+  },
+  "peerDependencies": {
+    "@getaster/elements": "*",
+    "@preact/signals-core": "1.14.4",
+    "lit-html": "3.3.3",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@getaster/elements": { "optional": true },
+    "lit-html": { "optional": true },
+    "react-dom": { "optional": true }
+  },
+  "devDependencies": {
+    "@getaster/elements": "workspace:*",
+    "@preact/signals-core": "1.14.4",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "lit-html": "3.3.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

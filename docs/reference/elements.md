@@ -448,21 +448,38 @@ the cross-fade off.
 - `animate`: `false` to switch without the cross-fade, for example when
   applying a saved choice at start-up. Default `true`.
 
-The choice isn't stored; keep it yourself if it should survive a reload.
+Use [[staticMethod:followScheme]] to track the system and remember a manual choice across pages.
+
+## staticMethod:followScheme
+
+Call once at application startup. The function sets `data-scheme` on the document root and listens for changes to the system colour scheme.
+
+All options are optional.
+
+| Option | Behaviour |
+|---|---|
+| `storageKey` | Defaults to `aster-ui-scheme`. Pages on the same origin share a choice within a tab when they use the same key. Give independent apps different keys. |
+| `preview` | Shows `"light"` or `"dark"` on this page without saving it. Takes precedence over the tab’s choice and the system until you call `choose`. |
+| `onChange` | Receives `"light"` or `"dark"` on initialisation and each time a scheme is applied. Use it to update the lamp control. |
 
 ```ts
-import { setScheme } from "@getaster/elements";
+import { followScheme } from "@getaster/elements";
 
-// At start-up: the saved choice, without the cross-fade.
-setScheme(localStorage.getItem("scheme") === "dark" ? "dark" : "light", false);
-
-// From a toggle: cross-fades.
-function toggleScheme(): void {
-  const next = document.documentElement.dataset.scheme === "dark" ? "light" : "dark";
-  setScheme(next);
-  localStorage.setItem("scheme", next);
-}
+const appearance = followScheme({
+  storageKey: "invoices-scheme",
+  onChange: scheme => { lamp.pressed = scheme === "dark"; },
+});
+lamp.addEventListener("click", () => {
+  appearance.choose(lamp.pressed ? "light" : "dark");
+});
 ```
+
+The returned object has two methods.
+
+- `choose("light")` and `choose("dark")` end the preview and save the choice in `sessionStorage`. `choose("system")` ends the preview, clears the saved choice and resumes following the system immediately.
+- `dispose()` removes both listeners when the app unmounts. The current scheme and saved choice stay in place.
+
+On a `pageshow` event with `persisted` set, the page has returned from the browser’s back/forward cache. The helper reads the tab’s latest preference again. An active preview still takes priority. If storage is unavailable, manual choices last only while this page is in memory.
 
 ## staticMethod:claimInset
 
@@ -502,12 +519,16 @@ if (!supported) console.warn(`Aster UI needs a newer engine; missing: ${missing.
 
 ## staticMethod:absoluteTime
 
-The full date and time, in `en-GB` form with a 24-hour clock. Use it as the
-title or tooltip of a [[staticMethod:relativeTime]].
+By default, the full date and time use `en-GB` and a 24-hour clock. Pass `options.formats` for a different locale and time zone. Use it as the
+title or tooltip of a [[staticMethod:relativeTime]], or wherever the page
+writes a timestamp itself.
 
 - `iso`: an ISO 8601 timestamp, such as `"2026-10-07T14:57:00Z"`.
-- `timeZone`: an IANA time zone, such as `"Europe/London"`; the browser's
-  own when omitted.
+- `timeZone`: an IANA time zone, such as `"Europe/London"`. It wins over
+  `options.formats`; without either, the browser's own zone.
+- `options` (optional): [[object:AbsoluteTimeOptions]].
+
+Text that isn't a timestamp comes back unchanged.
 
 ```ts
 import { absoluteTime, relativeTime } from "@getaster/elements";
@@ -518,6 +539,107 @@ html`<time datetime=${at} title=${absoluteTime(at, "Europe/London")}>${relativeT
 // title: "Wed 7 Oct 2026, 14:57"
 ```
 
+To match the grids and forms in a page with regional formats, read the scope's
+signal where you render, so the text follows a settings change:
+
+```ts
+const formats = scopeOf(element)?.regional?.value;
+absoluteTime("2026-12-07T02:09:00Z", undefined, { formats });
+// en-US in Los Angeles: "Sun, Dec 6, 2026 at 6:09 PM"
+absoluteTime("2026-12-07T00:00:00Z", undefined, { formats, dateOnly: true });
+// "Dec 6, 2026"
+```
+
+## object:AbsoluteTimeOptions
+
+- `formats`: a [[object:RegionalFormats]]. The locale chooses order, names and
+  the 12- or 24-hour clock, and its time zone applies unless `timeZone` is
+  given.
+- `dateOnly`: only the calendar day the instant falls on, in the zone used.
+
+## staticMethod:languageDirection
+
+The reading direction of a BCP 47 language tag, `"rtl"` or `"ltr"`, from the
+script it is written in. An app sets it as `dir` beside `lang` on the root it
+translates, and Aster components lay out, mirror and handle arrow keys from the
+nearest `dir` above them. A section in another language sets its own. Changing
+`dir` updates mounted components in place.
+
+```ts
+root.lang = language.value;
+root.dir = languageDirection(language.value); // "rtl" for "ar" or "he"
+```
+
+In Firefox, a menu, tooltip or other anchored overlay inside a section whose
+direction differs from the document's can be misplaced. A page that reads one
+way throughout, with `dir` on `<html>`, is placed correctly in every browser.
+
+## staticMethod:createRegionalFormats
+
+Regional formatting settings for a person: a formatting locale and a time
+zone, each resolved in turn from their override, the app's default and then
+the browser. Returns a [[object:RegionalFormatSettings]]; provide its `resolved`
+signal as [[attr:PageScope.regional]].
+
+- `options.defaults`: the app's `{ locale?, timeZone? }`. A setting left out
+  follows the browser: the first usable entry in `navigator.languages`, and the
+  browser's time zone.
+- `options.preference`: `{ store, key }`, a [[class:Preferences]] and an
+  account-specific key to keep the overrides under. Without it the overrides
+  last as long as the controller.
+
+The locale and time zone resolve independently, so changing one never changes
+the other. Values are canonicalised (`"en-us"` becomes `"en-US"`). An invalid
+default throws a `RangeError`. A stored value that is no longer usable is
+ignored on its own, and that setting falls back. Browser language changes
+apply at once. A time-zone change made outside the app applies when the
+controller is created again or the person chooses `"browser"` again.
+
+```ts
+import { createRegionalFormats, localPreferences } from "@getaster/elements";
+
+const settings = createRegionalFormats({
+  defaults: { locale: "en-GB", timeZone: "UTC" },
+  preference: { store: localPreferences(), key: `my-app-regional:${accountId}` },
+});
+settings.setOverrides({ ...settings.overrides.value, locale: "en-US" });
+settings.resolved.value; // { locale: "en-US", timeZone: "UTC" }
+```
+
+Make one controller per signed-in account. When the account's preferences load
+asynchronously, keep the app defaults active meanwhile. Install the account's
+controller only if that account and that load are still current, so a slow
+load can't replace a newer account's settings. Keep the settings controls
+unavailable until it's installed. Saves that are still pending stay with the
+store and key that made them.
+
+Within the scope, grids, read-only forms, meters and sparklines also write
+numbers, currency amounts and percentages in the locale: with its separators,
+grouping, digits and sign, keeping each value's currency, precision and every
+digit of a Decimal or Int64. Editable number and date fields also read typed values the region's way, so `1.234,5` is 1234.5 under German formats.
+
+Formatting covers presentation only. Sorting, filtering, selection,
+validation, values written back, and the grid's copy and CSV export keep the
+raw values. Editable date fields and grid date filters keep their own format
+and day-first parsing. Column and field formats, such as a date column's
+`style: "iso"`, still win.
+
+## object:RegionalFormatOverrides
+
+`{ locale?: string; timeZone?: string }`. Each is a value or `"browser"`. A
+setting left out follows the app's default.
+
+## object:RegionalFormatSettings
+
+- `overrides`: a `ReadonlySignal<RegionalFormatOverrides>`, the person's choices.
+- `resolved`: a `ReadonlySignal<RegionalFormats>`. It keeps the same object
+  while the resolved values are unchanged.
+- `setOverrides(overrides)`: replaces the overrides and saves them. Pass a copy
+  of `overrides.value` with one setting changed to change only that one, and
+  `{}` to return to the defaults. Throws a `RangeError`, changing nothing, when
+  a value isn't a usable locale or time zone. If saving fails, the new choice
+  stays in effect and the store's [[attr:Preferences.error]] reports it.
+
 ## staticMethod:formatFigure
 
 The one formatter for a number, a currency amount or a percentage, driven by a field's
@@ -526,7 +648,7 @@ column's `format`, and the list editor for a column's cells and input; call it w
 else a figure appears, so that figure reads the way the grid's does.
 
 - `value`: a number, or exact decimal text such as `"1850.50"` (a Decimal or Int64 as
-  the service sends it), which keeps every digit. Text that is not a number comes back
+  the service sends it). Text that is not a number comes back
   as it is.
 - `format`: an [[object:ValueFormat]], or a function from the value and range to text
   (JavaScript only).
@@ -536,7 +658,9 @@ else a figure appears, so that figure reads the way the grid's does.
 Returns text with a real minus sign (−), not a hyphen. A field fills what the format
 leaves out: a Decimal's `scale` is its number of places, an integer type shows none,
 and a `Measures.ISOCurrency` annotation on the field names the currency. Formatting
-uses `en-GB` unless the format names a `locale`.
+uses the format's `locale`, then the context's `locale`, then `en-GB`. A locale changes
+separators, grouping, digits, the sign and where a currency or percent sign goes; it
+never changes the currency. Standard decimal formatting works directly on the digits of a string and rounds to the configured precision. In `ar-EG`, for example, both the integer and the fraction use local digits. Compact notation, range-based percentages and custom formatter functions convert the input to a JavaScript number first.
 
 ```ts
 import { formatFigure } from "@getaster/elements";
@@ -546,6 +670,10 @@ formatFigure(41_200, { style: "currency", compact: true });         // "£41.2k"
 formatFigure("1850.5", { style: "currency" }, { field: price });    // "£1,850.50" (scale 2)
 formatFigure(62, { style: "percent" }, { range: { min: 0, max: 100 } }); // "62%"
 formatFigure(1234.5, { locale: "de-DE" });                          // "1.234,5"
+
+// Match the page's grids in text the host writes itself.
+const locale = scopeOf(element)?.regional?.value?.locale;
+formatFigure("1850.5", { style: "currency" }, { field: price, locale }); // de-DE: "1.850,50 £"
 ```
 
 ## object:ValueFormat
@@ -597,7 +725,8 @@ Text after the figure, such as "GB".
 
 ## attr:ValueFormat.locale
 
-A BCP 47 tag. Default `"en-GB"`.
+A BCP 47 tag. It wins over a page's regional locale. Default: the context's
+`locale`, else `"en-GB"`.
 
 ## object:FigureContext
 
@@ -607,6 +736,11 @@ What a figure is read against.
 
 The field the value came from: its type, scale and currency fill what the format
 leaves out.
+
+## attr:FigureContext.locale
+
+The page's formatting locale, such as [[attr:PageScope.regional]]'s. A format's own
+`locale` wins over it.
 
 ## attr:FigureContext.range
 
@@ -627,6 +761,12 @@ a day and month ("7 Oct") after that. Days are counted in `timeZone`.
   keeps the function pure, so a page can re-render on a timer, or tests can
   freeze time.
 - `timeZone`: an IANA time zone; the browser's own when omitted.
+- `options` (optional): `{ messages, locale }`. `messages` is the page's
+  messages, such as `scopeOf(element)?.messages?.value`; the words come from
+  its `aster.time` keys (`justNow`, `minutesAgo`, `hoursAgo`, `yesterday`),
+  and any key it lacks keeps the English above. `locale` is a BCP 47 tag, such
+  as the regional locale, that names the weekday and month; it defaults to
+  `en-GB`. Without `options` the text is as described here.
 
 A timestamp in the future reads "Just now". The text has no year, so always
 pair it with [[staticMethod:absoluteTime]], as a title or tooltip. Weekday

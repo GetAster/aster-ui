@@ -27,8 +27,6 @@ export const icons = {
   share: icon(svg`<path d="M7 1.5v7M4 4.5l3-3 3 3M2.5 8v4h9V8"/>`, 14),
   plus: icon(svg`<path d="M7 2.5v9M2.5 7h9"/>`, 14),
   density: icon(svg`<path d="M3 4.5h10M3 8h10M3 11.5h10"/>`),
-  theme: icon(svg`<path d="M8 2.5a5.5 5.5 0 1 0 0 11c.8 0 1.2-.5 1.2-1.1 0-.7-.5-1-.5-1.6 0-.6.5-1 1.1-1h1.4a2.3 2.3 0 0 0 2.3-2.3c0-2.7-2.5-5-5.5-5z"/><circle cx="5.3" cy="7" r=".7"/><circle cx="7.6" cy="5" r=".7"/><circle cx="10.4" cy="5.6" r=".7"/>`),
-  bulb: icon(svg`<path d="M5.6 10.4C4.6 9.6 4 8.4 4 7a4 4 0 0 1 8 0c0 1.4-.6 2.6-1.6 3.4-.4.3-.6.8-.6 1.3v.3H6.2v-.3c0-.5-.2-1-.6-1.3zM6.4 14h3.2"/>`),
   /** Letter glyphs for the helpdesk window field list (Aa, #, ƒ). */
   typeText: (s: string) =>
     svg`<svg viewBox="0 0 16 16" aria-hidden="true"><text x="8" y="12.5" text-anchor="middle" font-size="10" font-weight="700" fill="currentColor">${s}</text></svg>`,

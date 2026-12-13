@@ -1,8 +1,111 @@
 # Release notes
 
 Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
-`@getaster/elements-preview` and `@getaster/mock`. The patch number is derived
+`@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
+
+## 0.6.0
+
+Aster UI apps can now show and accept dates and numbers the way each
+person's region writes them, translate Aster's built-in text, and lay out
+right to left. Each setting follows the page around the components, so a
+change applies to views that are already open.
+
+React 19 apps can now use Aster UI through the new `@getaster/react`
+package, with Vite and Next.js starters. Apps can also show a loading screen
+before their code arrives and follow the system colour scheme.
+
+### Added
+
+- New package `@getaster/react`. `@getaster/react/data` gives React
+  components hooks over the collections, selections and edit models an app
+  already has (`useCollection`, `useSelection`, `useEditModel` and
+  more), so ordinary React inputs and tables, including shadcn/ui controls,
+  share records with Aster components. It needs neither the custom elements
+  nor React DOM. `@getaster/react` adds JSX for the Aster elements
+  (`registerAsterElements`), `useAsterContent` for React content inside them,
+  and `CompositeHost` for workspaces. Vite and Next.js starters show both
+  integrations.
+- An app loading screen that paints from the page's own markup before any
+  module loads: `.aster-app-loading`, with an optional mark whose
+  `.aster-app-loading-part` elements build up in turn. It waits 250 ms
+  before fading in, so a quick start never shows it. With reduced motion,
+  the mark pulses instead. Add `data-failed` to stop the animation when
+  startup fails. It is included in `elements.css`, and
+  `@getaster/elements/styles/app-loading.css` works on its own.
+- `followScheme()` sets the colour scheme from the system preference and
+  follows changes to it. `choose("light" | "dark" | "system")` remembers a
+  manual choice for the tab's session across pages, and `preview` shows a
+  scheme without saving it. Give independent apps on one origin their own
+  `storageKey`.
+- `Split.narrow = "single"` shows only the `Split.active` pane at narrow
+  widths instead of stacking both, for list-and-detail layouts on phones.
+  Both panes stay mounted, and the hidden one is inert. `Split.narrowed` and
+  the `narrowed-change` event tell the host when to show its own Back control.
+- `Field.inputDirection` (`"auto"`, `"ltr"` or `"rtl"`) sets the direction of
+  the typed value, for example `"ltr"` for an email address on a
+  right-to-left page. Rich text takes `settings.direction` for its editable
+  content.
+- `createRegionalFormats` resolves a person's formatting locale and time zone
+  from their override, the app's default and the browser. Provide its
+  `resolved` signal as `PageScope.regional`. Grids, forms, date and number
+  fields, meters and sparklines in the scope then show calendar dates,
+  timestamps, numbers, currencies and percentages the region's way. Every
+  digit of a Decimal or Int64 is kept. `formatDate` and `absoluteTime` take
+  an optional regional context.
+- Number fields, date fields and grid range filters under a regional scope
+  read typed values the region's way, for example `1.234,5` and `23.11.2026`
+  under German formats. ISO dates are always accepted. Text that can't be
+  read only one way, such as `1.5` under German formats, stays as typed and
+  fails validation. A value typed before a region change is still read the
+  way it was started. The date picker starts its week on the region's first
+  day and uses its month and day names.
+- `createMessages` and `PageScope.messages` translate Aster's built-in text.
+  Lookup falls back through the language's parent tags to the app's default
+  language, and plural forms follow `Intl.PluralRules` for the language the
+  text is in. `asterMessages()` lists the English text to translate. A
+  component's own `labels` setting still takes precedence.
+- Components follow the reading direction of the nearest `dir`. Set it beside
+  `lang` with `languageDirection(language)`. Layout, scrolling and resize
+  handles follow the direction. So do Left and Right in grids, trees, menus,
+  tabs, sliders, calendars and radio groups. Icons that point are mirrored.
+  Window positions count from the inline start, so a saved layout reopens
+  mirrored. Menu shortcuts can name `ArrowStart` and `ArrowEnd`. Chart and
+  sparkline time axes keep running left to right. `isRtl`, `inlineStep`,
+  `inlineSign`, `inlineSpan`, `scrollFromStart` and `scrollToStart` are
+  exported for custom components.
+- `EditModel.set` takes `{ unread: true }` for text a control couldn't read.
+  The text is kept, including in `EditDraft.unread`, and the field fails
+  validation until it is set again. `EditModel.unread` lists those fields.
+  A bound number field uses it, so a draft saved and resumed with unreadable
+  text can't be saved over the stored value.
+
+### Changed
+
+- Under `PageScope.regional`, editable date fields show dates in the region's
+  format, such as `23.11.2026` or `Nov 23, 2026`. Previously they kept
+  Aster's default format, such as `23 Nov 2026`, while editing was available.
+  Pages without a regional scope are unchanged. Typing the displayed text
+  reads it back as the same day.
+
+### Fixed
+
+- Selecting **Move** or **Resize** on a dashboard widget or window keeps
+  focus on the button and opens a panel with instructions and tap controls,
+  so the arrow keys work at once. The panel stays inside the viewport and
+  fits its labels on narrow screens.
+- Using the arrow keys to move to a Grid column outside the visible area now
+  scrolls it into view.
+- Long menus, and menus that grow after `Menu.replaceItems`, stay inside the
+  viewport and scroll.
+- An open suggestion list updates when its suggestions are replaced.
+
+### Known limitations
+
+- In Firefox, a menu, tooltip or other anchored overlay inside a section whose
+  direction differs from the document's can be misplaced. A page that reads
+  one way throughout, with `dir` on `<html>`, is placed correctly in every
+  browser.
 
 ## 0.5.110
 

@@ -2576,6 +2576,8 @@ from series the page supplies.
 `field`, `name`, `value`, `key` and `entity` describe one displayed value. The
 raw value retains its type. `entity` is a frozen projection excluding hidden
 and unloaded fields. Those fields also never invoke a display callback.
+`messages` is the page's [[object:Messages]], when the scope has them, for
+any of Aster's own words a display shows.
 
 ### Related columns
 

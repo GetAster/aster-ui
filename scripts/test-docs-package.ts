@@ -19,7 +19,7 @@ try {
   writeFileSync(join(project, "README.md"), "# Another Aster project\n\n[Install](guides/install.md#first-step)\n\n```diagram\n" + JSON.stringify({ source: "flow.svg", narrow: "narrow.svg", description: "Rules apply before queries run." }) + "\n```\n");
   writeFileSync(join(project, "guides/install.md"), "# Install\n\n## First step\n\nInstall the command.\n\n```bash\naster --help\n```\n\n[Home](../README.md)\n");
   writeFileSync(join(project, "build.ts"), `import { buildDocsSite } from "@getaster/docs";
-await buildDocsSite({ root: import.meta.dir, outdir: "dist/docs", siteName: "Another Aster project", wordmark: "AgentXchange", home: "index.html",
+await buildDocsSite({ root: import.meta.dir, outdir: "dist/docs", siteName: "Another Aster project", schemeStorageKey: "consumer-scheme", wordmark: "AgentXchange", home: "index.html",
   pages: [{ source: "README.md", output: "index.html" }, { source: "guides/install.md", output: "guides/install.html" }],
   navigation: [{ label: "Start", links: [{ href: "index.html", label: "Overview" }, { href: "guides/install.html", label: "Install" }] }],
 });`);
@@ -33,10 +33,11 @@ await buildDocsSite({ root: import.meta.dir, outdir: "dist/docs", siteName: "Ano
     const file = Bun.file(join(project, "dist/docs", name.endsWith("/") || !name ? name + "index.html" : name));
     return await file.exists() ? new Response(file) : new Response("Not found", { status: 404 });
   } });
-  const browser = await chromium.launch();
+  const endpoint = process.env.ASTER_DOCS_CDP_URL;
+  const browser = endpoint ? await chromium.connectOverCDP(endpoint, { noDefaults: true }) : await chromium.launch();
+  const context = endpoint ? browser.contexts()[0]! : await browser.newContext();
+  const page = await context.newPage();
   try {
-    const context = await browser.newContext();
-    const page = await context.newPage();
     const errors: string[] = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("response", response => { if (response.status() >= 400) errors.push(`${response.status()} ${response.url()}`); });
@@ -68,6 +69,7 @@ await buildDocsSite({ root: import.meta.dir, outdir: "dist/docs", siteName: "Ano
       await picker.click();
       await page.getByRole("listbox", { name: "Colour scheme" }).getByRole("option", { name: scheme === "light" ? "Light" : "Dark", exact: true }).click();
       await expect(page.locator("html")).toHaveAttribute("data-scheme", scheme);
+      expect(await page.evaluate(() => sessionStorage.getItem("consumer-scheme"))).toBe(scheme);
       expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     }
     await page.reload();
@@ -92,6 +94,7 @@ await buildDocsSite({ root: import.meta.dir, outdir: "dist/docs", siteName: "Ano
     await page.screenshot({ path: join(root, "dist-docs/consumer-mobile.png"), fullPage: true });
     console.log(`Packed @getaster/docs@${version} passed isolated installation, prefixed hosting, search, navigation, appearance, highlighting, copying and accessibility checks.`);
   } finally {
+    await page.close();
     await browser.close();
     await server.stop(true);
   }

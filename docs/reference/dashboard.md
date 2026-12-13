@@ -26,6 +26,20 @@ containers. Widgets have named regions, shared window chrome, keyboard/touch
 layout actions, guarded removal and a non-modal maximize view. The host supplies
 registered factories and owns data context, shared models and saved layouts.
 
+Select **Move** or **Resize** to outline the button and open its controls.
+Use the arrow keys while the button has focus, or choose **Move earlier**,
+**Move later**, **Narrower**, **Wider**, **Shorter** or **Taller** in the panel.
+Drag **Move** onto another widget to reorder the dashboard. Press Escape,
+tab away, or click or tap outside to dismiss the panel.
+The **Actions** menu also offers both sets of commands.
+
+Widgets flow along the reading direction, so the grid mirrors in a right-to-left
+page and a saved layout, which records order and sizes only, reads the same way
+in either direction. The arrow keys on a widget's move and resize controls act
+on screen: Right moves a widget toward the screen's right, which is earlier in
+right-to-left pages, and in resize mode the arrow that points toward the widget's
+inline end makes it wider.
+
 ## attr:Dashboard.label
 
 Reactive accessible section name. Default `"Dashboard"`; the widget list is named

@@ -2,20 +2,53 @@ import { signal } from "@preact/signals-core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { ref } from "lit-html/directives/ref.js";
 import { openWhen, anchorPlace } from "../overlay/anchor.ts";
+import { isRtl } from "../base/direction.ts";
 import { styles } from "../base/styles.ts";
 import { monthWeeks, shift, weekBounds } from "./dates.ts";
+import { defineMessages } from "../messages/messages.ts";
+import type { Messages } from "@getaster/data";
 
-const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" });
-const DAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const WEEKDAYS = [
-  ["Mo", "Monday"],
-  ["Tu", "Tuesday"],
-  ["We", "Wednesday"],
-  ["Th", "Thursday"],
-  ["Fr", "Friday"],
-  ["Sa", "Saturday"],
-  ["Su", "Sunday"],
-] as const;
+export const DATE_TEXT = defineMessages("aster.date", {
+  previousYear: "Previous year",
+  previousMonth: "Previous month",
+  nextMonth: "Next month",
+  nextYear: "Next year",
+  mondayShort: "Mo",
+  mondayLong: "Monday",
+  tuesdayShort: "Tu",
+  tuesdayLong: "Tuesday",
+  wednesdayShort: "We",
+  wednesdayLong: "Wednesday",
+  thursdayShort: "Th",
+  thursdayLong: "Thursday",
+  fridayShort: "Fr",
+  fridayLong: "Friday",
+  saturdayShort: "Sa",
+  saturdayLong: "Saturday",
+  sundayShort: "Su",
+  sundayLong: "Sunday",
+  choose: "Choose {label}",
+  chooseOrLater: "Choose {date} or later.",
+  chooseOrEarlier: "Choose {date} or earlier.",
+  earliestAfterLatest: "The earliest date is after the latest date.",
+  none: "None",
+  placeholder: "A date, like 7 Oct",
+});
+
+const WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+const WRITERS = new Map<string, { readonly month: Intl.DateTimeFormat; readonly day: Intl.DateTimeFormat }>();
+
+function writers(locale: string) {
+  let found = WRITERS.get(locale);
+  if (!found) {
+    found = {
+      month: new Intl.DateTimeFormat(locale, { month: "long", year: "numeric", timeZone: "UTC", calendar: "gregory" }),
+      day: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC", calendar: "gregory" }),
+    };
+    WRITERS.set(locale, found);
+  }
+  return found;
+}
 
 /** Whether the calendar is open, and the day that has focus in it. */
 export class CalendarState {
@@ -51,6 +84,12 @@ export interface CalendarProps {
   readonly value: string | undefined;
   readonly today: string;
   readonly label: string;
+  /** The page messages for the calendar's own text. */
+  readonly messages?: Messages | undefined;
+  /** The locale for the month heading and day names. Default `en-GB`. */
+  readonly locale?: string | undefined;
+  /** The first day of the week, 1 (Monday) to 7 (Sunday). Default Monday. */
+  readonly weekStart?: number | undefined;
   /** Inclusive bounds, `YYYY-MM-DD`; days outside are shown but can't be chosen. */
   readonly min?: string | undefined;
   readonly max?: string | undefined;
@@ -71,6 +110,7 @@ export interface CalendarProps {
 export function calendarView(state: CalendarState, p: CalendarProps): TemplateResult | typeof nothing {
   if (!state.open.value) return nothing;
   const focused = state.focused.value;
+  const weekStart = p.weekStart ?? 1;
   const headingId = `${p.id}-month`;
   const move = (to: string) => {
     state.focused.value = to;
@@ -82,7 +122,7 @@ export function calendarView(state: CalendarState, p: CalendarProps): TemplateRe
     if (allowed(day)) p.choose(day);
   };
   const grid = (e: KeyboardEvent) => {
-    const to = gridKey(e, focused);
+    const to = gridKey(e, focused, weekStart, isRtl(e.currentTarget as Element));
     if (to) {
       e.preventDefault();
       move(to);
@@ -104,6 +144,9 @@ export function calendarView(state: CalendarState, p: CalendarProps): TemplateRe
     }
   };
   const month = focused.slice(0, 7);
+  const text = (key: Parameters<typeof DATE_TEXT.in>[1]) => DATE_TEXT.in(p.messages, key);
+  const { month: MONTH, day: DAY } = writers(p.locale ?? "en-GB");
+  const weekdays = WEEKDAYS.map((_, i) => WEEKDAYS[(i + weekStart - 1) % 7]!);
   return html`<div class="aster-calendar aster-popover" popover="manual" role="dialog" aria-modal="true" aria-label=${p.label}
     id=${p.id} ${styles(anchorPlace(p.anchor))} ${openWhen(true)} @keydown=${dialog}
     ${ref(() => {
@@ -112,16 +155,16 @@ export function calendarView(state: CalendarState, p: CalendarProps): TemplateRe
       requestAnimationFrame(() => document.getElementById(`${p.id}-${state.focused.peek()}`)?.focus());
     })}>
     <div class="aster-calendar-head">
-      <button type="button" aria-label="Previous year" @click=${() => page({ years: -1 })}>«</button>
-      <button type="button" aria-label="Previous month" @click=${() => page({ months: -1 })}>‹</button>
+      <button type="button" aria-label=${text("previousYear")} @click=${() => page({ years: -1 })}>«</button>
+      <button type="button" aria-label=${text("previousMonth")} @click=${() => page({ months: -1 })}>‹</button>
       <h2 id=${headingId} aria-live="polite">${MONTH.format(Date.parse(`${month}-15T12:00:00Z`))}</h2>
-      <button type="button" aria-label="Next month" @click=${() => page({ months: 1 })}>›</button>
-      <button type="button" aria-label="Next year" @click=${() => page({ years: 1 })}>»</button>
+      <button type="button" aria-label=${text("nextMonth")} @click=${() => page({ months: 1 })}>›</button>
+      <button type="button" aria-label=${text("nextYear")} @click=${() => page({ years: 1 })}>»</button>
     </div>
     <table role="grid" aria-labelledby=${headingId} @keydown=${grid}>
-      <thead><tr>${WEEKDAYS.map(([short, long]) => html`<th scope="col" abbr=${long}>${short}</th>`)}</tr></thead>
+      <thead><tr>${weekdays.map((day) => html`<th scope="col" abbr=${text(`${day}Long`)}>${text(`${day}Short`)}</th>`)}</tr></thead>
       <tbody>
-        ${monthWeeks(focused).map(
+        ${monthWeeks(focused, weekStart).map(
           (week) => html`<tr>${week.map((day) =>
             day.slice(0, 7) !== month
               ? html`<td></td>`
@@ -138,12 +181,12 @@ export function calendarView(state: CalendarState, p: CalendarProps): TemplateRe
 }
 
 /** Where a key moves the focused day, or undefined if it doesn't. */
-export function gridKey(e: Pick<KeyboardEvent, "key" | "shiftKey">, from: string): string | undefined {
+export function gridKey(e: Pick<KeyboardEvent, "key" | "shiftKey">, from: string, weekStart = 1, rtl = false): string | undefined {
   switch (e.key) {
     case "ArrowLeft":
-      return shift(from, { days: -1 });
+      return shift(from, { days: rtl ? 1 : -1 });
     case "ArrowRight":
-      return shift(from, { days: 1 });
+      return shift(from, { days: rtl ? -1 : 1 });
     case "ArrowUp":
       return shift(from, { days: -7 });
     case "ArrowDown":
@@ -153,9 +196,9 @@ export function gridKey(e: Pick<KeyboardEvent, "key" | "shiftKey">, from: string
     case "PageDown":
       return shift(from, e.shiftKey ? { years: 1 } : { months: 1 });
     case "Home":
-      return weekBounds(from)[0];
+      return weekBounds(from, weekStart)[0];
     case "End":
-      return weekBounds(from)[1];
+      return weekBounds(from, weekStart)[1];
     default:
       return undefined;
   }

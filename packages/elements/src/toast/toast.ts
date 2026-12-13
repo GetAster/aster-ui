@@ -2,6 +2,7 @@ import { ProgressState, type ProgressPolicy } from "@getaster/data";
 import { computed, effect, signal, untracked } from "@preact/signals-core";
 import { html, nothing, render } from "lit-html";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
+import { isRtl } from "../base/direction.ts";
 import { TOAST_HOST_CHANGE, toastPlacement, watchDialogs } from "../base/toast-host.ts";
 
 /** The container each toaster draws its stack into inside a sheet's region. */
@@ -12,6 +13,13 @@ import {
   type ToastAction, type ToastDismissReason, type ToastOptions, type ToastPatch, type ToastVariant, type ToasterChrome, type ToasterFeature, type ToasterPolicy,
 } from "./config.ts";
 import { ToastQueue, type ToastItem } from "./queue.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const TOAST_TEXT = defineMessages("aster.toast", {
+  failed: "Something went wrong",
+  done: "Done",
+  dismiss: "Dismiss",
+});
 
 export type {
   ToastAction, ToastBlock, ToastDismissReason, ToastHold, ToastHoldSource, ToastInline, ToastOptions, ToastPatch, ToastVariant, ToasterChrome, ToasterFeature, ToasterPolicy,
@@ -225,7 +233,7 @@ export class Toaster extends AsterElement {
     });
     const settle = (variant: ToastVariant, text: () => string) => {
       let said: string;
-      try { said = text(); } catch { said = variant === "error" ? "Something went wrong" : "Done"; }
+      try { said = text(); } catch { said = TOAST_TEXT.text(this, variant === "error" ? "failed" : "done"); }
       outcome = { variant, text: said };
       busy.value = false;
     };
@@ -281,6 +289,11 @@ export class Toaster extends AsterElement {
       this.#slot.className = SLOT_CLASS;
       host.append(this.#slot);
     }
+    // The region belongs to a dialog, which may read the other way: the stack keeps this toaster's direction and language.
+    this.#slot.dir = isRtl(this) ? "rtl" : "ltr";
+    const lang = this.closest("[lang]")?.getAttribute("lang");
+    if (lang) this.#slot.lang = lang;
+    else this.#slot.removeAttribute("lang");
     render(this.#stack, this.#slot, { host: this });
   }
 
@@ -328,7 +341,7 @@ export class Toaster extends AsterElement {
       ${item.progress === undefined ? nothing : html`<progress class="aster-toast-progress" max="1" .value=${item.progress} aria-labelledby=${textId}></progress>
         <span class="aster-toast-percent" aria-hidden="true">${Math.round(item.progress * 100)}%</span>`}
       ${item.action ? html`<button type="button" class="aster-toast-action" @click=${() => this.#act(item)}>${item.action.label}</button>` : nothing}
-      ${dismissable ? html`<button type="button" class="aster-toast-dismiss" aria-label="Dismiss"
+      ${dismissable ? html`<button type="button" class="aster-toast-dismiss" aria-label=${TOAST_TEXT.text(this, "dismiss")}
         @click=${() => this.#queue.dismiss(item.id, "button")}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : nothing}
     </div>`;
   }

@@ -1,8 +1,15 @@
 import { expect, test } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
-import { chooseOption } from "../e2e/appearance.ts";
+import type { Page } from "@playwright/test";
 
-function chooseScheme(page: Parameters<typeof chooseOption>[0], scheme: "light" | "dark"): Promise<void> {
+async function chooseOption(page: Page, name: string, label: string): Promise<void> {
+  const choice = page.getByRole("combobox", { name, exact: true });
+  await choice.click();
+  await page.getByRole("listbox", { name, exact: true }).getByRole("option", { name: label, exact: true }).click();
+  await expect(choice).toHaveText(label);
+}
+
+function chooseScheme(page: Page, scheme: "light" | "dark"): Promise<void> {
   return chooseOption(page, "Colour scheme", scheme === "light" ? "Light" : "Dark");
 }
 

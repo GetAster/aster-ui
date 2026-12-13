@@ -1,8 +1,18 @@
 import { signal } from "@preact/signals-core";
-import type { Value } from "@getaster/data";
+import type { Messages, Value } from "@getaster/data";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
 import { styles } from "../base/styles.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+export const SELECT_TEXT = defineMessages("aster.select", {
+  none: "None",
+  choose: "Choose…",
+  noResults: "No matches",
+  clear: "Clear {label}",
+  clearSelection: "Clear selection",
+  unavailable: "Unavailable: {value}",
+});
 
 export interface Option {
   readonly value: Value;
@@ -37,6 +47,8 @@ export interface ChoiceProps {
   readonly clearable?: boolean;
   /** What the open list says when the filter matches nothing. Default "No matches". */
   readonly noResults?: string;
+  /** The page messages for the control's own text. */
+  readonly messages?: Messages | undefined;
   readonly choose: (value: Value) => void;
 }
 
@@ -174,7 +186,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
             }
           }}>${shown}</div>
       ${clearable
-        ? html`<button type="button" class="aster-select-clear" aria-label=${`Clear ${p.label || "selection"}`}
+        ? html`<button type="button" class="aster-select-clear" aria-label=${p.label ? SELECT_TEXT.in(p.messages, "clear", { label: p.label }) : SELECT_TEXT.in(p.messages, "clearSelection")}
             @click=${(e: MouseEvent) => {
               e.stopPropagation();
               close();
@@ -190,7 +202,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
     <div class="aster-picker-list aster-popover" popover="manual" ${styles(anchorPlace(p.id))} ${openWhen(open)}
       id=${listId} role="listbox" aria-label=${p.label ?? nothing} aria-labelledby=${p.labelledBy ?? nothing}>
       ${choices.length === 0 && filter && query !== ""
-        ? html`<div class="aster-choice-empty" role="status">${p.noResults ?? "No matches"}</div>`
+        ? html`<div class="aster-choice-empty" role="status">${p.noResults ?? SELECT_TEXT.in(p.messages, "noResults")}</div>`
         : choices.map(
           (o, i) => html`<div class="aster-option" role="option" id=${optionId(i)}
             aria-selected=${i === chosen ? "true" : "false"} ?data-active=${i === active}

@@ -4,6 +4,7 @@ import { navigation } from "./navigation.ts";
 export function shell(title: string, body: string, script = "../docs-assets/docs.js"): string {
   return renderShell(title, body, {
     siteName: "Aster UI",
+    schemeStorageKey: "aster-ui-scheme",
     description: "Aster UI developer documentation. Connect SQL and backend APIs through Aster WebData virtual data sources, then build connected web interfaces.",
     wordmark: "aster.",
     section: "UI / Docs",

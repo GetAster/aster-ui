@@ -127,6 +127,13 @@ function accessorDefault(cls: ts.ClassLikeDeclaration, getter: ts.GetAccessorDec
   return init.arguments[0]?.getText();
 }
 
+// TypeScript can qualify a referenced symbol with the build machine's absolute
+// path. Show the symbol on its own, while keeping package imports intact.
+function displayType(checker: ts.TypeChecker, type: ts.Type, context: ts.Node): string {
+  return checker.typeToString(type, context, ts.TypeFormatFlags.NoTruncation)
+    .replace(/import\("(?:[A-Za-z]:)?\/[^"]+"\)\./g, "");
+}
+
 function signature(checker: ts.TypeChecker, decl: ts.SignatureDeclaration, symbol: ts.Symbol | undefined): Pick<Entry, "params" | "returns"> {
   const sig = checker.getSignatureFromDeclaration(decl);
   const paramDocs = new Map((symbol?.getJsDocTags() ?? []).filter((t) => t.name === "param").map((t) => {
@@ -136,11 +143,11 @@ function signature(checker: ts.TypeChecker, decl: ts.SignatureDeclaration, symbo
   }));
   const params = decl.parameters.map((p): Param => ({
     name: p.name.getText(),
-    type: checker.typeToString(checker.getTypeAtLocation(p), decl, ts.TypeFormatFlags.NoTruncation),
+    type: displayType(checker, checker.getTypeAtLocation(p), decl),
     optional: p.questionToken !== undefined || p.initializer !== undefined,
     description: paramDocs.get(p.name.getText()) ?? "",
   }));
-  const ret = sig ? checker.typeToString(sig.getReturnType(), decl, ts.TypeFormatFlags.NoTruncation) : "void";
+  const ret = sig ? displayType(checker, sig.getReturnType(), decl) : "void";
   return { params, ...(ret === "void" ? {} : { returns: { type: ret, description: tag(symbol, "returns") ?? "" } }) };
 }
 
@@ -195,7 +202,7 @@ export function extract(): Entry[] {
                 ...common,
                 ref: `attr:${name}.${mname}`,
                 kind: "attr",
-                valueType: checker.typeToString(checker.getTypeAtLocation(m), m, ts.TypeFormatFlags.NoTruncation),
+                valueType: displayType(checker, checker.getTypeAtLocation(m), m),
                 flags: m.modifiers?.some((x) => x.kind === ts.SyntaxKind.ReadonlyKeyword) ? "R" : "RW",
                 ...(tag(ms, "default") !== undefined ? { defaultValue: tag(ms, "default")! } : {}),
               });
@@ -231,11 +238,11 @@ export function extract(): Entry[] {
               if (!member) continue;
               push({ name: property.name, package: pkg.name, ref: `attr:${name}.${property.name}`, kind: "attr", definingClass: ref,
                 description: docText(checker, member), source: source(property.declarations?.[0] ?? decl), flags: "RW",
-                valueType: checker.typeToString(checker.getTypeOfSymbolAtLocation(member, decl), decl, ts.TypeFormatFlags.NoTruncation) });
+                valueType: displayType(checker, checker.getTypeOfSymbolAtLocation(member, decl), decl) });
             }
           }
           // Retain constant references used by existing documentation links.
-          push({ ...base, ref: `constant:${name}`, kind: "constant", valueType: checker.typeToString(checker.getTypeAtLocation(decl), decl, ts.TypeFormatFlags.NoTruncation) });
+          push({ ...base, ref: `constant:${name}`, kind: "constant", valueType: displayType(checker, checker.getTypeAtLocation(decl), decl) });
           break;
         }
       }
@@ -273,7 +280,7 @@ function classMembers(checker: ts.TypeChecker, cls: ts.ClassDeclaration, owner: 
           ...common,
           ref: `${stat ? "classAttr" : "attr"}:${name}.${mname}`,
           kind: stat ? "classAttr" : "attr",
-          valueType: checker.typeToString(checker.getTypeAtLocation(p), p, ts.TypeFormatFlags.NoTruncation),
+          valueType: displayType(checker, checker.getTypeAtLocation(p), p),
           flags: isReadonly(p) ? "R" : "RW",
           ...(p.initializer && !ts.isCallExpression(p.initializer) && !ts.isNewExpression(p.initializer) ? { defaultValue: p.initializer.getText() } : {}),
         });
@@ -293,7 +300,7 @@ function classMembers(checker: ts.TypeChecker, cls: ts.ClassDeclaration, owner: 
       source: source(decl),
       ref: `attr:${name}.${mname}`,
       kind: "attr",
-      valueType: checker.typeToString(checker.getTypeAtLocation(decl), decl, ts.TypeFormatFlags.NoTruncation),
+      valueType: displayType(checker, checker.getTypeAtLocation(decl), decl),
       flags: set ? "RW" : "R",
       ...(def !== undefined ? { defaultValue: def } : {}),
     });

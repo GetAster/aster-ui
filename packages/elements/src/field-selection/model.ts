@@ -1,5 +1,6 @@
 import { signal } from "@preact/signals-core";
-import type { EntityType, Navigation, Schema } from "@getaster/data";
+import type { EntityType, Messages, Navigation, Schema } from "@getaster/data";
+import { FIELD_SELECTION_TEXT } from "./text.ts";
 import { validateFieldSelectionDepth, validateFieldSelectionFilter, validateFieldSelectionPolicy, validateFieldSelectionRelationships, validateFieldSelectionSource, validateFieldSelectionValue } from "./config.ts";
 
 import type { FieldSelectionOption, FieldSelectionSource, FieldSelectionFilter, FieldSelectionPolicy, SelectedField, FieldSelectionChange, FieldSelectionRow, FieldSelectionRelationships, FieldSelectionOffered } from "./types.ts";
@@ -24,6 +25,9 @@ export class FieldSelectionModel {
   readonly #policy = signal<Readonly<Record<string, FieldSelectionPolicy>>>({});
   readonly #relationships = signal<FieldSelectionRelationships>("rows");
   readonly #offered = signal<FieldSelectionOffered | undefined>(undefined);
+
+  /** The page's messages for the text this model produces; the element sets it before reading rows. */
+  messages: Messages | undefined;
 
   constructor(source?: FieldSelectionSource, value: readonly string[] = []) {
     this.source = source;
@@ -144,13 +148,13 @@ export class FieldSelectionModel {
 
   moveReason(path: string, direction: -1 | 1): string | undefined {
     this.#resolve(path);
-    if (!this.value.includes(path)) return "Select this field before moving it.";
+    if (!this.value.includes(path)) return FIELD_SELECTION_TEXT.in(this.messages, "selectBeforeMoving");
     if (this.policy[path]?.move !== undefined) return this.policy[path]!.move;
     // A search or filter can hide neighbours, and a move would then jump past them unseen.
-    if (this.search.trim() || this.filter !== "all") return "Clear the search and show all fields to reorder.";
+    if (this.search.trim() || this.filter !== "all") return FIELD_SELECTION_TEXT.in(this.messages, "clearSearchToReorder");
     const group = this.group(path);
     const index = group.indexOf(path) + direction;
-    if (index < 0 || index >= group.length) return "Already at the end of the selection.";
+    if (index < 0 || index >= group.length) return FIELD_SELECTION_TEXT.in(this.messages, "atEnd");
     return undefined;
   }
 
@@ -235,7 +239,7 @@ export class FieldSelectionModel {
         const open = !limited && expanded.has(path);
         const children = open ? visit(source.schema.set(navigation.target).type, next, [...labels, localLabel]) : [];
         if (matches({ path, label }) || children.length) rows.push({ path, label, localLabel, selectedCount: count(path), depth: paths.length, branch: true,
-          collection: navigation.collection, expanded: open, ...(limited ? { reason: `Maximum relationship depth (${this.maxDepth}) reached.` } : {}) }, ...children);
+          collection: navigation.collection, expanded: open, ...(limited ? { reason: FIELD_SELECTION_TEXT.in(this.messages, "depthReached", { depth: this.maxDepth }) } : {}) }, ...children);
       }
       return rows;
     };

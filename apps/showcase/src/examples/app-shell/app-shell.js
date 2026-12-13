@@ -1,6 +1,9 @@
+import { followScheme } from "@getaster/elements";
 import { DataContext } from "@getaster/data";
 import { html, render } from "lit-html";
 import { createMockService } from "@getaster/mock";
+
+if (window === window.top) followScheme();
 
 const metadata = {
   $Version: "4.01", $EntityContainer: "Fleet.Container",

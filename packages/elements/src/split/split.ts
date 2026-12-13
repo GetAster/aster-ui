@@ -1,9 +1,19 @@
 import { computed } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
+import { inlineSign } from "../base/direction.ts";
 import { styles } from "../base/styles.ts";
 import type { Preferences } from "@getaster/data";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import { preferencesOf } from "../preferences/scope.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SPLIT_TEXT = defineMessages("aster.split", {
+  resize: "Resize",
+  collapse: "Collapse pane",
+  restore: "Restore pane",
+  collapsed: "Collapsed",
+  pixels: "{count} pixels",
+});
 
 const STEP = 16;
 
@@ -20,6 +30,9 @@ export interface SplitChrome {
 export interface SplitLabels {
   readonly collapse?: string;
   readonly restore?: string;
+}
+export interface SplitNarrow {
+  readonly mode: "stack" | "single";
 }
 const COLLAPSE = new Set<unknown>(["toolbar", "bar", false]);
 
@@ -40,7 +53,7 @@ export class Split extends AsterElement {
   readonly #min = this.prop(220);
   readonly #max = this.prop(560);
   readonly #start = computed(() => Math.round(Math.min(this.#max.value, Math.max(this.#min.value, this.#wanted.value))));
-  readonly #label = this.prop("Resize");
+  readonly #label = this.prop<string | undefined>(undefined);
   #persist = "";
   #preferences: Preferences | undefined;
   #loadedFrom: Preferences | undefined;
@@ -53,6 +66,11 @@ export class Split extends AsterElement {
   readonly #collapsible = this.prop(false);
   readonly #collapsed = this.prop(false);
   readonly #responsive = this.prop(true);
+  readonly #narrow = this.prop<SplitNarrow>(Object.freeze({ mode: "stack" }));
+  readonly #fitsNarrow = this.prop(false);
+  readonly #active = this.prop<"start" | "end">("start");
+  #reportedNarrowed = false;
+  #focusPane = false;
   readonly #pane = this.prop<"start" | "end">("start");
   readonly #actual = this.prop<number | undefined>(undefined);
   readonly #chrome = this.prop<SplitChrome>(Object.freeze({}));
@@ -97,7 +115,7 @@ export class Split extends AsterElement {
   }
   get collapsed() { return this.#collapsed.value; }
   set collapsed(v: boolean) {
-    if (v) {
+    if (v && !this.narrowed) {
       const sized = this.#pane.peek(), other = sized === "start" ? "end" : "start";
       const layout = ":scope > .aster-split-layout";
       const bar = this.querySelector<HTMLElement>(`${layout} > [role=separator]`);
@@ -113,6 +131,22 @@ export class Split extends AsterElement {
   }
   get responsive() { return this.#responsive.value; }
   set responsive(v: boolean) { this.#responsive.value = v; }
+  get narrow(): SplitNarrow | SplitNarrow["mode"] { return this.#narrow.value; }
+  set narrow(value: SplitNarrow | SplitNarrow["mode"]) {
+    const next = typeof value === "string" ? { mode: value } : value;
+    if (!next || Object.keys(next).some(key => key !== "mode") || (next.mode !== "stack" && next.mode !== "single")) {
+      throw new TypeError("Split narrow.mode must be stack or single");
+    }
+    this.#narrow.value = Object.freeze({ mode: next.mode });
+  }
+  get active() { return this.#active.value; }
+  set active(value: "start" | "end") {
+    if (value !== "start" && value !== "end") throw new TypeError("Split active pane must be start or end");
+    this.#active.value = value;
+  }
+  get narrowed() {
+    return this.#responsive.value && this.#orientation.value === "horizontal" && this.#narrow.value.mode === "single" && this.#fitsNarrow.value;
+  }
 
   override connectedCallback(): void {
     if (this.#persist && this.preferences !== this.#loadedFrom) this.#load();
@@ -124,13 +158,30 @@ export class Split extends AsterElement {
     super.disconnectedCallback();
   }
   protected override updated(): void {
+    const narrowed = this.narrowed;
+    if (this.#focusPane) {
+      this.#focusPane = false;
+      this.querySelector<HTMLElement>(`:scope > .aster-split-layout > [data-pane=${this.#active.peek()}]`)?.focus({ preventScroll: true });
+    }
+    if (narrowed !== this.#reportedNarrowed) {
+      this.#reportedNarrowed = narrowed;
+      this.emit("narrowed-change", narrowed, { cancelable: false });
+    }
     const pane = this.querySelector<HTMLElement>(`:scope > .aster-split-layout > [data-pane=${this.#pane.peek()}]`);
     if (!pane || pane === this.#observed) return;
-    this.#resize ??= new ResizeObserver(([entry]) => {
-      const box = entry!.target.getBoundingClientRect();
-      this.#actual.value = Math.round(this.#orientation.peek() === "horizontal" ? box.width : box.height);
+    this.#resize ??= new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === this) {
+          const layout = this.querySelector(":scope > .aster-split-layout");
+          this.#fitsNarrow.value = !!layout && getComputedStyle(layout).getPropertyValue("--split-narrow").trim() === "1";
+        } else if (entry.target === this.#observed) {
+          const box = entry.target.getBoundingClientRect();
+          this.#actual.value = Math.round(this.#orientation.peek() === "horizontal" ? box.width : box.height);
+        }
+      }
     });
     this.#resize.disconnect();
+    this.#resize.observe(this);
     this.#resize.observe(pane);
     this.#observed = pane;
   }
@@ -170,7 +221,7 @@ export class Split extends AsterElement {
   }
   /** The separator's accessible name. */
   get label(): string {
-    return this.#label.value;
+    return this.#label.value ?? SPLIT_TEXT.text(this, "resize");
   }
   set label(v: string) {
     this.#label.value = v;
@@ -208,28 +259,38 @@ export class Split extends AsterElement {
   }
 
   protected render(): View {
-    const width = this.#start.value, vertical = this.#orientation.value === "vertical", collapsed = this.#collapsed.value;
+    const width = this.#start.value, vertical = this.#orientation.value === "vertical", single = this.narrowed;
+    const active = this.#active.value, collapsed = !single && this.#collapsed.value;
     const sized = this.#pane.value, other = sized === "start" ? "end" : "start", controls = `${this.#id}-${sized}`;
+    if (single) {
+      const inactive = active === "start" ? "end" : "start";
+      const focused = this.ownerDocument.activeElement;
+      const controls = ":scope > .aster-split-tools, :scope > .aster-split-layout > :is(.aster-split-bar, .aster-split-edge)";
+      this.#focusPane = !!this.querySelector(`:scope > .aster-split-layout > [data-pane=${inactive}]`)?.contains(focused)
+        || Array.from(this.querySelectorAll(controls)).some(control => control.contains(focused));
+    }
     this.style.setProperty(`--split-${sized}`, `${width}px`);
     this.style.removeProperty(`--split-${other}`);
-    const pane = (name: "start" | "end", view: View) => name === sized
-      ? html`<div class="aster-split-pane" tabindex="0" data-pane=${name} data-sized id=${controls} ?inert=${collapsed} aria-hidden=${collapsed ? "true" : nothing}>${view}</div>`
-      : html`<div class="aster-split-pane" tabindex="0" data-pane=${name}>${view}</div>`;
-    const control = this.#collapsible.value ? this.#chrome.value.collapse ?? "toolbar" : false;
-    const name = collapsed ? this.#labels.value.restore ?? "Restore pane" : this.#labels.value.collapse ?? "Collapse pane";
+    const pane = (name: "start" | "end", view: View) => {
+      const hidden = single ? name !== active : collapsed && name === sized;
+      return html`<div class="aster-split-pane" tabindex="0" data-pane=${name} ?data-sized=${name === sized}
+        id=${name === sized ? controls : nothing} ?inert=${hidden} aria-hidden=${hidden ? "true" : nothing}>${view}</div>`;
+    };
+    const control = !single && this.#collapsible.value ? this.#chrome.value.collapse ?? "toolbar" : false;
+    const name = collapsed ? this.#labels.value.restore ?? SPLIT_TEXT.text(this, "restore") : this.#labels.value.collapse ?? SPLIT_TEXT.text(this, "collapse");
     const toggle = () => { this.collapsed = !collapsed; this.#save(); };
     return html`${control === "toolbar" ? html`<div class="aster-split-tools"><button type="button" aria-expanded=${!collapsed} aria-controls=${controls} @click=${toggle}>${name}</button></div>` : nothing}
-      <div class="aster-split-layout" data-orientation=${this.#orientation.value} data-sized=${sized} ?data-responsive=${this.#responsive.value} ?data-collapsed=${collapsed}
+      <div class="aster-split-layout" data-orientation=${this.#orientation.value} data-sized=${sized} ?data-responsive=${this.#responsive.value} ?data-collapsed=${collapsed} data-single-pane=${single ? active : nothing}
         ${styles({ [`--split-${sized}`]: `${width}px` })}>
       ${pane("start", this.#startView.value)}
-      <div class="aster-split-bar" role="separator" tabindex="0" ?hidden=${collapsed && control !== false} aria-orientation=${vertical ? "horizontal" : "vertical"}
-        aria-label=${this.#label.value} aria-controls=${controls}
+      <div class="aster-split-bar" role="separator" tabindex="0" ?hidden=${single || collapsed && control !== false} aria-orientation=${vertical ? "horizontal" : "vertical"}
+        aria-label=${this.label} aria-controls=${controls}
         aria-valuenow=${collapsed ? 0 : Math.min(this.#max.value, this.#actual.value ?? width)} aria-valuemin=${this.#collapsible.value || collapsed ? 0 : Math.min(this.#min.value, this.#actual.value ?? width)} aria-valuemax=${this.#max.value}
-        aria-valuetext=${collapsed ? "Collapsed" : `${this.#actual.value ?? width} pixels`}
+        aria-valuetext=${collapsed ? SPLIT_TEXT.text(this, "collapsed") : SPLIT_TEXT.text(this, "pixels", { count: this.#actual.value ?? width })}
         @pointerdown=${(e: PointerEvent) => this.#drag(e)}
         @keydown=${(e: KeyboardEvent) => this.#key(e)}></div>
       ${control === "bar" ? html`<button type="button" class="aster-split-edge" aria-expanded=${!collapsed} aria-controls=${controls}
-        aria-label=${name} title=${name} @click=${toggle}><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M6 2 3 5l3 3"/></svg></button>` : nothing}
+        aria-label=${name} title=${name} @click=${toggle}><svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M6 2 3 5l3 3"/></svg></button>` : nothing}
       ${pane("end", this.#endView.value)}</div>`;
   }
 
@@ -240,7 +301,7 @@ export class Split extends AsterElement {
     bar.focus(); e.preventDefault(); bar.setPointerCapture(e.pointerId);
     const vertical = this.#orientation.peek() === "vertical";
     const from = vertical ? e.clientY : e.clientX, width = this.#start.peek();
-    const dir = (!vertical && getComputedStyle(this).direction === "rtl" ? -1 : 1) * (this.#pane.peek() === "end" ? -1 : 1);
+    const dir = (vertical ? 1 : inlineSign(this)) * (this.#pane.peek() === "end" ? -1 : 1);
     const move = (m: PointerEvent) => (this.#wanted.value = this.#clamp(width + ((vertical ? m.clientY : m.clientX) - from) * dir));
     const cleanup = () => {
       bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up);
@@ -265,7 +326,7 @@ export class Split extends AsterElement {
     const vertical = this.#orientation.peek() === "vertical";
     // Arrows move the bar; growing the end pane moves it backward.
     const grow = this.#pane.peek() === "end" ? -STEP : STEP;
-    const forward = !vertical && getComputedStyle(this).direction === "rtl" ? -grow : grow;
+    const forward = vertical ? grow : grow * inlineSign(this);
     let next: number;
     switch (e.key) {
       case "ArrowLeft":

@@ -32,5 +32,4 @@ lines a write leaves, and the record judges the same condition live
 
 Build from the repository root with `bun run site`; the example runs at
 `/playground/finance.html`, with its public filenames in
-`apps/showcase/build/assets.ts`. The checks are in `tests/e2e/finance.spec.ts` and
-`tests/e2e/showcase-presentation.spec.ts`.
+`apps/showcase/build/assets.ts`.

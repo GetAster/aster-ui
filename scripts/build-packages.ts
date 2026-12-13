@@ -106,6 +106,11 @@ for (const name of packages) {
       manifest.files.push("wasm");
       manifest.exports["./wasm/odata_mock.wasm"] = "./wasm/odata_mock.wasm";
       break;
+    case "react":
+      manifest.exports["./data"] = { types: "./dist/data.d.ts", import: "./dist/data.js", default: "./dist/data.js" };
+      manifest.peerDependencies["@getaster/elements"] = version;
+      delete manifest.scripts;
+      break;
   }
   writeFileSync(join(destination, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
   const packed = JSON.parse(run(["npm", "pack", "--json", "--ignore-scripts", "--pack-destination", out], destination))[0];

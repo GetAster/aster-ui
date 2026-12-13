@@ -17,6 +17,8 @@ export interface DocsSiteConfig {
   /** A dedicated generated directory, replaced only after a successful build. */
   readonly outdir: string;
   readonly siteName: string;
+  /** Session storage key for the colour scheme. Defaults to aster-docs-scheme. */
+  readonly schemeStorageKey?: string;
   readonly description?: string;
   readonly wordmark?: string;
   readonly section?: string;
@@ -96,6 +98,7 @@ export async function buildDocsSite(config: DocsSiteConfig): Promise<void> {
     }) }));
     pages.push({ output: page.output, html: renderShell(rendered.title, rendered.html, {
       siteName: config.siteName,
+      ...(config.schemeStorageKey ? { schemeStorageKey: config.schemeStorageKey } : {}),
       ...(config.description ? { description: config.description } : {}),
       wordmark: config.wordmark ?? config.siteName,
       section: config.section ?? "Docs",

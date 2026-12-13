@@ -1,8 +1,8 @@
 import { html, nothing, svg } from "lit-html";
-import { AsterElement, define, type View } from "../base/element.ts";
+import { AsterElement, define, scopeOf, type View } from "../base/element.ts";
 import { formatFigure, validateValueFormat, type ValueFormat, type ValueFormatter } from "../format.ts";
 import {
-  SPARKLINE_LABEL_DEFAULTS, sparklineGeometry, sparklineNumber, sparklineText, sparklineTone,
+  SPARKLINE_TEXT, sparklineGeometry, sparklineNumber, sparklineText, sparklineTone,
   validateSparklineDirection, validateSparklineKind, validateSparklineLabels, validateSparklineMarks, validateSparklineReference, validateSparklineTone, validateSparklineValues,
   type SparklineDirection, type SparklineKind, type SparklineLabels, type SparklineMarks, type SparklineTone, type SparklineValue,
 } from "./config.ts";
@@ -62,21 +62,23 @@ export class Sparkline extends AsterElement {
     const g = sparklineGeometry(raw, reference);
     const tone = sparklineTone(this.#tone.value, raw, this.#direction.value);
     const marks = { last: true, ...this.#marks.value };
-    const labels = { ...SPARKLINE_LABEL_DEFAULTS, ...this.#labels.value };
+    const own = this.#labels.value;
+    const word = (key: "summary" | "single" | "reference" | "empty") => own[key] ?? SPARKLINE_TEXT.text(this, key);
     const format = this.#format.value;
     const range = g.min === undefined ? undefined : { min: numbers[g.min]!, max: numbers[g.max!]! };
-    const say = (v: SparklineValue | number) => formatFigure(v!, format, { range });
+    const locale = scopeOf(this)?.regional?.value?.locale;
+    const say = (v: SparklineValue | number) => formatFigure(v!, format, { range, locale });
     const count = numbers.filter(v => v !== null).length;
-    let summary = count === 0 ? labels.empty
-      : count === 1 ? sparklineText(labels.single, { last: say(raw[g.last!]!) })
-      : sparklineText(labels.summary, { first: say(raw[g.first!]!), last: say(raw[g.last!]!), min: say(raw[g.min!]!), max: say(raw[g.max!]!), count });
-    if (reference !== undefined && count > 0) summary += `, ${sparklineText(labels.reference, { reference: say(reference) })}`;
+    let summary = count === 0 ? word("empty")
+      : count === 1 ? sparklineText(word("single"), { last: say(raw[g.last!]!) })
+      : sparklineText(word("summary"), { first: say(raw[g.first!]!), last: say(raw[g.last!]!), min: say(raw[g.min!]!), max: say(raw[g.max!]!), count });
+    if (reference !== undefined && count > 0) summary = SPARKLINE_TEXT.text(this, "withReference", { summary, reference: sparklineText(word("reference"), { reference: say(reference) }) });
     const label = this.#label.value;
     const dot = (mark: "last" | "min" | "max", index: number | undefined) => {
       const p = index === undefined ? undefined : g.points[index];
       return marks[mark] && p ? svg`<path class="aster-sparkline-mark" data-mark=${mark} d=${`M${p.x} ${p.y}h0`}></path>` : nothing;
     };
-    return html`<span class="aster-sparkline" role="img" aria-label=${label ? `${label}, ${summary}` : summary} data-kind=${this.#kind.value} data-tone=${tone}>
+    return html`<span class="aster-sparkline" role="img" aria-label=${label ? SPARKLINE_TEXT.text(this, "named", { label, summary }) : summary} data-kind=${this.#kind.value} data-tone=${tone}>
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
         ${this.#kind.value === "area" && g.area ? svg`<path class="aster-sparkline-area" d=${g.area}></path>` : nothing}
         ${g.reference !== undefined ? svg`<path class="aster-sparkline-reference" d=${`M0 ${g.reference}H100`}></path>` : nothing}

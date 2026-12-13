@@ -1,5 +1,5 @@
 import type { Preferences } from "@getaster/data";
-import { AsterElement, compositeTypes as t, define, type View } from "@getaster/elements";
+import { AsterElement, compositeTypes as t, define, defineMessages, type View } from "@getaster/elements";
 import { Command } from "@getaster/data";
 import type { Signal } from "@preact/signals-core";
 import { html, svg, nothing } from "lit-html";
@@ -9,6 +9,77 @@ import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import { richTextFormats, type RichTextFormat } from "../rich-text/settings.ts";
 import { attachmentConfig, type RichTextAttachments } from "../rich-text/references.ts";
 import type { ConversationSession } from "./session.ts";
+
+const CONVERSATION_DEFAULTS = {
+  arrivalCatchUp: "New activity is available. Use Latest to catch up.",
+  arrivalKept: "New activity is available. Your reading position is unchanged.",
+  choose: "Choose a conversation.",
+  conversation: "Conversation",
+  readFocused: "Read {title} in focused reader",
+  openFocused: "Open focused reader",
+  following: "Following latest",
+  reading: "Reading history",
+  previous: "Previous message",
+  next: "Next message",
+  latest: "Latest ↓",
+  history: "{title}: message history",
+  loadEarlier: "Load earlier messages",
+  beginning: "Beginning of loaded history",
+  noneLoaded: "No messages loaded",
+  internalNote: "Internal note",
+  entryActions: "Actions for {author}’s message",
+  copyMessage: "Copy message",
+  messageCopied: "Message copied.",
+  replyToConversation: "Reply to conversation",
+  readDiscussion: "Read discussion →",
+  empty: "No messages in this conversation.",
+  loadNewer: "Load newer messages",
+  loadingEarlier: "Loading earlier history…",
+  loadingConversation: "Loading conversation…",
+  historyUpdated: "History updated",
+  retryHistory: "Retry history",
+  newOne: "{count} new message · View latest ↓",
+  newMany: "{count} new messages · View latest ↓",
+  textSelected: "Text selected",
+  selectionActions: "Selection actions",
+  dismissPassage: "Dismiss passage action",
+  replyTo: "Reply to {title}",
+  openComposer: "Open focused composer",
+  actionFailed: "The action could not be completed.",
+  sending: "Sending…",
+  send: "Send reply ↗",
+  draftRetained: "{error} Your draft is retained.",
+  previousGone: "The previous message is unavailable. Showing a nearby message.",
+  replySent: "Reply sent.",
+  copy: "Copy",
+  selectedCopied: "Selected text copied.",
+  discussPassage: "Discuss passage…",
+  selectedText: "Selected text",
+  copyUnavailable: "Copy unavailable. Select the message text and use your browser’s copy shortcut.",
+  focusedDiscussion: "Focused discussion",
+  returnSource: "Return to source discussion",
+  returnReading: "Return to reading position",
+  returnFromDiscussion: "Return from discussion",
+  opening: "Opening discussion…",
+  opened: "Discussion opened",
+  focusedReply: "Focused reply",
+  focusedReading: "Focused reading",
+  readerActions: "Reader actions",
+  closeReader: "Close focused reader",
+  closeReaderEscape: "Close focused reader (Escape)",
+  escapeReturn: "Escape to return",
+  limitCreate: "Eight discussions are retained. Leave this workspace before creating another discussion.",
+  alreadyOpen: "This discussion is already open. Use Return to go back to it.",
+  limitOpen: "Eight discussions are retained. Reuse an open discussion or leave this workspace before opening more.",
+  openFailed: "The discussion could not be opened.",
+  markdownPlaceholder: "Write in Markdown…",
+  needsSource: "This draft uses Markdown that needs source mode.",
+  editorFailed: "The editor could not load.",
+  switchSource: "Switch to Markdown source",
+  switchRich: "Switch to rich text",
+} as const;
+// Annotated because the table type is not exported from the elements entry.
+export const CONVERSATION_TEXT: ReturnType<typeof defineMessages<keyof typeof CONVERSATION_DEFAULTS>> = defineMessages("aster.conversation", CONVERSATION_DEFAULTS);
 
 export interface ConversationComposerOptions {
   readonly richText?: boolean;
@@ -133,7 +204,7 @@ export class MarkdownComposer extends AsterElement {
     const selected = settings?.formats ?? defaultFormats;
     const attachments = settings?.attachments;
     const value = session.draft.value;
-    const label = settings?.draftLabel ?? `Reply to ${session.title}`;
+    const label = settings?.draftLabel ?? CONVERSATION_TEXT.text(this, "replyTo", { title: session.title });
     const last = this.#last;
     const rich = !!settings?.richText;
     const markup = rich && last?.session === session && last.formats === selected && last.attachments === attachments && last.markdown === value
@@ -148,15 +219,15 @@ export class MarkdownComposer extends AsterElement {
             this.#last = { session, formats: selected, attachments, markdown, html };
             session.draft.value = markdown;
           }}></aster-rich-text>`
-          : html`<textarea aria-label=${label} rows="2" placeholder="Write in Markdown…" .value=${live(value)}
+          : html`<textarea aria-label=${label} rows="2" placeholder=${CONVERSATION_TEXT.text(this, "markdownPlaceholder")} .value=${live(value)}
             @input=${(event: Event) => { session.draft.value = (event.currentTarget as HTMLTextAreaElement).value; }}></textarea>`))}
       </div>
       <footer>
         ${rich && markup === undefined && (module || this.#failed.value)
-          ? html`<span class="ac-compose-status" role="status">${module ? "This draft uses Markdown that needs source mode." : "The editor could not load."}</span>` : nothing}
+          ? html`<span class="ac-compose-status" role="status">${CONVERSATION_TEXT.text(this, module ? "needsSource" : "editorFailed")}</span>` : nothing}
         <div class="ac-compose-actions">
           ${rich ? html`<aster-button class="ac-compose-switch" .size=${"sm"} .labelled=${false}
-            .label=${editingRich ? "Switch to Markdown source" : "Switch to rich text"}
+            .label=${CONVERSATION_TEXT.text(this, editingRich ? "switchSource" : "switchRich")}
             .icon=${editingRich ? sourceIcon : richIcon} .disabled=${markup === undefined}
             @click=${() => this.#selectMode(editingRich ? "source" : "rich")}></aster-button>` : nothing}
           ${this.actions}

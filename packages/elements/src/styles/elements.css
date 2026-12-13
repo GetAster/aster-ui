@@ -1,10 +1,16 @@
 @import "./field-selection.css";
+@import "./app-loading.css";
 /* These variables are read only on their owning elements. */
 @property --grid-columns { syntax: "*"; inherits: false; }
 @property --split-start { syntax: "<length>"; inherits: false; initial-value: 320px; }
 @property --split-end { syntax: "<length>"; inherits: false; initial-value: 320px; }
 
 @layer aster.elements {
+  /* Glyphs drawn toward one side (chevrons, back and next arrows) carry data-mirror and flip in right-to-left text. */
+  [data-mirror]:dir(rtl) { scale: -1 1; }
+  /* The ink edge of a pending value sits on the inline-start side: its shadow offset follows the direction. */
+  :dir(ltr) { --edge-x: 2px; }
+  :dir(rtl) { --edge-x: -2px; }
   :is(aster-stack, aster-horizontal-layout, aster-vertical-layout) { display:block; min-width:0; min-height:0; container-type:inline-size; }
   .aster-stack { display:flex; flex-direction:column; gap:var(--aster-gap); min-width:0; min-height:0; height:100%; }
   .aster-stack > * { min-width:0; min-height:0; flex-grow:var(--stack-grow,0); flex-basis:var(--stack-basis,auto); }
@@ -73,15 +79,17 @@
   /* ── caret ── */
   aster-caret-group { position: relative; display: block; }
   .aster-caret {
-    position: absolute; left: 0; top: calc(var(--caret-pos, 0px) + 6px);
+    position: absolute; top: calc(var(--caret-pos, 0px) + 6px);
     width: 2px; height: max(0px, calc(var(--caret-size, 0px) - 12px));
     border-radius: 2px; background: var(--aster-indicator);
     box-shadow: 0 0 0 .5px oklch(from var(--aster-indicator) l c h / .3), 1px 0 6px oklch(from var(--aster-indicator) l c h / .35);
     opacity: var(--caret-opacity, 0); pointer-events: none; z-index: 1;
     transition: top var(--aster-t-caret) var(--aster-ease), height var(--aster-t-caret) var(--aster-ease), opacity 120ms;
   }
+  aster-caret-group:not([axis="x"]) > .aster-caret { inset-inline-start: 0; }
   aster-caret-group[axis="x"] > .aster-caret {
-    top: auto; bottom: -1px; left: var(--caret-pos, 0px); width: var(--caret-size, 0px); height: 2px;
+    top: auto; bottom: -1px; left: var(--caret-pos, 0px); /* physical: offsetLeft measures from the left edge */
+    width: var(--caret-size, 0px); height: 2px;
     transition: left var(--aster-t-caret) var(--aster-ease), width var(--aster-t-caret) var(--aster-ease), opacity 120ms;
   }
   .aster-caret[data-instant] { transition: none; }
@@ -93,14 +101,14 @@
   .aster-nav-label { margin: 16px 8px 5px; font-size: 11.5px; font-weight: var(--aster-weight-label); color: var(--aster-text-3); user-select: none; }
   .aster-nav-item {
     position: relative; display: flex; align-items: center; gap: 9px; width: 100%;
-    padding: calc(var(--aster-row-y) - 1px) 8px calc(var(--aster-row-y) - 1px) 12px; border-radius: var(--aster-r-ctl);
-    color: var(--aster-text-2); text-align: left; user-select: none;
+    padding: calc(var(--aster-row-y) - 1px) 8px; padding-inline-start: 12px; border-radius: var(--aster-r-ctl);
+    color: var(--aster-text-2); text-align: start; user-select: none;
     transition: color var(--aster-t-micro), background var(--aster-t-micro);
   }
   .aster-nav-item:hover { color: var(--aster-text); background: oklch(from var(--aster-text) l c h / .04); }
   .aster-nav-item[aria-current="page"], .aster-nav-item[aria-current="true"] { color: var(--aster-text); font-weight: var(--aster-weight-strong); }
   .aster-nav-item svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .75; flex: none; }
-  .aster-nav-item .aster-count { margin-left: auto; font-size: 13px; color: var(--aster-text-3); }
+  .aster-nav-item .aster-count { margin-inline-start: auto; font-size: 13px; color: var(--aster-text-3); }
   .aster-dot {
     width: 7px; height: 7px; border-radius: 50%; flex: none; margin: 0 4px;
     background: oklch(var(--aster-identity-l) var(--aster-identity-c) var(--hue, 0));
@@ -132,7 +140,6 @@
     .aster-tab-item:hover .aster-tab-close { visibility: visible; }
   }
   .aster-tab-close svg, .aster-tabs-scroll svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .aster-tabs-scroll:dir(rtl) svg { transform: scaleX(-1); }
   .aster-tab-close:hover, .aster-tabs-scroll:hover { background: var(--aster-sunk); color: var(--aster-text); }
   .aster-tabs-scroll[hidden], aster-tabs > [role="tabpanel"][hidden] { display: none; }
   aster-tabs > [role="tabpanel"] { padding-block: 16px; }
@@ -267,12 +274,13 @@
     background: var(--aster-sunk); box-shadow: var(--aster-well); transition: background var(--aster-t-micro);
   }
   .aster-switch::after {
-    content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+    content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%;
     background: var(--aster-surface); box-shadow: var(--aster-ring), 1px 1px 2px oklch(from var(--aster-shadow) l c h / .25);
     transition: translate 160ms var(--aster-ease);
   }
   .aster-switch[aria-checked="true"] { background: var(--aster-accent); box-shadow: 0 0 0 .5px oklch(from var(--aster-accent) calc(l - .1) c h); }
   .aster-switch[aria-checked="true"]::after { translate: 12px 0; }
+  .aster-switch[aria-checked="true"]:dir(rtl)::after { translate: -12px 0; }
 
   /* ── listbox ── */
   aster-listbox { display: block; }
@@ -519,21 +527,30 @@
   /* ── menu ── */
   aster-menu, aster-toaster, aster-dialog { display: contents; }
   .aster-menu {
-    position: fixed; inset: auto; margin: 0; left: var(--menu-x, 0); top: var(--menu-y, 0);
+    position: fixed; inset: auto; margin: 0; left: var(--menu-x, 0); /* physical: a pointer coordinate */
+    top: var(--menu-y, 0);
     translate: min(0px, calc(100vw - var(--aster-inset-right) - var(--menu-x, 0px) - 100% - 8px)) min(0px, calc(100dvh - var(--aster-inset-bottom) - var(--menu-y, 0px) - 100% - 8px));
     min-width: 180px; padding: calc(var(--aster-pad) / 2 - 2px); border: 0; border-radius: var(--aster-r-pop);
     background: var(--aster-surface); color: inherit; box-shadow: var(--aster-e3);
     display: none; flex-direction: column;
+    max-block-size: calc(var(--aster-usable-height) - 16px); overflow-y: auto; overscroll-behavior: contain;
   }
   .aster-menu:popover-open { display: flex; }
+  /* A context menu in right-to-left text grows from the pointer toward the inline end (leftward), kept on screen. */
+  .aster-menu:dir(rtl) { translate: max(-100%, calc(var(--aster-inset-left) + 8px - var(--menu-x, 0px))) min(0px, calc(100dvh - var(--aster-inset-bottom) - var(--menu-y, 0px) - 100% - 8px)); }
   /* Against an element, and every submenu: anchor positioning, flipping at the edges. */
-  .aster-menu[data-anchored] { left: auto; top: auto; translate: none; margin: 4px 0; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  .aster-menu[data-anchored] { left: auto; /* physical: resets the pointer coordinate */
+    top: auto; translate: none; margin: 4px 0; position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; }
+  /* An anchored menu takes the side with more room and scrolls within it, so content added while it shows stays reachable. */
+  .aster-menu:is([data-anchored], [data-depth]:not([data-depth="0"])) { position-try-order: most-block-size; max-block-size: min(calc(100% - 8px), calc(var(--aster-usable-height) - 16px)); }
+  .aster-menu:dir(rtl)[data-anchored] { position-area: bottom span-left; }
   .aster-menu[data-depth]:not([data-depth="0"]) { margin: 0 2px; position-area: right span-bottom; position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block; }
   .aster-menu[data-depth]:not([data-depth="0"])[data-submenu="end"] { position-area: right span-bottom; position-try-fallbacks: flip-block; }
   .aster-menu[data-depth]:not([data-depth="0"])[data-submenu="start"] { position-area: left span-bottom; position-try-fallbacks: flip-block; }
-  :dir(rtl) .aster-menu[data-depth]:not([data-depth="0"])[data-submenu="end"] { position-area: left span-bottom; }
-  :dir(rtl) .aster-menu[data-depth]:not([data-depth="0"])[data-submenu="start"] { position-area: right span-bottom; }
-  .aster-menu [role^="menuitem"] { display: flex; align-items: center; gap: 6px; min-height: var(--aster-menu-cell-height); padding: var(--aster-row-y) 10px var(--aster-row-y) 6px; border-radius: var(--aster-r-ctl); text-align: left; }
+  .aster-menu:dir(rtl)[data-depth]:not([data-depth="0"]) { position-area: left span-bottom; }
+  .aster-menu:dir(rtl)[data-depth]:not([data-depth="0"])[data-submenu="end"] { position-area: left span-bottom; }
+  .aster-menu:dir(rtl)[data-depth]:not([data-depth="0"])[data-submenu="start"] { position-area: right span-bottom; }
+  .aster-menu [role^="menuitem"] { display: flex; align-items: center; gap: 6px; min-height: var(--aster-menu-cell-height); padding: var(--aster-row-y) 10px; padding-inline-start: 6px; border-radius: var(--aster-r-ctl); text-align: start; }
   .aster-menu [role="group"] > [role^="menuitem"] { width: 100%; }
   .aster-menu [role^="menuitem"]:hover, .aster-menu [role^="menuitem"]:focus, .aster-menu [aria-expanded="true"] { background: var(--aster-accent-soft); outline: none; }
   .aster-menu [role^="menuitem"]:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
@@ -542,16 +559,16 @@
   .aster-menu-icon { display: grid; place-items: center; flex: none; width: calc(var(--aster-menu-icon-size) + 2px); color: var(--aster-text-2); }
   .aster-menu-icon svg { width: var(--aster-menu-icon-size); height: var(--aster-menu-icon-size); fill: none; stroke: currentColor; stroke-width: 1.4; }
   .aster-menu-shortcut { margin-inline-start: auto; padding-inline-start: 24px; color: var(--aster-text-3); font-size: 11.5px; white-space: nowrap; }
-  .aster-menu-shortcut + .aster-menu-more { margin-left: 8px; padding-left: 0; }
-  .aster-menu-more { margin-left: auto; padding-left: 16px; color: var(--aster-text-3); }
+  .aster-menu-shortcut + .aster-menu-more { margin-inline-start: 8px; padding-inline-start: 0; }
+  .aster-menu-more { margin-inline-start: auto; padding-inline-start: 16px; color: var(--aster-text-3); }
   .aster-menu-empty { padding: calc(var(--aster-row-y) + 2px) 10px; color: var(--aster-text-2); font-size: 12.5px; }
   .aster-menu:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 2px; }
   .aster-menu-separator { height: 1px; margin: 4px 6px; background: var(--aster-rule-2); }
-  .aster-menu-heading { padding: var(--aster-row-y) 10px 2px 24px; font-size: 11.5px; font-weight: var(--aster-weight-label); color: var(--aster-text-3); }
+  .aster-menu-heading { padding: var(--aster-row-y) 10px 2px; padding-inline-start: 24px; font-size: 11.5px; font-weight: var(--aster-weight-label); color: var(--aster-text-3); }
 
   /* ── bound fields: label, required, pending, read-only ── */
   aster-select, aster-picker, aster-tree-picker, aster-choice { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  aster-check[data-pending] .aster-check { box-shadow: inset 2px 0 0 var(--aster-accent); padding-left: 8px; }
+  aster-check[data-pending] .aster-check { box-shadow: inset var(--edge-x, 2px) 0 0 var(--aster-accent); padding-inline-start: 8px; }
   .aster-field-head { display: flex; align-items: baseline; gap: 8px; min-height: 18px; }
   /* A label before the control: its head in a column as wide as the text. A form's own label column wins. */
   [data-label-position="start"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; row-gap: 6px; align-items: start; }
@@ -559,17 +576,17 @@
   [data-label-position="start"] > :not(.aster-field-head) { grid-column: 2; }
   .aster-field-label { font-size: 12px; font-weight: var(--aster-weight-label); color: var(--aster-text-2); }
   .aster-optional { font-size: 11.5px; color: var(--aster-text-3); }
-  .aster-revert { margin-left: auto; padding: 0 2px; border-radius: 2px; font-size: 12px; color: var(--aster-accent); }
+  .aster-revert { margin-inline-start: auto; padding: 0 2px; border-radius: 2px; font-size: 12px; color: var(--aster-accent); }
   .aster-revert:hover { text-decoration: underline; text-underline-offset: 2px; }
   .aster-hint { margin: 0; font-size: 12px; line-height: 1.4; color: var(--aster-text-2); }
   .aster-form-reason { margin-top: var(--aster-pad); padding: calc(var(--aster-pad) - 4px) var(--aster-pad); border-radius: var(--aster-r-card); background: var(--aster-sunk); box-shadow: var(--aster-well); font-size: 12.5px; }
   /* Pending: an ink edge on the frame and a dot by the label. */
   [data-pending] .aster-field-label::after {
-    content: ""; display: inline-block; width: 5px; height: 5px; margin-left: 6px; border-radius: 50%;
+    content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 6px; border-radius: 50%;
     background: var(--aster-accent); translate: 0 -2px;
   }
   :is(aster-field, aster-number-field, aster-select, aster-picker, aster-tree-picker)[data-pending] .aster-field,
-  .aster-list-edit-row[data-new] .aster-field { box-shadow: var(--aster-well), inset 2px 0 0 var(--aster-accent); }
+  .aster-list-edit-row[data-new] .aster-field { box-shadow: var(--aster-well), inset var(--edge-x, 2px) 0 0 var(--aster-accent); }
   [data-readonly] .aster-field { background: transparent; box-shadow: inset 0 0 0 .5px var(--aster-rule); }
   [data-readonly] .aster-field :is(input, select) { color: var(--aster-text-2); }
   [data-disabled] .aster-field { background: var(--aster-sunk); opacity: .6; }
@@ -584,7 +601,7 @@
   .aster-check:has(.aster-check-label) { gap: 8px; }
   .aster-check-label { color: var(--aster-text); }
   .aster-field-line { display: flex; align-items: center; gap: 8px; }
-  .aster-field-line .aster-revert { margin-left: 0; }
+  .aster-field-line .aster-revert { margin-inline-start: 0; }
   [data-pending] .aster-check-label::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 6px; border-radius: 50%; background: var(--aster-accent); translate: 0 -2px; }
   [data-disabled] .aster-check-label { opacity: .6; }
   [data-readonly] .aster-check-label { color: var(--aster-text-2); }
@@ -601,7 +618,7 @@
   [data-readonly] .aster-radio { cursor: default; }
   [data-readonly] .aster-radio-label { color: var(--aster-text-2); }
   .aster-radio-group[aria-invalid="true"] .aster-radio input { outline: 1px solid var(--aster-negative); outline-offset: 1px; border-radius: 50%; }
-  aster-radio-group[data-pending] .aster-radio-group { box-shadow: inset 2px 0 0 var(--aster-accent); padding-inline-start: 8px; }
+  aster-radio-group[data-pending] .aster-radio-group { box-shadow: inset var(--edge-x, 2px) 0 0 var(--aster-accent); padding-inline-start: 8px; }
   .aster-radio-group[data-appearance="cards"] { grid-template-columns: repeat(auto-fill, minmax(min(100%, 13rem), 1fr)); gap: var(--aster-row-y) calc(var(--aster-row-y) * 2); }
   .aster-radio-group[data-appearance="cards"] .aster-radio {
     padding: calc(var(--aster-pad) - 2px) var(--aster-pad);
@@ -691,7 +708,7 @@
   .aster-slider[data-invalid] .aster-slider-rail { box-shadow: 0 0 0 .5px var(--aster-negative), inset 1px 1px 2px oklch(from var(--aster-shadow) l c h / .09); }
   .aster-slider[data-invalid] .aster-slider-thumb { border-color: var(--aster-negative); }
   .aster-slider[data-empty] .aster-slider-fill { inline-size: 0; }
-  aster-slider[data-pending] .aster-slider { box-shadow: inset 2px 0 0 var(--aster-accent); padding-inline-start: 8px; }
+  aster-slider[data-pending] .aster-slider { box-shadow: inset var(--edge-x, 2px) 0 0 var(--aster-accent); padding-inline-start: 8px; }
   [data-disabled] .aster-slider-value, [data-readonly] .aster-slider-value { color: var(--aster-text-3); }
   /* Typed boxes beside a track need room; narrower, the track takes a line and the boxes share the next. */
   @container (max-width: 28rem) {
@@ -734,11 +751,12 @@
     position: fixed; inset: auto; margin: 4px 0; border: 0; color: inherit;
     position-area: bottom span-right; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
   }
+  .aster-popover:dir(rtl) { position-area: bottom span-left; }
   .aster-popover:not(:popover-open) { display: none; }
   /* Window: non-modal, in the top layer, placed by --window-x/y */
   aster-window { display: contents; }
   .aster-window {
-    position: fixed; inset: auto; margin: 0; left: var(--window-x, auto); top: var(--window-y, 24px); right: auto;
+    position: fixed; inset: auto; margin: 0; inset-inline-start: var(--window-x, auto); top: var(--window-y, 24px); inset-inline-end: auto;
     display: none; flex-direction: column; width: 340px; height: 420px;
     min-width: min(240px, var(--window-cap-width, calc(var(--aster-usable-width) - 16px))); min-height: min(160px, var(--window-cap-height, calc(var(--aster-usable-height) - 16px)));
     max-width: var(--window-cap-width, calc(var(--aster-usable-width) - 16px)); max-height: var(--window-cap-height, calc(var(--aster-usable-height) - 16px));
@@ -755,7 +773,8 @@
   .aster-window-modal[open] > .aster-window { display: flex; }
   .aster-window[data-resizer="false"] { resize: none; }
   .aster-window[data-state="maximized"] {
-    left: calc(8px + var(--aster-inset-left)); top: calc(8px + var(--aster-inset-top)); width: calc(var(--aster-usable-width) - 16px) !important; height: calc(var(--aster-usable-height) - 16px) !important; resize: none;
+    /* physical: a full-width window sits between the physical safe-area insets, whatever the reading direction. */
+    inset-inline: auto; left: calc(8px + var(--aster-inset-left)); top: calc(8px + var(--aster-inset-top)); width: calc(var(--aster-usable-width) - 16px) !important; height: calc(var(--aster-usable-height) - 16px) !important; resize: none;
   }
   .aster-window[data-active="true"] { outline: 1px solid var(--aster-rule); }
   .aster-window:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 2px; }
@@ -765,16 +784,33 @@
   }
   .aster-window-bar:active { cursor: grabbing; }
   .aster-window-bar h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 0; font-size: var(--aster-window-title-size); font-weight: var(--aster-weight-label); }
-  .aster-window-bar button { display: grid; place-items: center; width: var(--aster-window-control-size); height: var(--aster-window-control-size); border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }
-  .aster-window-bar button { flex: none; }
-  .aster-window-bar button:disabled { opacity: .45; cursor: default; }
-  @media (pointer: coarse) { .aster-window-bar button { width: 44px; height: 44px; } }
-  .aster-window-bar button:hover { background: var(--aster-accent-soft); color: var(--aster-text); }
-  .aster-window-bar button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
+  .aster-window-bar > button { display: grid; place-items: center; width: var(--aster-window-control-size); height: var(--aster-window-control-size); border-radius: var(--aster-r-ctl); color: var(--aster-text-2); flex: none; }
+  .aster-window-bar > button:disabled { opacity: .45; cursor: default; }
+  @media (pointer: coarse) { .aster-window-bar > button { width: 44px; height: 44px; } }
+  .aster-window-bar > button:hover { background: var(--aster-accent-soft); color: var(--aster-text); }
+  .aster-window-bar > button:focus-visible, .aster-layout-trigger:has(+ .aster-layout-options:popover-open) {
+    outline: 2px solid var(--aster-focus); outline-offset: -2px;
+  }
+  /* A definite size makes the panel overflow, and so flip, instead of shrinking beside an edge. */
+  .aster-layout-options {
+    inline-size: min(18rem, calc(var(--aster-usable-width) - 16px)); padding: var(--aster-pad);
+    border: 1px solid var(--aster-rule); border-radius: var(--aster-r-pop);
+    background: var(--aster-surface); color: var(--aster-text); box-shadow: var(--aster-e3);
+    font-size: var(--aster-font-size); cursor: auto; touch-action: auto; user-select: auto;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --aster-layout-centred, --aster-layout-centred-above;
+  }
+  /* When neither side of the trigger has room, centre the panel within the viewport's inline span. */
+  @position-try --aster-layout-centred { position-area: bottom span-all; justify-self: center; margin: 4px 8px; }
+  @position-try --aster-layout-centred-above { position-area: top span-all; justify-self: center; margin: 4px 8px; }
+  .aster-layout-options p { margin: 0 0 var(--aster-gap); }
+  .aster-layout-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(var(--aster-gap) / 2); }
+  .aster-layout-actions .aster-button { justify-content: center; text-align: center; white-space: normal; height: auto; min-block-size: calc(var(--aster-ctl) - 2px); padding-block: 4px; }
+  @media (pointer: coarse) { .aster-layout-actions .aster-button { min-block-size: 44px; } }
   .aster-window-bar svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
-    .aster-window { left:calc(8px + var(--aster-inset-left)); top:calc(8px + var(--aster-inset-top)); width:calc(var(--aster-usable-width) - 16px) !important; height:min(420px, calc(var(--aster-usable-height) - 16px)) !important; resize:none; }
-    .aster-window-bar .aster-window-move, .aster-window-bar button[aria-describedby$="-resize-help"] { display:none; }
+    /* physical: a full-width window sits between the physical safe-area insets, whatever the reading direction. */
+    .aster-window { inset-inline:auto; left:calc(8px + var(--aster-inset-left)); top:calc(8px + var(--aster-inset-top)); width:calc(var(--aster-usable-width) - 16px) !important; height:min(420px, calc(var(--aster-usable-height) - 16px)) !important; resize:none; }
+    .aster-window > .aster-window-bar > :is(.aster-layout-trigger, .aster-layout-options) { display:none; }
   }
   /* Folded: the title bar alone. The content stays mounted. */
   .aster-window[data-folded] { height: auto !important; min-height: 0; resize: none; }
@@ -795,8 +831,8 @@
   aster-dashboard-widget[data-height="3"] { grid-row: span 3; }
   .aster-portlet { display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--aster-rule); border-radius: var(--aster-r-card); background: var(--aster-surface); color: var(--aster-text); overflow: hidden; box-shadow: var(--aster-e1); }
   .aster-portlet .aster-window-bar { flex: none; cursor: default; }
-  .aster-portlet .aster-window-bar button { touch-action: none; }
-  .aster-portlet .aster-window-bar button:first-of-type { cursor: grab; }
+  .aster-portlet .aster-window-bar > button { touch-action: none; }
+  .aster-portlet .aster-window-bar > button:first-of-type { cursor: grab; }
   .aster-portlet-body { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--aster-pad) 14px; }
   .aster-portlet[data-maximized="true"] { position: fixed; inset: calc(8px + var(--aster-inset-top)) calc(8px + var(--aster-inset-right)) calc(8px + var(--aster-inset-bottom)) calc(8px + var(--aster-inset-left)); width: calc(var(--aster-usable-width) - 16px); height: calc(var(--aster-usable-height) - 16px); margin: 0; box-shadow: var(--aster-e3); }
   aster-dashboard-widget[data-drop="true"] { outline: 3px solid var(--aster-focus); outline-offset: 3px; border-radius: var(--aster-r-card); }
@@ -814,10 +850,10 @@
   aster-date { display: block; min-width: 0; }
   .aster-date { display: flex; align-items: center; }
   .aster-date input, .aster-grid-filter .aster-field input { flex: 1; min-width: 0; }
-  .aster-field:has(> .aster-date-button), .aster-date { padding-right: 2px; }
+  .aster-field:has(> .aster-date-button), .aster-date { padding-inline-end: 2px; }
   .aster-date-button {
     flex: none; display: grid; place-items: center; width: calc(var(--aster-ctl) - 8px); height: calc(var(--aster-ctl) - 8px);
-    margin-right: 2px; border-radius: var(--aster-r-ctl); color: var(--aster-text-2);
+    margin-inline-end: 2px; border-radius: var(--aster-r-ctl); color: var(--aster-text-2);
   }
   .aster-date-button:hover, .aster-date-button[aria-expanded="true"] { background: var(--aster-accent-soft); color: var(--aster-text); }
   .aster-date-button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
@@ -851,7 +887,7 @@
   .aster-picker-list[data-columns]:not(:popover-open) { display: none; }
   .aster-picker-options { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-content: start; }
   .aster-picker-options > [role="group"] { display: contents; }
-  .aster-option-sort { text-align: left; font: inherit; color: inherit; border-radius: var(--aster-r-ctl); }
+  .aster-option-sort { text-align: start; font: inherit; color: inherit; border-radius: var(--aster-r-ctl); }
   .aster-option-sort:hover, .aster-option-sort[aria-pressed="true"] { color: var(--aster-text); }
   .aster-option-sort:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
   .aster-option[data-columns] { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
@@ -870,13 +906,14 @@
   .aster-picker-outside { margin-top: 4px; }
   /* Tree picker: rows indented by level (--level, set per row); folders that only open, and rows shown only as the way to a match, are quieter. */
   .aster-tree-picker-list { min-width: max(anchor-size(width), 280px); }
-  .aster-tree-option { display: flex; align-items: center; gap: 2px; padding: var(--aster-row-y) 8px var(--aster-row-y) calc(4px + (var(--level, 1) - 1) * 16px); border-radius: var(--aster-r-ctl); cursor: default; white-space: nowrap; }
+  .aster-tree-option { display: flex; align-items: center; gap: 2px; padding-block: var(--aster-row-y); padding-inline: calc(4px + (var(--level, 1) - 1) * 16px) 8px; border-radius: var(--aster-r-ctl); cursor: default; white-space: nowrap; }
   .aster-tree-option[data-active] { background: var(--aster-accent-soft); }
   .aster-tree-option[aria-selected="true"] { font-weight: var(--aster-weight-strong); }
   .aster-tree-option[data-group], .aster-tree-option[data-context] { color: var(--aster-text-2); }
   .aster-tree-option-twisty { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--aster-text-2); }
   .aster-tree-option-twisty svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate var(--aster-t-micro); }
   .aster-tree-option[aria-expanded="true"] > .aster-tree-option-twisty svg { rotate: 90deg; }
+  .aster-tree-option[aria-expanded="true"]:dir(rtl) > .aster-tree-option-twisty svg { rotate: -90deg; }
   .aster-tree-picker-trail { margin: 2px 0 0; font-size: 11.5px; color: var(--aster-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* In a list cell the path would make the row taller than its neighbours; the input still describes it by this text. */
   .aster-list-edit .aster-tree-picker-trail { display: none; }
@@ -884,7 +921,7 @@
   .aster-picker[data-multiple] .aster-field { height: auto; min-height: var(--aster-ctl); flex-wrap: wrap; gap: 4px; padding-block: 3px; }
   .aster-picker[data-multiple] input { flex: 1; min-width: 6ch; }
   .aster-chip {
-    display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px; padding-inline-start: 8px; border-radius: 999px;
     background: var(--aster-accent-soft); font-size: 12.5px; white-space: nowrap;
   }
   .aster-chip button { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 999px; color: var(--aster-text-2); }
@@ -898,14 +935,14 @@
   .aster-slicer-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
   .aster-slicer-chip {
     display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
-    height: calc(var(--aster-ctl) - 6px); padding: 0 8px 0 10px; border-radius: 999px;
+    height: calc(var(--aster-ctl) - 6px); padding: 0 8px; padding-inline-start: 10px; border-radius: 999px;
     background: var(--aster-accent-soft); color: var(--aster-text); font-size: 12.5px; white-space: nowrap;
     transition: background var(--aster-t-micro);
   }
   .aster-slicer-chip span { overflow: hidden; text-overflow: ellipsis; }
   .aster-slicer-chip:hover:not([aria-disabled]) { background: oklch(from var(--aster-accent-soft) calc(l - .04) c h); }
   .aster-slicer-chip svg { flex: none; width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; color: var(--aster-text-2); }
-  .aster-slicer-chip[aria-disabled] { background: transparent; box-shadow: inset 0 0 0 1px var(--aster-rule); padding-right: 10px; }
+  .aster-slicer-chip[aria-disabled] { background: transparent; box-shadow: inset 0 0 0 1px var(--aster-rule); padding-inline-end: 10px; }
   .aster-slicer-clear { height: calc(var(--aster-ctl) - 6px); padding: 0 8px; border-radius: var(--aster-r-ctl); color: var(--aster-accent); font-size: 12.5px; font-weight: var(--aster-weight-strong); }
   .aster-slicer-clear:hover { text-decoration: underline; text-underline-offset: 2px; }
   .aster-slicer-empty { margin: 0; color: var(--aster-text-2); font-size: 12.5px; }
@@ -931,6 +968,7 @@
   .aster-section-head button { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: var(--aster-weight-strong); color: var(--aster-text); }
   .aster-section-head svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
   aster-section[data-open] > .aster-section-head > button:not(.aster-section-close) > svg { rotate: 90deg; }
+  aster-section[data-open] > .aster-section-head > button:not(.aster-section-close):dir(rtl) > svg { rotate: -90deg; }
   .aster-section-title { font-size: 13.5px; font-weight: var(--aster-weight-strong); color: var(--aster-text); }
   .aster-section-summary { font-size: 12px; color: var(--aster-text-3); }
   .aster-section-head > .aster-section-close {
@@ -959,8 +997,8 @@
   .aster-disclosure-toggle { display: inline-flex; align-items: baseline; gap: 4px; color: var(--aster-accent); border-radius: var(--aster-r-ctl); cursor: pointer; }
   .aster-disclosure-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
   .aster-disclosure-toggle svg { flex: none; align-self: center; width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
-  .aster-disclosure-toggle:dir(rtl) svg { scale: -1 1; }
   aster-disclosure[data-open] > .aster-disclosure-toggle svg { rotate: 90deg; }
+  aster-disclosure[data-open] > .aster-disclosure-toggle:dir(rtl) svg { rotate: -90deg; }
   .aster-disclosure-body { margin-inline-start: .5ch; }
   @media (forced-colors: active) { .aster-disclosure-toggle { color: LinkText; } }
 
@@ -977,8 +1015,8 @@
   }
   .aster-form-summary-title { margin: 0 0 4px; color: var(--aster-negative); font-size: 13px; font-weight: var(--aster-weight-strong); }
   .aster-form-summary-form { margin: 4px 0; color: var(--aster-text); font-size: 12.5px; }
-  .aster-form-summary ul { display: grid; gap: 2px; margin: 0; padding-left: 18px; }
-  .aster-form-summary button { color: var(--aster-negative); font-size: 12.5px; text-align: left; text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
+  .aster-form-summary ul { display: grid; gap: 2px; margin: 0; padding-inline-start: 18px; }
+  .aster-form-summary button { color: var(--aster-negative); font-size: 12.5px; text-align: start; text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
   .aster-form-summary button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
   aster-form[data-title-orientation="start"] .aster-form-grid > * {
     display: grid; grid-template-columns: var(--aster-form-label-width, 9rem) minmax(0, 1fr);
@@ -995,7 +1033,7 @@
 
   /* ── split ── */
   aster-split { display:flex; flex-direction:column; container-type:inline-size; min-width:0; min-height:0; }
-  .aster-split-layout { --split-handle:9px; display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:minmax(0,min(var(--split-start),calc(100% - var(--split-handle) - 44px))) var(--split-handle) minmax(44px,1fr); }
+  .aster-split-layout { --split-narrow:0; --split-handle:9px; display:grid; flex:1; min-height:0; min-width:0; grid-template-columns:minmax(0,min(var(--split-start),calc(100% - var(--split-handle) - 44px))) var(--split-handle) minmax(44px,1fr); }
   .aster-split-pane { min-width:0; min-height:0; overflow:auto; }
   /* Placed explicitly so the collapse button can share the bar's cell. */
   .aster-split-layout > [data-pane=start] { grid-area:1 / 1; }
@@ -1030,11 +1068,11 @@
   /* Collapsed, the bar is at the container's edge; the button stays inside it, clear of its focus ring. */
   .aster-split-layout[data-collapsed] > .aster-split-edge { --edge-turn:180deg; justify-self:start; margin-inline-start:4px; }
   .aster-split-layout[data-collapsed][data-sized=end] > .aster-split-edge { --edge-turn:0deg; justify-self:end; margin-inline:0 4px; }
-  .aster-split-layout[data-orientation=horizontal]:dir(rtl) > .aster-split-edge svg { scale:-1 1; }
   .aster-split-layout[data-orientation=vertical] > .aster-split-edge { --edge-axis:90deg; justify-self:end; align-self:center; margin-block-start:0; margin-inline-end:8px; }
   .aster-split-layout[data-orientation=vertical][data-collapsed] > .aster-split-edge { justify-self:end; align-self:start; margin-block-start:4px; margin-inline:0 8px; }
   .aster-split-layout[data-orientation=vertical][data-collapsed][data-sized=end] > .aster-split-edge { align-self:end; margin-block:0 4px; }
   @container (max-width:720px) {
+    .aster-split-layout { --split-narrow:1; }
     .aster-split-layout[data-responsive][data-orientation=horizontal] { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
     .aster-split-layout[data-responsive][data-orientation=horizontal] > .aster-split-bar { display:none; }
     .aster-split-layout[data-responsive][data-orientation=horizontal] > :is(.aster-split-bar, .aster-split-edge) { grid-area:2 / 1; }
@@ -1045,6 +1083,9 @@
     /* Stacked, the button sits between the panes at the inline end. */
     .aster-split-layout[data-responsive][data-orientation=horizontal] > .aster-split-edge { --edge-axis:90deg; justify-self:end; align-self:center; margin-block:4px; margin-inline-end:8px; }
     .aster-split-layout[data-responsive][data-orientation=horizontal]:dir(rtl) > .aster-split-edge svg { scale:1; }
+    .aster-split-layout[data-responsive][data-orientation=horizontal][data-single-pane][data-sized] { grid-template-rows:minmax(0,1fr); }
+    .aster-split-layout[data-responsive][data-orientation=horizontal][data-single-pane] > [data-pane] { grid-area:1 / 1; }
+    .aster-split-layout[data-single-pane] > [data-pane][inert] { visibility:hidden; }
   }
 
   /* ── list editor ── */
@@ -1082,7 +1123,7 @@
   .aster-list-edit[data-stacked] .aster-list-edit-caption { display: block; font-size: 12px; font-weight: var(--aster-weight-label); color: var(--aster-text-3); }
   .aster-list-edit[data-stacked] .aster-list-edit-static[data-cell] { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
   /* A changed value shown as text (read-only, or a replayed change) keeps the pending edge. */
-  .aster-list-edit-static[data-pending] { box-shadow: inset 2px 0 0 var(--aster-accent); padding-left: 8px; }
+  .aster-list-edit-static[data-pending] { box-shadow: inset var(--edge-x, 2px) 0 0 var(--aster-accent); padding-inline-start: 8px; }
   .aster-list-edit-actions { display: flex; gap: 2px; justify-content: end; }
   .aster-list-edit-action { padding: var(--aster-row-y) 6px; border-radius: var(--aster-r-ctl); font-size: 12.5px; color: var(--aster-text-2); }
   /* Sized like a text action, padding plus its line, so a row of text stays one line tall. */
@@ -1109,7 +1150,7 @@
     background: var(--aster-surface); box-shadow: var(--aster-e3);
   }
   .aster-list-edit-row[data-lifted] .aster-list-edit-handle { color: var(--aster-accent); background: var(--aster-accent-soft); }
-  .aster-list-edit-drop { position: absolute; left: 0; right: 0; top: calc(var(--at) * 1px - 1px); height: 2px; background: var(--aster-accent); pointer-events: none; }
+  .aster-list-edit-drop { position: absolute; inset-inline: 0; top: calc(var(--at) * 1px - 1px); height: 2px; background: var(--aster-accent); pointer-events: none; }
   /* Rows mode: rows take focus and can be selected. The edge is transparent so forced colours can draw the selection there. */
   .aster-list-edit[data-rows] .aster-list-edit-row { padding-inline: 4px 8px; border-inline-start: 4px solid transparent; }
   .aster-list-edit-read { display: block; min-width: 0; padding: var(--aster-row-y) 0; overflow-wrap: anywhere; }
@@ -1156,7 +1197,7 @@
   .aster-filter-list > label:not(.aster-field) { display:flex; align-items:center; gap:6px; margin-block-start:8px; }
   .aster-filter-group .aster-rule-head > .aster-picker { flex: 0 1 10rem; min-width: 0; }
   .aster-filter-group .aster-rule-adds { flex-wrap: wrap; gap: 8px 14px; }
-  .aster-filter-group .aster-rule-body { padding-left: clamp(2px, 1vw, 12px); }
+  .aster-filter-group .aster-rule-body { padding-inline-start: clamp(2px, 1vw, 12px); }
   .aster-filter-preview, .aster-grid-expression { overflow-wrap: anywhere; color: var(--aster-text-2); }
   .aster-filter-preview { margin: 0; padding: 8px; border: 1px solid var(--aster-rule-2); border-radius: var(--aster-r-card); }
   .aster-grid-expression { flex-basis: 100%; }
@@ -1184,8 +1225,8 @@
   .aster-rule-head aster-select { width: 8.5rem; }
   .aster-rule-when, .aster-rule-of { font-size: 12.5px; color: var(--aster-text-2); }
   .aster-rule-when:empty { display: none; }
-  .aster-rule-head .aster-rule-actions { margin-left: auto; }
-  .aster-rule-body { display: grid; gap: 6px; padding-left: 12px; border-left: 2px solid var(--aster-rule-2); }
+  .aster-rule-head .aster-rule-actions { margin-inline-start: auto; }
+  .aster-rule-body { display: grid; gap: 6px; padding-inline-start: 12px; border-inline-start: 2px solid var(--aster-rule-2); }
   .aster-rule-leaf {
     display: grid; grid-template-columns: minmax(10rem, 1.4fr) minmax(8rem, .8fr) minmax(8rem, 1.2fr) auto;
     gap: 8px; align-items: start;
@@ -1200,9 +1241,9 @@
     text-decoration: line-through; color: var(--aster-text-3);
   }
   .aster-rule-group[data-removing] .aster-rule-static { text-decoration: line-through; color: var(--aster-text-3); }
-  :is(.aster-rule-group, .aster-rule-leaf)[data-new] .aster-field { box-shadow: var(--aster-well), inset 2px 0 0 var(--aster-accent); }
+  :is(.aster-rule-group, .aster-rule-leaf)[data-new] .aster-field { box-shadow: var(--aster-well), inset var(--edge-x, 2px) 0 0 var(--aster-accent); }
   .aster-rule-many { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; padding: var(--aster-row-y) 0; border: 0; font-size: 13px; }
-  .aster-rule-many[data-pending] { box-shadow: inset 2px 0 0 var(--aster-accent); padding-left: 8px; }
+  .aster-rule-many[data-pending] { box-shadow: inset var(--edge-x, 2px) 0 0 var(--aster-accent); padding-inline-start: 8px; }
   .aster-rule-many label { display: inline-flex; align-items: center; gap: 5px; min-height: var(--aster-ctl); }
   .aster-rule-many input { width: 16px; height: 16px; margin: 0; accent-color: var(--aster-accent); }
   .aster-rule-many input:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 3px; }
@@ -1244,7 +1285,7 @@
   .aster-grid-summary-status:empty { display: none; }
   .aster-grid-group-summary { max-width: 100%; overflow-wrap: anywhere; font-size: 12px; color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
   .aster-grid-toolbar:not(:has(> .aster-grid-total)) { justify-content: flex-end; }
-  .aster-grid-total { margin-right: auto; font-size: 12.5px; color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
+  .aster-grid-total { margin-inline-end: auto; font-size: 12.5px; color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
   .aster-grid-tool { padding: calc(var(--aster-row-y) - 2px) 9px; border-radius: var(--aster-r-ctl); font-size: 12.5px; color: var(--aster-text-2); }
   .aster-grid-filter-tool { display: inline-flex; align-items: center; gap: 4px; }
   .aster-grid-add { display: inline-grid; place-items: center; }
@@ -1255,7 +1296,7 @@
   /* Cells keep the first line; the controls overlay it, an expansion takes the second. */
   .aster-grid-row > .aster-grid-cell { grid-row: 1; }
   .aster-grid-controls {
-    grid-row: 1; grid-column: 1 / -1; justify-self: end; align-self: start; position: sticky; right: 0; z-index: 2;
+    grid-row: 1; grid-column: 1 / -1; justify-self: end; align-self: start; position: sticky; inset-inline-end: 0; z-index: 2;
     display: flex; gap: 2px; margin: 3px 6px; margin-inline-end: max(6px, var(--aster-scrollbar-clearance)); padding: 2px; border-radius: var(--aster-r-ctl);
     background: var(--aster-surface); box-shadow: var(--aster-e2);
     opacity: 0; pointer-events: none; transition: opacity var(--aster-t-micro);
@@ -1273,7 +1314,7 @@
   .aster-grid-controls svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
   /* An expanded row's content: under its cells, across every column. */
   .aster-grid-expansion {
-    grid-row: 2; grid-column: 1 / -1; position: sticky; left: 0; max-width: var(--grid-viewport, 100%);
+    grid-row: 2; grid-column: 1 / -1; position: sticky; inset-inline-start: 0; max-width: var(--grid-viewport, 100%);
     padding: var(--aster-pad) 16px calc(var(--aster-pad) + 4px); background: var(--aster-surface);
     border-block-start: 1px solid color-mix(in oklch, var(--aster-rule-2) 42%, transparent);
   }
@@ -1289,7 +1330,7 @@
   .aster-carousel-rail::-webkit-scrollbar { display: none; }
   .aster-carousel-slide { flex: 0 0 var(--slide-width, calc(100% - 28px)); scroll-snap-align: start; min-width: 0; }
   .aster-carousel-nav { display: flex; align-items: center; gap: 2px; justify-content: flex-end; font-size: 12.5px; color: var(--aster-text-2); }
-  .aster-carousel-nav span { margin-right: auto; font-variant-numeric: tabular-nums; }
+  .aster-carousel-nav span { margin-inline-end: auto; font-variant-numeric: tabular-nums; }
   .aster-carousel-nav button { display: grid; place-items: center; width: var(--aster-ctl); height: var(--aster-ctl); border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }
   .aster-carousel-nav button:hover:not(:disabled) { background: var(--aster-accent-soft); color: var(--aster-text); }
   .aster-carousel-nav button:disabled { opacity: .4; }
@@ -1305,6 +1346,7 @@
   .aster-drill-crumbs { min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .aster-drill-crumbs ol { display: flex; align-items: center; margin: 0; padding: 0 4px; list-style: none; white-space: nowrap; }
   .aster-drill-crumbs li + li::before { content: "›" / ""; padding: 0 6px; color: var(--aster-text-2); }
+  .aster-drill-crumbs li + li:dir(rtl)::before { content: "‹" / ""; }
   .aster-drill-crumbs button { color: var(--aster-accent); font-size: 12.5px; }
   .aster-drill-crumbs button:hover { text-decoration: underline; }
   .aster-drill-crumbs button[aria-current] { color: var(--aster-text); font-weight: var(--aster-weight-strong); }
@@ -1316,7 +1358,7 @@
   .aster-drill-list { position: relative; z-index: 1; display: grid; align-content: start; margin: 0; padding: 0; list-style: none; max-height: var(--nav-height, 320px); overflow: auto; background: var(--aster-surface); }
   .aster-drill-ghost { position: absolute; inset: 0; pointer-events: none; }
   .aster-drill-row { display: flex; align-items: center; gap: 4px; padding-inline-end: var(--aster-scrollbar-clearance); border-bottom: 1px solid var(--aster-rule-2); }
-  .aster-drill-choose { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: calc(var(--aster-row-y) + 1px) 8px; border-radius: var(--aster-r-ctl); text-align: left; }
+  .aster-drill-choose { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: calc(var(--aster-row-y) + 1px) 8px; border-radius: var(--aster-r-ctl); text-align: start; }
   .aster-drill-choose:hover:not([aria-disabled]) { background: var(--aster-accent-soft); }
   .aster-drill-choose[aria-disabled] { color: var(--aster-text-2); }
   .aster-drill-choose span { min-width: 0; overflow-wrap: anywhere; }
@@ -1324,7 +1366,7 @@
   .aster-drill-empty { padding: calc(var(--aster-row-y) + 4px) 8px; color: var(--aster-text-2); font-size: 12.5px; }
   /* Dragging a row in a tree grid: a label at the pointer, the drop target marked. */
   .aster-grid-drag {
-    position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none; max-width: 280px; padding: 4px 10px;
+    position: fixed; left: 0; top: 0; /* physical: positioned from pointer coordinates */ z-index: 30; pointer-events: none; max-width: 280px; padding: 4px 10px;
     border-radius: var(--aster-r-ctl); background: var(--aster-surface); box-shadow: var(--aster-e3); font-size: 12.5px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
@@ -1342,11 +1384,12 @@
   .aster-grid-row[data-drop="ok"][data-drop-position="after"] > .aster-grid-cell { box-shadow: inset 0 -2px var(--aster-accent); }
   .aster-grid-row[data-drop="refused"] > .aster-grid-cell { background: oklch(from var(--aster-negative) l c h / .08); cursor: not-allowed; }
   /* Tree grid: the first column's indent and opener. */
-  .aster-grid-tree { display: inline-flex; align-items: center; flex: none; padding-left: calc(var(--level, 0) * var(--grid-tree-step)); margin-right: 4px; vertical-align: middle; }
+  .aster-grid-tree { display: inline-flex; align-items: center; flex: none; padding-inline-start: calc(var(--level, 0) * var(--grid-tree-step)); margin-inline-end: 4px; vertical-align: middle; }
   .aster-grid-opener { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }
   button.aster-grid-opener:hover { background: var(--aster-accent-soft); color: var(--aster-text); }
   .aster-grid-opener svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate var(--aster-t-micro) var(--aster-ease); }
   .aster-grid-opener[data-open] svg { rotate: 90deg; }
+  .aster-grid-opener[data-open]:dir(rtl) svg { rotate: -90deg; }
   .aster-grid-tree-icon { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-inline-end: 4px; color: var(--aster-text-2); }
   .aster-grid-tree-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; }
   .aster-grid-note { font-size: 12.5px; color: var(--aster-text-2); }
@@ -1372,7 +1415,7 @@
   .aster-grid-tree-handle svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; }
   .aster-grid-panel-title { margin: 0; font-size: 12px; font-weight: var(--aster-weight-label); color: var(--aster-text-2); }
   .aster-grid-panel-note { margin: 0; font-size: 12.5px; color: var(--aster-text-3); }
-  .aster-grid-panel-view { flex: 1; text-align: left; }
+  .aster-grid-panel-view { flex: 1; text-align: start; }
   .aster-grid-panel-save { display: flex; gap: 6px; }
   .aster-grid-panel-action { justify-self: start; font-size: 12.5px; font-weight: var(--aster-weight-label); color: var(--aster-accent); }
   /* Sort panel: one row per column, a direction toggle, and a clear for the active row. */
@@ -1383,7 +1426,7 @@
   .aster-grid-sort-reason { display: block; margin-top: 2px; font-size: 11px; color: var(--aster-text-3); overflow-wrap: anywhere; }
   .aster-grid-sort-panel li:has([aria-pressed="true"]) .aster-grid-sort-name { color: var(--aster-text); }
   .aster-grid-sort-actions { flex: none; display: flex; align-items: center; gap: 2px; }
-  .aster-grid-sort-priority { width: 14px; flex: none; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--aster-text-3); }
+  .aster-grid-sort-priority { width: 14px; flex: none; text-align: end; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--aster-text-3); }
   .aster-grid-panel.aster-grid-sort-panel li button { display: grid; place-items: center; width: max(24px, var(--aster-ctl-tight)); height: max(24px, var(--aster-ctl-tight)); padding: 0; }
   .aster-grid-sort-panel li button[aria-pressed="true"], .aster-grid-sort-panel li button[aria-pressed="true"]:hover:not(:disabled) {
     color: var(--aster-accent); background: var(--aster-accent-soft);
@@ -1432,6 +1475,8 @@
   .aster-grid-cell[data-align="start"] { text-align: start; }
   .aster-grid-cell[data-align="center"] { text-align: center; }
   .aster-grid-cell[data-align="end"] { text-align: end; }
+  /* An isolated value fills its cell and aligns in the page's direction, not the isolate's own. */
+  .aster-grid-cell > bdi[dir="ltr"] { text-align: match-parent; }
   /* The leading edge spans the record and its expanded content. */
   .aster-grid-row:is([data-tone], [data-expanded])::before {
     content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; z-index: 3;
@@ -1447,6 +1492,7 @@
   }
   .aster-grid-cell[data-frozen] { position: sticky; z-index: 1; }
   .aster-grid-cell[data-frozen]:last-of-type, .aster-grid-cell[data-frozen]:has(+ :not([data-frozen])) { box-shadow: 1px 0 0 var(--aster-rule); }
+  .aster-grid-cell[data-frozen]:dir(rtl):is(:last-of-type, :has(+ :not([data-frozen]))) { box-shadow: -1px 0 0 var(--aster-rule); }
   .aster-grid-row[aria-selected="true"] > .aster-grid-cell { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
   /* Cell selection: mark the active column instead of the whole row. */
   .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"] > .aster-grid-cell:not([data-selected-cell]) { background: var(--aster-surface); }
@@ -1461,9 +1507,10 @@
   .aster-grid-cell[data-tone="neutral"] { background: color-mix(in srgb, var(--aster-text-3) 9%, var(--aster-surface)); }
   /* The selection column: a leading, always-present track of its own. */
   .aster-grid-cell.aster-grid-select {
-    grid-column: 1; position: sticky; left: 0; z-index: 1; display: grid; place-items: center; padding: 0;
+    grid-column: 1; position: sticky; inset-inline-start: 0; z-index: 1; display: grid; place-items: center; padding: 0;
     background: var(--aster-surface); box-shadow: inset -1px 0 0 var(--aster-rule-2);
   }
+  .aster-grid-cell.aster-grid-select:dir(rtl) { box-shadow: inset 1px 0 0 var(--aster-rule-2); }
   .aster-grid-head .aster-grid-cell.aster-grid-select { z-index: 3; }
   .aster-grid-tree-handle { position: relative; display: grid; place-items: center; flex: none; width: 26px; height: 24px; margin-block: -4px; color: var(--aster-text-2); border-radius: var(--aster-r-ctl); cursor: grab; }
   /* Touch gets its 44px target without making the row taller. */
@@ -1478,12 +1525,13 @@
   .aster-grid-tree-handle:focus-visible { outline-offset: -3px; }
   .aster-grid-tree-handle:disabled { opacity: .5; cursor: default; }
   .aster-grid-level-guide {
-    position: absolute; inset-block: -4px; left: 50%; width: var(--grid-tree-step); visibility: hidden; pointer-events: none;
+    position: absolute; inset-block: -4px; inset-inline-start: 50%; width: var(--grid-tree-step); visibility: hidden; pointer-events: none;
     translate: calc(-1 * var(--outdent-steps, 0) * var(--grid-tree-step));
   }
+  .aster-grid-level-guide:dir(rtl) { translate: calc(var(--outdent-steps, 0) * var(--grid-tree-step)); }
   .aster-grid-level-guide[data-drop] { visibility: visible; }
   .aster-grid-level-guide[data-drop]::before {
-    content: ""; position: absolute; inset-block: 0; left: 0; border-left: 2px solid var(--aster-accent); border-radius: 1px;
+    content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; border-inline-start: 2px solid var(--aster-accent); border-radius: 1px;
   }
   .aster-grid-level-guide[data-drop="refused"]::before { border-color: var(--aster-negative); }
   .aster-grid-select input { width: 16px; height: 16px; margin: 0; accent-color: var(--aster-accent); cursor: pointer; }
@@ -1497,18 +1545,18 @@
   .aster-grid-header-menu { flex: none; width: 22px; display: grid; place-items: center; color: var(--aster-text-3); opacity: 0; transition: opacity var(--aster-t-micro); }
   .aster-grid-header:hover .aster-grid-header-menu, .aster-grid-header-menu:focus-visible { opacity: 1; }
   .aster-grid-header-menu svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
-  .aster-grid-resize { position: absolute; top: 0; right: -4px; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
+  .aster-grid-resize { position: absolute; top: 0; inset-inline-end: -4px; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
   /* The last column ends at the scroller's edge: its controls stay clear of an overlay scrollbar. */
-  .aster-grid-header:last-child .aster-grid-resize { right: var(--aster-scrollbar-clearance); }
+  .aster-grid-header:last-child .aster-grid-resize { inset-inline-end: var(--aster-scrollbar-clearance); }
   .aster-grid-header:last-child .aster-grid-header-menu { margin-inline-end: var(--aster-scrollbar-clearance); }
-  .aster-grid-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; left: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background var(--aster-t-micro); }
+  .aster-grid-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-start: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background var(--aster-t-micro); }
   .aster-grid-resize:hover::after { background: var(--aster-accent); }
   .aster-grid-filters .aster-grid-cell { padding: 4px 6px; background: var(--aster-surface); }
   .aster-grid-filter-refused { display: inline-flex; align-items: center; height: var(--aster-ctl-tight); font-size: 12.5px; color: var(--aster-text-3); }
   .aster-grid-filters .aster-field { height: var(--aster-ctl-tight); padding: 0 8px; font-size: 12.5px; }
   .aster-grid-filters .aster-error { font-size: 11.5px; }
   .aster-grid-sort {
-    flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; padding: var(--aster-pad-y) 0 var(--aster-pad-y) 12px;
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; padding: var(--aster-pad-y) 0; padding-inline-start: 12px;
     font-size: 12px; font-weight: var(--aster-weight-label); color: var(--aster-text-2);
   }
   .aster-grid-header[data-numeric] .aster-grid-sort { justify-content: flex-end; }
@@ -1539,6 +1587,7 @@
   .aster-grid-row[data-grouped-row] > .aster-grid-cell:first-child { padding-inline-start: calc(12px + var(--level, 0) * 16px); }
   .aster-grid-group svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
   .aster-grid-group[aria-expanded="true"] svg { rotate: 90deg; }
+  .aster-grid-group[aria-expanded="true"]:dir(rtl) svg { rotate: -90deg; }
   .aster-grid-group-loading { font-weight: var(--aster-weight); font-size: 12px; color: var(--aster-text-3); }
   .aster-grid-group-count { font-weight: var(--aster-weight); font-size: 12.5px; color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
   .aster-grid-row[data-editing] > .aster-grid-cell { padding: 4px 6px; background: var(--aster-surface); box-shadow: inset 0 1px 0 var(--aster-accent), inset 0 -1px 0 var(--aster-accent); }
@@ -1565,6 +1614,7 @@
     .aster-switch { width: 36px; height: 22px; }
     .aster-switch::after { width: 18px; height: 18px; }
     .aster-switch[aria-checked="true"]::after { translate: 14px 0; }
+    .aster-switch[aria-checked="true"]:dir(rtl)::after { translate: -14px 0; }
     .aster-split-layout { --split-handle:44px; }
     /* A field and the options of its list (select, choice, picker) reach 44px, though comfortable density stops at 38px. A grid's cells and filters keep the row's height. */
     .aster-field:not(.aster-grid-cell .aster-field, .aster-grid-filters .aster-field) { min-height: 44px; }
@@ -1597,7 +1647,7 @@
     .aster-grid-row:not(.aster-grid-head) { display: block; padding: calc(var(--aster-pad) - 4px) var(--aster-pad); border-bottom: 1px solid var(--aster-rule); }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell {
       position: static; display: grid; grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr); gap: 8px;
-      min-height: 0; padding: 3px 0; box-shadow: none; text-align: left;
+      min-height: 0; padding: 3px 0; box-shadow: none; text-align: start;
     }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-numeric] { justify-content: initial; }
     /* The card, not its cells, carries the row's background, so selection and drop targets cover its padding too. */
@@ -1625,21 +1675,22 @@
       content: attr(data-label) / ""; color: var(--aster-text-2); font-size: 12.5px; font-weight: var(--aster-weight);
     }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:first-child { font-weight: var(--aster-weight-strong); }
+    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-frozen]:dir(rtl) { box-shadow: none; }
     .aster-grid-filters > .aster-grid-cell { grid-template-columns: minmax(0, 1fr); }
     .aster-grid-row.aster-grid-group > .aster-grid-cell { display: flex; }
     .aster-grid-row.aster-grid-group { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
     .aster-grid-row[data-grouped-row] { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
     .aster-grid-row[data-grouped-row] > .aster-grid-cell:first-child { padding-inline-start: 0; }
     /* A tree's card is indented by its level; its first cell is the heading, opener and title on one line. */
-    .aster-grid-row:not(.aster-grid-head):has(> .aster-grid-cell > .aster-grid-tree) { padding-left: calc(var(--aster-pad) + var(--level, 0) * var(--grid-tree-step)); }
+    .aster-grid-row:not(.aster-grid-head):has(> .aster-grid-cell > .aster-grid-tree) { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * var(--grid-tree-step)); }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:has(> .aster-grid-tree) { display: flex; align-items: center; }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]:has(> .aster-grid-tree)::before { content: none; }
-    .aster-grid-row:not(.aster-grid-head) .aster-grid-tree { padding-left: 0; margin-left: -6px; }
+    .aster-grid-row:not(.aster-grid-head) .aster-grid-tree { padding-inline-start: 0; margin-inline-start: -6px; }
     .aster-grid-row:not(.aster-grid-head) .aster-grid-opener { width: 28px; height: 28px; }
     /* Row controls are a line at the card's end, there only while they show, so a card has no empty space for them.
        Hover shows them only where hover is real: a touch's hover stays on the last card tapped and would move
        the content under the next tap as that card shrinks. */
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-controls { position: static; display: none; width: fit-content; margin: 6px 0 0 auto; }
+    .aster-grid-row:not(.aster-grid-head) > .aster-grid-controls { position: static; display: none; width: fit-content; margin: 6px 0 0; margin-inline-start: auto; }
     .aster-grid-row:not(.aster-grid-head):is(:focus-within, [aria-selected="true"], [data-expanded]) > .aster-grid-controls,
     .aster-grid-scroll:focus-visible .aster-grid-row[data-active-row] > .aster-grid-controls { display: flex; }
     @media (hover: hover) {
@@ -1648,7 +1699,7 @@
     /* An expansion takes the card's full width. */
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-expansion {
       position: static; max-width: none; padding: var(--aster-pad) 12px;
-      margin: 8px calc(-1 * var(--aster-pad)) calc(4px - var(--aster-pad)) calc(-1 * (var(--aster-pad) + var(--level, 0) * 14px));
+      margin: 8px calc(-1 * var(--aster-pad)) calc(4px - var(--aster-pad)); margin-inline-start: calc(-1 * (var(--aster-pad) + var(--level, 0) * 14px));
     }
   }
 }
@@ -1815,7 +1866,6 @@
   .aster-progress-status[data-phase="error"] { color: var(--aster-negative); }
 }
 
-@layer aster.elements { :is(.aster-grid-menu, .aster-grid-move-menu) .aster-menu { max-height:calc(var(--aster-usable-height) - 24px); overflow-y:auto; } }
 
 @layer aster.elements {
   .aster-field-link { color: var(--aster-accent); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }

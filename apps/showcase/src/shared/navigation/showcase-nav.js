@@ -1,5 +1,5 @@
 // Shared navigation for the independent examples; no vendor code is loaded here.
-import "@getaster/elements";
+import { followScheme } from "@getaster/elements";
 import { standaloneExamples } from "../../app/catalogue.ts";
 
 for (const [id, label, values] of [["theme", "Theme", ["lamplight", "harbour"]], ["scheme", "Scheme", ["light", "dark"]]]) {
@@ -51,12 +51,12 @@ function updateLinks() {
     const url = new URL(link.href);
     if (link !== back) {
       url.searchParams.set("theme", document.querySelector("#theme").value);
-      url.searchParams.set("scheme", document.querySelector("#scheme").value);
+      if (schemes.includes(scheme)) url.searchParams.set("scheme", document.querySelector("#scheme").value);
       url.searchParams.set("showcase", "1");
       url.searchParams.set("app", app.pathname);
     } else {
       url.searchParams.set("identity", document.querySelector("#theme").value);
-      url.searchParams.set("scheme", document.querySelector("#scheme").value);
+      if (schemes.includes(scheme)) url.searchParams.set("scheme", document.querySelector("#scheme").value);
     }
     link.href = url.href;
   }
@@ -72,9 +72,23 @@ function applyAppearance() {
   document.documentElement.style.colorScheme = scheme;
   updateLinks();
 }
-for (const id of ["theme", "scheme"]) document.querySelector(`#${id}`).addEventListener("change", applyAppearance);
-applyAppearance();
 const embedded = params.get("embedded") === "1" && parent !== window;
+const picker = document.querySelector("#scheme");
+document.querySelector("#theme").addEventListener("change", applyAppearance);
+if (embedded) {
+  picker.addEventListener("change", applyAppearance);
+  applyAppearance();
+} else {
+  const appearance = followScheme({
+    storageKey: "aster-ui-scheme",
+    preview: schemes.includes(scheme) ? scheme : undefined,
+    onChange(value) {
+      picker.value = value;
+      applyAppearance();
+    },
+  });
+  picker.addEventListener("change", () => appearance.choose(picker.value));
+}
 if (!embedded) {
   document.querySelector("main").prepend(nav);
   requestAnimationFrame(() => {
@@ -93,7 +107,7 @@ if (!embedded) {
       const viewer = new URL(`../examples/${demo}.html`, location.href);
       viewer.searchParams.set("source", target.pathname.split("/").pop());
       viewer.searchParams.set("theme", document.querySelector("#theme").value);
-      viewer.searchParams.set("scheme", document.querySelector("#scheme").value);
+      if (schemes.includes(scheme)) viewer.searchParams.set("scheme", document.querySelector("#scheme").value);
       viewer.hash = "application-source";
       link.href = viewer.href;
     } else if (!/\/(?:guide|reference)\//.test(target.pathname)) continue;

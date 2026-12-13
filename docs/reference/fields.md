@@ -1561,13 +1561,35 @@ it shows the date in [[attr:DateField.format]]. The placeholder is "None" on
 a nullable field and "A date, like 7 Oct" otherwise, or
 [[attr:DateField.placeholder]].
 
+Inside a [[class:PageScope]] with [[attr:PageScope.regional]] formats, the
+field shows and reads dates the region's way. At rest it shows the date in
+[[attr:DateField.format]] for that locale, such as `23 Nov 2026`,
+`Nov 23, 2026` or `23. Nov. 2026`, and it reads that text back.
+
+Typing accepts these forms:
+- ISO `2026-11-23`, always.
+- Numbers in the locale's order (`23/11/2026`, `11/23/2026`, `23.11.2026`,
+  `2026/11/23`), with any punctuation between them. The year is optional, and
+  a two-digit year falls between 80 years before this year and 19 after.
+- A day and a month name in the locale's language or English, in either
+  order. A month name of several words or with a number, such as Levantine
+  Arabic `كانون ٢` for January, is read whole.
+
+Text that can't be read only one way stays as typed, and validation refuses
+it.
+
+A draft keeps the locale it began under until the input loses focus, so a
+region change while typing changes nothing until then. The calendar uses the
+locale's first day of the week, month heading and day names. It keeps them
+while it is open, and a region change applies when it next opens.
+
 The calendar button, named "Choose" and the label, opens a date-picker
 dialog under the input (the WAI-ARIA APG date picker dialog). The month
 heading is a polite live region, each day is named in full ("Wednesday 7
 October 2026"), the chosen day is `aria-selected` and today
 `aria-current="date"`. Keys in the grid: ←/→ move a day, ↑/↓ a week, Page
-Up/Page Down a month and with Shift a year, Home/End go to Monday and Sunday
-of the week, Enter or Space choose. Tab cycles through the year and month
+Up/Page Down a month and with Shift a year, Home/End go to the first and last
+day of the week, Enter or Space choose. Tab cycles through the year and month
 buttons and the grid; Escape closes and returns focus to the button, and a
 press outside closes it. Choosing a day writes it and returns focus to the
 input, or keeps the calendar open with [[attr:DateField.dismissOnSelect]]
@@ -1639,15 +1661,23 @@ How [[class:DateField]] writes a date: `"medium" | "short" | "iso"`.
 
 - `value`: a date as `YYYY-MM-DD`.
 - `format`: [[type:DateFormat]], default `"medium"`.
+- `regional` (optional): `{ locale }`, such as a page's [[object:RegionalFormats]].
 
 Returns the date in that format: "7 Oct 2026", "7 Oct 26" or
 "2026-10-07". Text in any other form, including something typed that isn't
 a date, comes back unchanged, so it's safe to call on whatever a date field
 holds.
 
+With `regional`, `"medium"` and `"short"` use that locale's order and month
+name, such as "Dec 7, 2026" for `en-US` or "7. Dez. 2026" for `de-DE`. The
+stored day never moves, whatever the time zone. A locale that writes its months
+only as numbers keeps the default style, so the day and month can't be read the
+wrong way round. `"iso"` is unaffected.
+
 ```ts
 formatDate("2026-10-07"); // "7 Oct 2026"
 formatDate("next week");  // "next week"
+formatDate("2026-12-07", "medium", { locale: "en-US" }); // "Dec 7, 2026"
 ```
 
 ## staticMethod:parseDate
@@ -1742,6 +1772,14 @@ Makes the input `readonly` whether or not the field's state is read-only,
 and selects the whole text on focus, ready to copy. Default `false`. It adds
 no reason; for a reason, make the field read-only through the model's rules.
 
+## attr:Field.inputDirection
+
+Direction of the native input or textarea. Use `"auto"` to follow the
+first strong directional character in the value, or `"ltr"` or `"rtl"`
+when the value has a known direction. `undefined` inherits the surrounding
+direction. Use `"ltr"` for email addresses, URLs and phone numbers. The label,
+help text and actions follow the surrounding interface.
+
 ## attr:Field.keyboard
 
 Any `inputmode` value: `"numeric"`, `"decimal"`, `"email"`, `"tel"`, `"url"`
@@ -1788,7 +1826,8 @@ A choice equal to the current text does not emit an input event.
 Supply a string array or a [[class:PickerOptions]] source, as
 [[type:TextSuggestions]]. For an array, suggestions match a case-insensitive
 substring in array order, with at most 50 matches shown. Assign a new
-array to `suggestions` to update the list. For a record source, the
+array to `suggestions` to update the list; an open list updates in place.
+For a record source, the
 string in its `display` field is what the control writes.
 Search uses the source's filter and search fields. The list skips blank,
 hidden and unavailable values and keeps the first occurrence of each

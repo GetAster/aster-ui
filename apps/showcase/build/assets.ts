@@ -3,6 +3,8 @@ import { resolve } from "node:path";
 /** Public filenames are stable, independent of the feature folder layout. */
 export const exampleAssets: Readonly<Record<string, string>> = {
   "formatting.html": "src/examples/formatting/formatting.html",
+  "regional-dates.html": "src/examples/regional/regional-dates.html",
+  "regional-dates.js": "src/examples/regional/regional-dates.js",
   "rich-text.html": "src/examples/formatting/rich-text.html",
   "rich-text.js": "src/examples/formatting/rich-text.js",
   "formatting.js": "src/examples/formatting/formatting.js",
@@ -10,6 +12,10 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "composition-registry.js": "src/examples/composition/composition-registry.js",
   "composition-mock.js": "src/examples/composition/composition-mock.js",
   "mail-mock.js": "src/examples/mail/mail-mock.js",
+  "mail-sinabis.js": "src/examples/mail/mail-sinabis.js",
+  "north-dock-access.pdf": "src/examples/mail/attachments/north-dock-access.pdf",
+  "survey-crew-briefing.docx": "src/examples/mail/attachments/survey-crew-briefing.docx",
+  "saturday-arrivals.xlsx": "src/examples/mail/attachments/saturday-arrivals.xlsx",
   "composition.js": "src/examples/composition/composition.js",
   "composition.html": "src/examples/composition/composition.html",
   "composition.ui.yaml": "src/examples/composition/composition.ui.yaml",
@@ -20,6 +26,7 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "mail.html": "src/examples/mail/mail.html",
   "mail.ui.yaml": "src/examples/mail/mail.ui.yaml",
   "mail-model.js": "src/examples/mail/mail-model.js",
+  "mail-language.js": "src/examples/mail/mail-language.js",
   "mail.css": "src/examples/mail/mail.css",
   "control-states.html": "src/examples/foundations/control-states.html",
   "control-states.js": "src/examples/foundations/control-states.js",
@@ -79,6 +86,7 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "examples.js": "src/examples/sandbox/examples.js",
   "index.html": "src/examples/sandbox/index.html",
   "showcase-nav.js": "src/shared/navigation/showcase-nav.js",
+  "showcase-appearance.css": "src/shared/navigation/appearance.css",
   "showcase.css": "src/shared/navigation/showcase.css"
 };
 

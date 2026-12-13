@@ -8,7 +8,7 @@ const metadata = { $Version:"4.01", $EntityContainer:"C.Container", C:{
   Device: { $Kind:"EntityType", $Key:["id"], "@AsterData.TitleField":"name", id:{$Type:"Edm.Int32"}, name:{}, platform:{"@Validation.AllowedValues":[{Value:"Linux"},{Value:"macOS"},{Value:"Windows"}]}, online:{$Type:"Edm.Boolean"}, cost:{$Type:"Edm.Int32"} },
   Container: { $Kind:"EntityContainer", Devices:{$Collection:true,$Type:"C.Device"} },
 } };
-const data = { Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:["Linux","macOS","Windows"][i%3], online:i%2===0, cost:20+i%50 })) };
+const data = { Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:i%3===0?"Linux":[1,4,7,10,16,22].includes(i%30)?"macOS":"Windows", online:i%2===0, cost:20+(i*17+i*i*3)%57 })) };
 const mock = await createMockService({metadata,data,wasm:new URL("../lib/odata_mock.wasm",document.baseURI)});
 const ctx = await DataContext.connect(mock.transport);
 const scope = new PageScope(undefined,{ctx});
@@ -76,7 +76,20 @@ dashboard.registerType("platforms",{create:context=>track(context,()=>{
   host.adapter=echartsAdapter({load,option:env=>{
     const colors=echartsColors(env);
     const rows=groups.status.value==="idle"?(groups.rows.value??[]):[];
-    return {animation:true,animationDuration:450,animationDurationUpdate:450,grid:{left:50,right:20,top:25,bottom:30},xAxis:{type:"category",data:rows.map(row=>row.value),axisLabel:{color:colors.muted}},yAxis:{type:"value",minInterval:1,axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"platforms",type:"bar",data:rows.map(row=>({id:String(row.value),value:row.count,platform:row.value,itemStyle:{color:platform.value===row.value?colors.text:colors.accent}})),label:{show:true,position:"top",color:colors.text}}]};
+    const inks = {Linux:"oklch(from "+colors.accent+" l 0.14 293)",Windows:colors.accent,macOS:"oklch(from "+colors.accent+" l 0.13 58)"};
+    const selected = platform.value;
+    return {
+      animationDuration:450,animationDurationUpdate:350,
+      series:[{
+        id:"platforms",type:"pie",radius:["58%","90%"],padAngle:2,startAngle:105,
+        label:{show:env.width>=380,formatter:"{b}   {c}",color:colors.text,fontWeight:600},
+        labelLine:{length:9,length2:12},emphasis:{scaleSize:4},
+        data:rows.map(row=>({
+          id:String(row.value),name:String(row.value),value:row.count,platform:row.value,
+          itemStyle:{color:inks[row.value]??colors.muted,borderRadius:6,opacity:selected===undefined||selected===row.value?1:0.3}
+        }))
+      }]
+    };
   },click:event=>{if(event.componentType==="series"&&event.data&&"platform" in event.data)choose(event.data.platform);}});
   return {render:()=>html`${host}`,dispose(){stop();groups.dispose();}};
 })});

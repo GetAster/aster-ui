@@ -15,7 +15,11 @@ factory. Missing, unknown and invalid inputs fail at their `inputs.*` paths.
 `sources` optionally maps definition paths to YAML file/line/column positions.
 Model factories register owned resources on the supplied Lifetime. The optional
 `ctx` supplies PageScope's data/schema context for typed navigation rules;
-`parentScope` inherits it for nested composites.
+`parentScope` inherits it for nested composites. Without `parentScope`, the
+scope follows the [[attr:PageScope.regional]] formats and
+[[attr:PageScope.messages]] of the scope around the element it mounts into, so
+grids and forms in a composition present dates and text the way the rest of the
+app does.
 
 Definitions can declare `customize` permissions for named child props,
 replacement types, optional suppression, lifecycle and placement. `overrides` on

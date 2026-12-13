@@ -55,8 +55,7 @@ fields and does the filtering, sorting and paging the script leaves undone.
 Follow [the SQL and API walkthrough](integrate-sql-and-apis.md) for the complete
 request flow and a source definition.
 
-This makes the combination useful for data integration applications. For example,
-a device workspace can bring together inventory from a database, status from a
+A device workspace can bring together inventory from a database, status from a
 management API and records from a legacy service's HTTP interface. Aster UI consumes
 the service contract for those sources through its existing collections, forms
 and grids; each view does not need its own backend-specific integration.
@@ -64,11 +63,10 @@ and grids; each view does not need its own backend-specific integration.
 Virtual sources can also participate in workflows that read or write other data
 sources. Virtual-source scripts and operations can fetch, insert, update or
 delete records in another set through `db`, subject to access policy and
-the execution context. This goes beyond displaying several APIs on one page:
-the integration logic can live behind the shared service contract.
+the execution context. Integration logic can live behind the shared service
+contract.
 
-The distinction between a workflow and a transaction matters. Cross-source
-calls do not imply automatic joins across arbitrary backends or an atomic
+Cross-source calls do not imply automatic joins across arbitrary backends or an atomic
 transaction covering a database and a REST service. Atomic write support
 is bounded by the participating backends' declared transaction capabilities.
 Design partial-failure handling for external effects and check the server
@@ -80,7 +78,7 @@ Without pushdown, the engine filters, sorts and pages the returned records withi
 its configured limits; this is not a substitute for an efficient adapter over a
 large remote dataset.
 
-## A collection is a query and its loaded pages
+## A collection is a query
 
 The record store holds shared records. A `Collection` holds a query and the keys
 at positions in that query's result. It loads pages as views need them; it does
@@ -131,7 +129,7 @@ and ordered selection, including an optional ordered-selection limit.
 {
   "source": "docs/diagrams/save-draft.svg",
   "narrow": "docs/diagrams/save-draft-narrow.svg",
-  "description": "A form edits a separate draft; after a successful save, the service response updates the shared store and its views."
+  "description": "A form edits a device name in a separate draft. A successful service response updates the shared store and the grid and tiles; if the save is rejected, the draft remains available."
 }
 ```
 

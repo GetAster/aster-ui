@@ -6,6 +6,7 @@ import "../field-selection/field-selection.ts";
 const COLUMN_FIELDS_CHROME = Object.freeze({ search: false, filter: false });
 import { columnField, columnFieldSource, columnPath, columnPathTitle, offerStoredColumnPaths, readableColumn } from "./column-fields.ts";
 import { actionIcons } from "../action-icons.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
 import { presentField, resolveFieldPresentation, validateFieldPresentations, type FieldPresentations, type FieldPresentation } from "../field/presentation.ts";
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import {
@@ -43,6 +44,7 @@ import {
   type Groups,
   type KeyText,
   type Preferences,
+  type RegionalFormats,
   type Value,
 } from "@getaster/data";
 import { preferencesOf } from "../preferences/scope.ts";
@@ -50,6 +52,7 @@ import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
 import { holds, pressDrag } from "../base/drag.ts";
+import { inlineSign, inlineSpan, inlineStep, isRtl, scrollFromStart, scrollToStart } from "../base/direction.ts";
 import { formatValue } from "../field/values.ts";
 import { controlFor } from "../form/controls.ts";
 import { announce, type Toaster } from "../toast/toast.ts";
@@ -71,6 +74,7 @@ import { treeOutdentParents, treeParent, treePathIncludes, type GridTreeMove, ty
 import "../dialog/dialog.ts";
 import type { Option } from "../select/choice.ts";
 import { containsText, parseRange, rangeText, withDate } from "./filters.ts";
+import { weekStart } from "../regional/input.ts";
 import { gridHeaderControls, gridSortMenu } from "./header.ts";
 import { RowHeights } from "./rows.ts";
 import {
@@ -132,6 +136,53 @@ import {
   type GridFeature,
 } from "./features.ts";
 export type { GridFeature } from "./features.ts";
+
+const GRID_TEXT = defineMessages("aster.gridText", {
+  expressionUnreadable: "This saved expression cannot be read. Clear it or restore a valid expression.",
+  relatedFilterUnavailable: "Filtering a related column is not available in this grid.",
+  unsavedChanges: "Unsaved changes",
+  unsavedNote: "This {noun} has unsaved changes.",
+  askSave: "Save",
+  askDiscard: "Discard",
+  askKeepEditing: "Keep editing",
+  editRefused: "Editing {field} isn’t allowed on this page.",
+  conflictNote: "Someone else changed {fields} while you were editing.",
+  keepMine: "Keep mine",
+  takeTheirs: "Take theirs",
+  filterUnreadable: "This saved expression cannot be read. Build a replacement or cancel to keep it.",
+  filterSavingRow: "Saving the current row before applying…",
+  filterQueryChanged: "The grid query changed while you were editing. Reload its current expression before applying.",
+  advancedTitle: "{label}: advanced filter",
+  advancedHint: "This expression combines with column filters and the page’s query constraints.",
+  reloadExpression: "Reload current expression",
+  close: "Close",
+  changeCondition: "{reason} Change that condition to apply the filter.",
+  removeCondition: "{reason} Remove that condition to apply the filter.",
+  filterRowNotSaved: "The current row could not be saved. Your filter draft is still available.",
+  any: "Any",
+  yes: "Yes",
+  no: "No",
+  none: "None",
+  datePlaceholder: ">=1 Oct 2026",
+  numberPlaceholder: ">5 or 1..3",
+  containsPlaceholder: "Contains",
+  selectLimit: "Select at most {max} ordered items. Deselect an item to add another.",
+  movedTo: "Moved to selection position {position}.",
+  selectRow: "Select {name}",
+  deselectRow: "Deselect {name}",
+  selectedRow: "Selected {name}",
+  selectAllUnder: "Select all under {name}, some are selected",
+  selectionPosition: "Selection {position} of {total}.",
+  moveEarlier: "Move {name} earlier in selection",
+  moveLater: "Move {name} later in selection",
+  clearLoaded: "Clear the selection of loaded rows",
+  selectAllSome: "Select all loaded rows, some are selected",
+  selectAll: "Select all loaded rows",
+  keptRow: "Kept {count} selected row not loaded here.",
+  keptRows: "Kept {count} selected rows not loaded here.",
+  selection: "Selection",
+  rowNotSaved: "The row couldn’t be saved.",
+});
 
 /** Where a non-focus scroll puts the requested row or cell. */
 export type GridScrollAlign = "start" | "center" | "end" | "nearest";
@@ -343,6 +394,11 @@ const FILTER_ROW = -1;
  * grid; its active cell is `aria-activedescendant`. Shared picks are separate
  * from focus; an owned grid without shared selection chooses the active row.
  */
+/** An arrow key as a step along the reading direction at the handler's element. */
+function step(e: KeyboardEvent): -1 | 0 | 1 {
+  return inlineStep(e.key, (e.currentTarget as Element | null) ?? (e.target as Element));
+}
+
 export class Grid extends AsterElement {
   readonly #fieldPresentation = this.prop<FieldPresentations>({});
   /** Shared display overrides by field and semantic type. */
@@ -365,7 +421,7 @@ export class Grid extends AsterElement {
     const ctx = this.#ctx.value;
     if (!criteria || !ctx || !this.set) return undefined;
     try { return new FilterDraft(ctx.schema, this.set, criteria).result.value; }
-    catch { return { valid: false, criteria: undefined, problems: [{ id: "", message: "This saved expression cannot be read. Clear it or restore a valid expression." }] }; }
+    catch { return { valid: false, criteria: undefined, problems: [{ id: "", message: GRID_TEXT.in(messagesOf(this), "expressionUnreadable") }] }; }
   });
   readonly #ctx = this.prop<DataContext | undefined>(undefined);
   readonly #set = this.prop("");
@@ -404,7 +460,7 @@ export class Grid extends AsterElement {
       if (seen.has(id)) continue;
       seen.add(id);
       const reason = this.#refusalReason(entry);
-      out.push({ ...entry, reason: reason ?? labelText(this.#labels.value, "driftFallbackReason", { field: this.#title(entry.field) }) });
+      out.push({ ...entry, reason: reason ?? this.#text("driftFallbackReason", { field: this.#title(entry.field) }) });
     }
     const hidden = view.criteria ? this.#hiddenRelated(view.criteria) : undefined;
     if (hidden && !out.some((entry) => entry.kind === "criteria")) {
@@ -427,7 +483,7 @@ export class Grid extends AsterElement {
   #summaryContext: DataContext | undefined;
   readonly #empty = this.prop<View | string>(nothing);
   readonly #loading = this.prop<View>(nothing);
-  readonly #loadingMessage = this.prop("Loading…");
+  readonly #loadingMessage = this.prop<string | undefined>(undefined);
   readonly #errorView = this.prop<((error: unknown, retry: () => void) => View) | undefined>(undefined);
   readonly #autoFetch = this.prop(true);
   readonly #pageSize = this.prop(100);
@@ -495,6 +551,7 @@ export class Grid extends AsterElement {
    * placeholders give way to loaded rows); the user scrolling lets it go.
    */
   #reveal: number | undefined;
+  #shownColumn = 0;
   readonly #pendingSizes = new Set<HTMLElement>();
   #sizeFrame = 0;
 
@@ -834,8 +891,8 @@ export class Grid extends AsterElement {
   }
 
   /** One label text, overridden or the shipped default, with placeholders filled. */
-  #text(key: GridLabel, values?: Readonly<Record<string, string | number>>): string {
-    return labelText(this.#labels.value, key, values);
+  #text(key: GridLabel, values?: Readonly<Record<string, string | number>>, plural?: number): string {
+    return labelText(this.#labels.value, key, values, messagesOf(this), plural);
   }
 
   /** A value the server hides from this person on this record: said, not left blank. */
@@ -866,7 +923,7 @@ export class Grid extends AsterElement {
 
   /** Why filtering this field is refused, in precedence order: schema, policy. */
   #filterRefusal(field: string): string | undefined {
-    if (field.includes("/")) return "Filtering a related column is not available in this grid.";
+    if (field.includes("/")) return GRID_TEXT.text(this, "relatedFilterUnavailable");
     const title = this.#title(field);
     const set = this.#ctx.value?.schema.sets.get(this.set);
     const declared = set?.type.field(field);
@@ -926,7 +983,7 @@ export class Grid extends AsterElement {
   /** Why one filter operator is refused for a field. */
   #filterOperatorRefusal(field: string, op: string): string | undefined {
     if (this.#operators(field).includes(op)) return undefined;
-    return this.#text("filterOperatorRefused", { field: this.#title(field), operator: filterOperatorLabel(op) });
+    return this.#text("filterOperatorRefused", { field: this.#title(field), operator: filterOperatorLabel(op, messagesOf(this)) });
   }
 
   /** Whether a parsed filter row criteria uses only operators the page allows. */
@@ -1173,7 +1230,7 @@ export class Grid extends AsterElement {
       case "ArrowRight":
         e.preventDefault();
         e.stopPropagation();
-        buttons[(at + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+        buttons[(at + step(e) + buttons.length) % buttons.length]?.focus();
         return;
       case "Escape":
         e.preventDefault();
@@ -1197,11 +1254,11 @@ export class Grid extends AsterElement {
       @keydown=${(e: KeyboardEvent) => this.#expansionKey(e, key)} @dblclick=${(e: MouseEvent) => e.stopPropagation()}
       @contextmenu=${(e: MouseEvent) => e.stopPropagation()}>
       ${asking
-        ? html`<div class="aster-grid-asking" role="alertdialog" aria-label="Unsaved changes">
-            <p>This ${noun} has unsaved changes.</p>
-            <button type="button" class="aster-button" data-variant="primary" ?disabled=${saving} @click=${() => void this.collapse(key, "save")}>Save</button>
-            <button type="button" class="aster-button" ?disabled=${saving} @click=${() => void this.collapse(key, "discard")}>Discard</button>
-            <button type="button" class="aster-button" data-variant="quiet" @click=${() => (this.#asking.value = undefined)}>Keep editing</button>
+        ? html`<div class="aster-grid-asking" role="alertdialog" aria-label=${GRID_TEXT.text(this, "unsavedChanges")}>
+            <p>${GRID_TEXT.text(this, "unsavedNote", { noun })}</p>
+            <button type="button" class="aster-button" data-variant="primary" ?disabled=${saving} @click=${() => void this.collapse(key, "save")}>${GRID_TEXT.text(this, "askSave")}</button>
+            <button type="button" class="aster-button" ?disabled=${saving} @click=${() => void this.collapse(key, "discard")}>${GRID_TEXT.text(this, "askDiscard")}</button>
+            <button type="button" class="aster-button" data-variant="quiet" @click=${() => (this.#asking.value = undefined)}>${GRID_TEXT.text(this, "askKeepEditing")}</button>
           </div>`
         : nothing}
       ${editor.view}
@@ -1426,7 +1483,7 @@ export class Grid extends AsterElement {
   }
   /** The built-in loading presentation's text. Default `"Loading…"`. */
   get loadingMessage(): string {
-    return this.#loadingMessage.value;
+    return this.#loadingMessage.value ?? this.#text("loading");
   }
   set loadingMessage(v: string) {
     if (typeof v !== "string") throw new TypeError("loadingMessage must be a string");
@@ -1540,7 +1597,7 @@ export class Grid extends AsterElement {
   /** The content-area loading presentation, used only while there is nothing to show. */
   #loadingView(): View {
     // The label bag may reword the built-in text; an explicit loadingMessage wins.
-    const message = this.#loadingMessage.value === "Loading…" ? this.#text("loading") : this.#loadingMessage.value;
+    const message = this.loadingMessage;
     return this.#loading.value !== nothing
       ? this.#loading.value
       : html`<div class="aster-grid-loading" role="status">${message}</div>`;
@@ -1566,7 +1623,7 @@ export class Grid extends AsterElement {
     const firstRow = page * size;
     const lastRow = total === undefined ? firstRow + loaded : Math.min(total, firstRow + size);
     const canNext = pages === undefined ? loaded >= size : page < pages - 1;
-    const fmt = (n: number) => new Intl.NumberFormat("en-GB").format(n);
+    const fmt = (n: number) => new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(n);
     const label = pages === undefined
       ? this.#text("page", { page: fmt(page + 1) })
       : this.#text("pageOf", { page: fmt(page + 1), pages: fmt(pages) })
@@ -1819,46 +1876,46 @@ export class Grid extends AsterElement {
     }
     scroll.scrollTop = Math.max(0, Math.min(scroll.scrollHeight - scroll.clientHeight, target));
 
-    if (column === undefined) {
-      this.#top.value = scroll.scrollTop;
-      return;
-    }
+    if (column !== undefined) this.#scrollColumn(scroll, column, align);
+    this.#top.value = scroll.scrollTop;
+  }
+
+  /** Scrolls sideways to column `column`, keeping it clear of the sticky leading columns. */
+  #scrollColumn(scroll: HTMLElement, column: number, align: GridScrollAlign): void {
     const view = this.#view.peek();
     if (!view) return;
     const columns = this.#visibleColumns(view);
     const col = Math.max(0, Math.min(columns.length - 1, column));
-    if (col < this.#frozenCount(view, columns)) {
-      this.#top.value = scroll.scrollTop;
-      return;
-    }
+    if (col < this.#frozenCount(view, columns)) return;
     const header = this.querySelector<HTMLElement>(`#${CSS.escape(`${this.#id}-h-${col}`)}`);
-    if (!header) {
-      this.#top.value = scroll.scrollTop;
-      return;
-    }
+    // The card layout hides its header row.
+    if (!header || header.offsetWidth < 2) return;
+    // Offsets run from the inline-start edge; the sticky leading cells hide the first stretch of the viewport.
+    const rtl = isRtl(scroll);
     const box = scroll.getBoundingClientRect();
     const rect = header.getBoundingClientRect();
-    const left = rect.left - box.left + scroll.scrollLeft;
-    let sideways = scroll.scrollLeft;
+    const seen = inlineSpan(rect, box, rtl).start;
+    const content = seen + scrollFromStart(scroll);
+    const clear = Math.max(0, ...[...this.querySelectorAll<HTMLElement>(".aster-grid-head .aster-grid-cell:is([data-frozen], .aster-grid-select)")]
+      .map((cell) => inlineSpan(cell.getBoundingClientRect(), box, rtl).end));
+    const room = scroll.clientWidth;
+    let sideways = scrollFromStart(scroll);
     switch (align) {
       case "start":
-        sideways = left;
+        sideways = content - clear;
         break;
       case "center":
-        sideways = left - (box.width - rect.width) / 2;
+        sideways = content - clear - (room - clear - rect.width) / 2;
         break;
       case "end":
-        sideways = left - box.width + rect.width;
+        sideways = content - room + rect.width;
         break;
-      case "nearest": {
-        const at = left - scroll.scrollLeft;
-        if (at < 0) sideways = left;
-        else if (at + rect.width > box.width) sideways = left + rect.width - box.width;
+      case "nearest":
+        if (seen < clear) sideways = content - clear;
+        else if (seen + rect.width > room) sideways = content + rect.width - room;
         break;
-      }
     }
-    scroll.scrollLeft = Math.max(0, Math.min(scroll.scrollWidth - scroll.clientWidth, sideways));
-    this.#top.value = scroll.scrollTop;
+    scrollToStart(scroll, sideways);
   }
 
   override connectedCallback(): void {
@@ -1963,6 +2020,9 @@ export class Grid extends AsterElement {
     const lookups = this.#lookups.value;
     const fields = columns.map((c) => columnField(c.field, type, ctx.schema));
     const numeric = columns.map((c, i) => isNumeric(fields[i]) && !lookups[c.field]);
+    // Figures, identifiers and addresses read left to right whatever the page's direction.
+    const alwaysLtr = columns.map((c, i) => numeric[i]! || (!lookups[c.field] && (fields[i]?.type === "Edm.Guid"
+      || resolveFieldPresentation(fields[i], c.field, this.#fieldPresentation.value).treatment === "email")));
     const presentation = this.#presentation.value;
     const titles = columns.map((c) => this.#title(c.field));
     const layout = this.#layout();
@@ -2019,10 +2079,10 @@ export class Grid extends AsterElement {
     if (countText !== undefined && tree && tree.options.filterMode !== "strict" && tree.options.filter?.value !== undefined) {
       const matches = tree.matchCount.value;
       countText = matches === undefined ? undefined : matches === 1 ? this.#text("oneMatch")
-        : this.#text("matches", { count: new Intl.NumberFormat("en-GB").format(matches) });
+        : this.#text("matches", { count: new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(matches) }, matches);
     }
     const describedBy = countText !== undefined && (customCount !== undefined || tree || layout.atLeast !== undefined || layout.estimate || !toolbarShown) ? countId : nothing;
-    const frozenStyle = (i: number): StyleEntries => ({ left: i < frozen ? `var(--frozen-${i})` : undefined });
+    const frozenStyle = (i: number): StyleEntries => ({ "inset-inline-start": i < frozen ? `var(--frozen-${i})` : undefined });
     return html`<div class="aster-grid-chrome">
       ${toolbarShown ? this.#toolbar(view, countText)
         : countText === undefined ? nothing : html`<span class="aster-grid-total aster-sr-only" id=${countId} aria-live="polite">${countText}</span>`}
@@ -2088,7 +2148,7 @@ export class Grid extends AsterElement {
                     // Page rules and schema reasons win: a field already read-only keeps its own reason.
                     ...edited.flatMap((c) => {
                       if (this.#fieldEditable(c.field) || !this.#collection?.type.field(c.field) || edit.state(c.field).value.readOnly) return [];
-                      return [`Editing ${this.#title(c.field)} isn’t allowed on this page.`];
+                      return [GRID_TEXT.text(this, "editRefused", { field: this.#title(c.field) })];
                     }),
                   ])]
                 : [];
@@ -2117,15 +2177,17 @@ export class Grid extends AsterElement {
                   const cellStyle = entity && key !== undefined
                     ? styleCell(presentation, columnPresentation, { entity, key, index: i, field: c.field, value }, mapped)
                     : undefined;
-                  const content = !entity ? html`<span class="aster-grid-skeleton"></span>`
-                    : edit && this.#fieldEditable(c.field) && !fields[col]?.computed && (rowMode || c.field === editing!.field)
+                  const editor = !!edit && this.#fieldEditable(c.field) && !fields[col]?.computed && (rowMode || c.field === editing!.field);
+                  const shown = !entity ? html`<span class="aster-grid-skeleton"></span>`
+                    : editor
                       ? controlFor(edit, c.field, { options: lookups[c.field] ? this.#optionsFor(c.field, lookups[c.field]!) : undefined, labelled: false, sharedReasons: shared })
                       : stored?.hidden?.has(c.field) ? this.#hiddenValue() : this.#cell(c, fields[col], entity, key!, ctx, mapped, stored?.hidden, stored?.known);
+                  const content = entity && !editor && alwaysLtr[col] ? html`<bdi dir="ltr">${shown}</bdi>` : shown;
                   return html`<div class=${["aster-grid-cell", ...(cellStyle?.classes ?? [])].join(" ")} role="gridcell" id=${cellId(i, col)} data-col=${col}
                     aria-colindex=${col + leading + 1} ?data-active=${activeCell.row === i && activeCell.col === col}
                     ?data-selected-cell=${selectionAppearance === "cell" && rowSelected && col === selectedColumn}
                     data-tone=${cellStyle?.tone ?? nothing} data-align=${columnPresentation?.align ?? nothing}
-                    ?data-numeric=${numeric[col]} ?data-frozen=${col < frozen} ${styles({ "--grid-record-column": col + leading + 1, left: col < frozen ? `var(--frozen-${col})` : undefined })} data-label=${titles[col]!}>
+                    ?data-numeric=${numeric[col]} ?data-frozen=${col < frozen} ${styles({ "--grid-record-column": col + leading + 1, "inset-inline-start": col < frozen ? `var(--frozen-${col})` : undefined })} data-label=${titles[col]!}>
                     ${col === 0 && item.node ? this.#treeLead(item.node,
                       treeMoves.grip && entity && item.node.key !== undefined
                         ? this.#treeGrip(item.node, activeCell.row === i, !canMoveRows || edit !== undefined)
@@ -2138,9 +2200,9 @@ export class Grid extends AsterElement {
                 ${key !== undefined && entity ? this.#controls(key, entity, this.#open.value.includes(key), activeCell.row === i, totalColumns) : nothing}
                 ${key !== undefined && this.#open.value.includes(key) ? this.#expansionCell(key, totalColumns) : nothing}
                 ${conflict
-                  ? html`<p class="aster-grid-row-note" role="alert">Someone else changed ${conflict.fields.map((f) => type.field(f)?.title ?? f).join(", ")} while you were editing.
-                      <button type="button" @pointerdown=${keepFocus} @click=${() => edit!.rebase()}>Keep mine</button>
-                      <button type="button" @pointerdown=${keepFocus} @click=${() => (edit!.discard(), this.#endEdit(true))}>Take theirs</button></p>`
+                  ? html`<p class="aster-grid-row-note" role="alert">${GRID_TEXT.text(this, "conflictNote", { fields: conflict.fields.map((f) => type.field(f)?.title ?? f).join(", ") })}
+                      <button type="button" @pointerdown=${keepFocus} @click=${() => edit!.rebase()}>${GRID_TEXT.text(this, "keepMine")}</button>
+                      <button type="button" @pointerdown=${keepFocus} @click=${() => (edit!.discard(), this.#endEdit(true))}>${GRID_TEXT.text(this, "takeTheirs")}</button></p>`
                   : formError
                     ? html`<p class="aster-grid-row-note aster-error" role="alert">${formError}</p>`
                     : nothing}
@@ -2179,6 +2241,12 @@ export class Grid extends AsterElement {
       this.#scrollWidth = scroll.clientWidth;
       this.#observer.observe(scroll);
       this.#viewport.value = scroll.clientHeight;
+    }
+    // The keyboard's column stays in view; the row is kept there by #revealRow.
+    const column = this.#active.peek().col;
+    if (column !== this.#shownColumn) {
+      this.#shownColumn = column;
+      this.#scrollColumn(scroll, column, "nearest");
     }
     const rows = [...this.querySelectorAll<HTMLElement>(".aster-grid-row[data-key]")];
     const shown = new Set(rows);
@@ -2254,7 +2322,7 @@ export class Grid extends AsterElement {
     this.#filterNote.value = "";
     this.#filterSnapshot = this.#filterContext();
     try { this.#filterDraft.value = new FilterDraft(ctx.schema, this.set, this.#view.peek()?.criteria); }
-    catch { this.#filterDraft.value = new FilterDraft(ctx.schema, this.set); this.#filterNote.value = "This saved expression cannot be read. Build a replacement or cancel to keep it."; }
+    catch { this.#filterDraft.value = new FilterDraft(ctx.schema, this.set); this.#filterNote.value = GRID_TEXT.text(this, "filterUnreadable"); }
   }
 
   #advancedContent(): View {
@@ -2264,28 +2332,28 @@ export class Grid extends AsterElement {
     // The grid's policy and allowlists name the set's own fields; a related condition's fields keep their metadata.
     const root = model.schema.set(model.set).type;
     const own = (field: Field) => root.field(field.name) === field;
-    const reason = this.#filterBusy.value ? "Saving the current row before applying…" : stale ? "The grid query changed while you were editing. Reload its current expression before applying." : undefined;
-    return html`<h2 id=${`${this.#id}-advanced-title`}>${this.#label.value}: advanced filter</h2>
-      <p class="aster-hint">This expression combines with column filters and the page’s query constraints.</p>
+    const reason = this.#filterBusy.value ? GRID_TEXT.text(this, "filterSavingRow") : stale ? GRID_TEXT.text(this, "filterQueryChanged") : undefined;
+    return html`<h2 id=${`${this.#id}-advanced-title`}>${GRID_TEXT.text(this, "advancedTitle", { label: this.#label.value })}</h2>
+      <p class="aster-hint">${GRID_TEXT.text(this, "advancedHint")}</p>
       ${this.#filterNote.value ? html`<p class="aster-error" role="status">${this.#filterNote.value}</p>` : nothing}
       <aster-filter-builder .model=${model} .readOnlyReason=${reason}
         .operators=${(field: Field | undefined) => (!field ? [] : own(field) ? this.#operators(field.name) : metadataOperators(field))}
         .fields=${(field: Field, type: EntityType) => (type === root ? this.#filterRefusal(field.name) === undefined : readableColumn(field))}
         @apply=${(e: CustomEvent<Criteria | undefined>) => { e.preventDefault(); void this.#applyAdvanced(model); }}
         @cancel=${() => this.querySelector<Dialog>(".aster-grid-advanced")?.close()}></aster-filter-builder>
-      ${stale ? html`<button type="button" class="aster-button" @click=${() => this.#openAdvanced(this.#filterOpener!)}>Reload current expression</button>` : nothing}
-      ${reason ? html`<button type="button" class="aster-button" @click=${() => this.querySelector<Dialog>(".aster-grid-advanced")?.close()}>Close</button>` : nothing}`;
+      ${stale ? html`<button type="button" class="aster-button" @click=${() => this.#openAdvanced(this.#filterOpener!)}>${GRID_TEXT.text(this, "reloadExpression")}</button>` : nothing}
+      ${reason ? html`<button type="button" class="aster-button" @click=${() => this.querySelector<Dialog>(".aster-grid-advanced")?.close()}>${GRID_TEXT.text(this, "close")}</button>` : nothing}`;
   }
 
   /** Why the page refuses the draft as it stands, or undefined. Checked before a row save and again after. */
   #advancedRefusal(model: FilterDraft): string | undefined {
     const operator = this.#draftOperatorRefusal(model);
-    if (operator) return `${operator} Change that condition to apply the filter.`;
+    if (operator) return GRID_TEXT.text(this, "changeCondition", { reason: operator });
     const criteria = model.result.peek().criteria;
     const hidden = criteria ? this.#hiddenRelated(criteria) : undefined;
     const field = criteria ? [...new Set(criteriaFields(criteria))].map((name) => this.#filterRefusal(name)).find((reason) => reason !== undefined)
       ?? (hidden ? this.#text("filterServiceRefused", { field: this.#title(hidden) }) : undefined) : undefined;
-    return field ? `${field} Remove that condition to apply the filter.` : undefined;
+    return field ? GRID_TEXT.text(this, "removeCondition", { reason: field }) : undefined;
   }
 
   async #applyAdvanced(model: FilterDraft): Promise<void> {
@@ -2297,7 +2365,7 @@ export class Grid extends AsterElement {
     const saved = !this.#editing.peek() || await this.#endEdit(true);
     if (generation !== this.#filterGeneration || !this.isConnected) return;
     this.#filterBusy.value = false;
-    if (!saved) { this.#filterNote.value = "The current row could not be saved. Your filter draft is still available."; return; }
+    if (!saved) { this.#filterNote.value = GRID_TEXT.text(this, "filterRowNotSaved"); return; }
     if (this.#filterStale()) return;
     const refusal = this.#advancedRefusal(model);
     if (refusal) { this.#filterNote.value = refusal; return; }
@@ -2344,14 +2412,16 @@ export class Grid extends AsterElement {
 
   #countText(layout: Layout): string {
     const count = layout.total;
-    const fmt = (n: number) => new Intl.NumberFormat("en-GB").format(n);
+    const fmt = (n: number) => new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(n);
     const qualify = (rows: string) => this.#tree ? this.#text("topLevelRows", { rows }) : rows;
     if (count === undefined) return this.#deferred() ? this.#text("notLoaded") : this.#text("loading");
-    if (layout.estimate) return qualify(this.#text("aboutRows", { count: fmt(roughly(count)) }));
-    if (layout.atLeast !== undefined) return qualify(this.#text("atLeastRows", { count: fmt(layout.atLeast) }));
-    const rows = qualify(count === 1 ? this.#text("row") : this.#text("rows", { count: fmt(count) }));
+    // Plural forms are chosen by the number itself; `{count}` shows it formatted for the region.
+    const counted = (key: GridLabel, n: number) => this.#text(key, { count: fmt(n) }, n);
+    if (layout.estimate) return qualify(counted("aboutRows", roughly(count)));
+    if (layout.atLeast !== undefined) return qualify(counted("atLeastRows", layout.atLeast));
+    const rows = qualify(count === 1 ? this.#text("row") : counted("rows", count));
     if (layout.groups === undefined) return rows;
-    const groups = layout.groups === 1 ? this.#text("group") : this.#text("groups", { count: fmt(layout.groups) });
+    const groups = layout.groups === 1 ? this.#text("group") : counted("groups", layout.groups);
     return this.#text("groupedRows", { rows, groups });
   }
 
@@ -2409,7 +2479,7 @@ export class Grid extends AsterElement {
       ${!anyFilterable ? html`<span class="aster-sr-only">${filterRefusal ?? this.#text("filterRefused")}</span>` : nothing}
       ${view.criteria ? html`<span class="aster-grid-expression" role="status">${this.#criteriaCheck.value?.valid === false
         ? this.#text("criteriaNeedsRepair")
-        : describeCriteria(view.criteria, this.#collection!.type)}</span>` : nothing}
+        : describeCriteria(view.criteria, this.#collection!.type, messagesOf(this))}</span>` : nothing}
       ${options.columns === false ? nothing : tool("columns", this.#text("columns"), actionIcons.columns)}
       ${options.views === false || !this.#persist.value ? nothing : tool("views", this.#text("views"))}
       ${options.add ? html`<button type="button" class="aster-grid-tool aster-grid-add" aria-label=${options.add.label}
@@ -2694,7 +2764,7 @@ export class Grid extends AsterElement {
       ...(custom.length ? [{ kind: "separator" as const }] : []),
       ...(this.#sortable(field)
         ? [
-            gridSortMenu(view, field, { multi: this.#multiSort(), change: set, labels: {
+            gridSortMenu(view, field, { messages: messagesOf(this), multi: this.#multiSort(), change: set, labels: {
               sort: this.#text("menuSort"), ascending: this.#text("ascending"), descending: this.#text("descending"),
               notSorted: this.#text("notSorted"), addToSort: this.#text("addToSortMenu"),
             } }),
@@ -2794,7 +2864,7 @@ export class Grid extends AsterElement {
       return this.#filterRefused(this.#filterOperatorRefusal(column.field, "eq")!);
     }
     const pick = (options: readonly Option[], value: Value | undefined, to: (v: Value) => Criteria | undefined) =>
-      html`<aster-choice .label=${`Filter ${title}`} .placeholder=${"Any"} .options=${[{ value: "\u0000any", label: "Any" }, ...options]}
+      html`<aster-choice .label=${this.#text("filterField", { field: title })} .placeholder=${GRID_TEXT.text(this, "any")} .options=${[{ value: "\u0000any", label: GRID_TEXT.text(this, "any") }, ...options]}
         .value=${value ?? "\u0000any"}
         @change=${(e: CustomEvent<Value>) => this.#setView(setFilter(this.#view.peek()!, column.field, e.detail === "\u0000any" ? undefined : to(e.detail)))}></aster-choice>`;
     const eq = (v: Value): Criteria => ({ op: "eq", field: column.field, value: v });
@@ -2804,13 +2874,13 @@ export class Grid extends AsterElement {
       // Any of several: chips, and an `in` filter.
       const values = !current ? [] : current.op === "in" ? current.values : chosen !== undefined ? [chosen] : [];
       return html`<aster-picker .options=${this.#optionsFor(column.field, lookup)} .multiple=${true} .values=${values}
-        .label=${`Filter ${title}`} .placeholder=${"Any"}
+        .label=${this.#text("filterField", { field: title })} .placeholder=${GRID_TEXT.text(this, "any")}
         @change=${(e: CustomEvent<readonly Value[]>) =>
           this.#setView(setFilter(this.#view.peek()!, column.field, e.detail.length ? { op: "in", field: column.field, values: e.detail } : undefined))}></aster-picker>`;
     }
-    if (field.type === "Edm.Boolean") return pick([{ value: true, label: "Yes" }, { value: false, label: "No" }], chosen, eq);
+    if (field.type === "Edm.Boolean") return pick([{ value: true, label: GRID_TEXT.text(this, "yes") }, { value: false, label: GRID_TEXT.text(this, "no") }], chosen, eq);
     if (field.allowedValues) return pick(field.allowedValues.map((a) => ({ value: a.value, label: a.label ?? String(a.value) })), chosen, eq);
-    const text = this.#filterText.value[column.field] ?? (ranged ? rangeText(current) : current && "value" in current ? String(current.value) : "");
+    const text = this.#filterText.value[column.field] ?? (ranged ? rangeText(current, this.#regional()?.locale) : current && "value" in current ? String(current.value) : "");
     const error = this.#filterErrors.value[column.field];
     const errorId = `${this.#id}-filter-${column.field}`;
     const date = field.type === "Edm.Date";
@@ -2825,10 +2895,17 @@ export class Grid extends AsterElement {
     return html`<label class="aster-field" data-ring-owner ${styles(date ? anchorName(anchor) : {})}>
         <input .value=${live(text)} aria-label=${this.#text("filterField", { field: title })} aria-invalid=${error ? "true" : nothing}
           aria-describedby=${error ? errorId : nothing}
-          placeholder=${ranged ? (date ? ">=1 Oct 2026" : ">5 or 1..3") : "Contains"}
+          placeholder=${GRID_TEXT.text(this, ranged ? (date ? "datePlaceholder" : "numberPlaceholder") : "containsPlaceholder")}
           @input=${(e: InputEvent) => this.#typeFilter(column.field, field, (e.target as HTMLInputElement).value, ranged)}
           @keydown=${(e: KeyboardEvent) => e.key === "Enter" && this.#flushFilter(column.field)}
-          @blur=${() => this.#flushFilter(column.field)}>
+          @blur=${() => {
+            this.#flushFilter(column.field);
+            // Back at rest, a filter that applied shows its criteria the region's way and the next edit starts under it.
+            if (ranged && this.#filterLocale.delete(column.field) && !this.#filterErrors.peek()[column.field]) {
+              const { [column.field]: _, ...rest } = this.#filterText.peek();
+              this.#filterText.value = rest;
+            }
+          }}>
         ${date
           ? html`<button type="button" class="aster-date-button" id=${button} aria-label=${this.#text("chooseFilterDate", { field: title })}
               aria-haspopup="dialog" aria-expanded=${open ? "true" : "false"} aria-controls=${dialog}
@@ -2836,7 +2913,8 @@ export class Grid extends AsterElement {
                 e.preventDefault();
                 if (open) return close(false);
                 this.#filterCalendarField.value = column.field;
-                this.#filterCalendar.show(/\d{4}-\d{2}-\d{2}/.exec(text)?.[0], today());
+                const shown = current && "value" in current && typeof current.value === "string" ? current.value : undefined;
+                this.#filterCalendar.show(/\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? shown, today());
                 closeOutside(this.#filterCalendar, this);
               }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg>
@@ -2845,11 +2923,14 @@ export class Grid extends AsterElement {
       </label>
       ${open
         ? calendarView(this.#filterCalendar, {
+            messages: messagesOf(this),
+            locale: this.#regional()?.locale,
+            weekStart: this.#regional() ? weekStart(this.#regional()!.locale) : undefined,
             id: dialog,
             anchor,
             value: undefined,
             today: today(),
-            label: `Choose a date to filter ${title}`,
+            label: this.#text("chooseFilterDate", { field: title }),
             choose: (d) => {
               close(true);
               this.#typeFilter(column.field, field, withDate(text, d), ranged);
@@ -2870,13 +2951,19 @@ export class Grid extends AsterElement {
 
   readonly #filterApply = new Map<string, () => void>();
 
+  /** The locale each filter's typed text began under; it reads that text until the input returns to rest. */
+  readonly #filterLocale = new Map<string, string>();
+
   #typeFilter(name: string, field: Field, text: string, ranged: boolean): void {
     this.#filterText.value = { ...this.#filterText.peek(), [name]: text };
+    const regional = this.#regional()?.locale;
+    if (!this.#filterLocale.has(name) && regional) this.#filterLocale.set(name, regional);
+    const locale = this.#filterLocale.get(name);
     clearTimeout(this.#filterTimers.get(name));
     const apply = () => {
       this.#filterApply.delete(name);
         const parsed: { criteria?: Criteria | undefined; error?: string } = ranged
-          ? parseRange(field, text)
+          ? parseRange(field, text, messagesOf(this), locale)
           : { criteria: containsText(name, text) };
         const refused = parsed.criteria && !parsed.error ? this.#criteriaOperatorRefusal(name, parsed.criteria) : undefined;
         if (refused) parsed.error = refused;
@@ -2920,7 +3007,8 @@ export class Grid extends AsterElement {
     const value: Value | undefined = entity[column.field];
     const legacy = this.#presentation.value.columns?.[column.field];
     const descriptor = resolveFieldPresentation(field, column.field, this.#fieldPresentation.value, { ...(legacy?.format ? { format: legacy.format } : {}), ...(legacy?.valueMap ? { valueMap: legacy.valueMap } : {}) });
-    if (Object.keys(descriptor).length) return presentField({ field, name: column.field, value, entity, key, hidden, known }, descriptor);
+    const regional = this.#regional();
+    if (Object.keys(descriptor).length) return presentField({ field, name: column.field, value, entity, key, hidden, known, regional, messages: messagesOf(this) }, descriptor);
     if (value === undefined) return "";
     if (mapped) return mapped.label;
     const lookup = this.#lookups.value[column.field];
@@ -2928,7 +3016,12 @@ export class Grid extends AsterElement {
       const related = ctx.lookup(lookup.set, keyText([value])).value;
       return related ? String(related[lookup.display] ?? "") : html`<span class="aster-grid-skeleton"></span>`;
     }
-    return cellText(field, value, this.#presentation.value.columns?.[column.field]?.format);
+    return cellText(field, value, this.#presentation.value.columns?.[column.field]?.format, regional, messagesOf(this));
+  }
+
+  /** The page's regional formats, read so a change re-renders the cells that use them. */
+  #regional(): RegionalFormats | undefined {
+    return scopeOf(this)?.regional?.value;
   }
 
   #external(): Collection | undefined {
@@ -3040,7 +3133,7 @@ export class Grid extends AsterElement {
       else selection.select(key);
       this.#selectionAnchor = { key, index, query: selection.collection.query };
     }
-    this.#selectionNote.value = accepted ? "" : `Select at most ${selection.maxOrdered} ordered items. Deselect an item to add another.`;
+    this.#selectionNote.value = accepted ? "" : GRID_TEXT.text(this, "selectLimit", { max: String(selection.maxOrdered) });
     return accepted;
   }
 
@@ -3113,14 +3206,14 @@ export class Grid extends AsterElement {
     const selection = this.#selection.peek();
     if (!selection) return;
     const index = selection.keys.peek().indexOf(key) + delta;
-    if (selection.move(key, index)) this.#selectionNote.value = `Moved to selection position ${index + 1}.`;
+    if (selection.move(key, index)) this.#selectionNote.value = GRID_TEXT.text(this, "movedTo", { position: index + 1 });
   }
 
   #selectionControl(key: KeyText, entity: Entity | undefined, chosen: readonly KeyText[], hidden?: ReadonlySet<string>): View {
     const selection = this.#selection.value!;
     const index = chosen.indexOf(key);
     const field = this.#collection!.type.titleField;
-    const name = field && hidden?.has(field) ? "Hidden" : String((entity && field ? entity[field] : undefined) ?? key);
+    const name = field && hidden?.has(field) ? this.#text("hiddenValue") : String((entity && field ? entity[field] : undefined) ?? key);
     return html`<span class="aster-grid-selection" @click=${(e: Event) => e.stopPropagation()}
       @dblclick=${(e: Event) => e.stopPropagation()}
       @focusout=${(e: FocusEvent) => {
@@ -3133,21 +3226,21 @@ export class Grid extends AsterElement {
           e.preventDefault();
           const buttons = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLButtonElement>("button:not(:disabled)")];
           const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-          buttons[(index + (e.key === "ArrowRight" ? 1 : -1) + buttons.length) % buttons.length]?.focus();
+          buttons[(index + step(e) + buttons.length) % buttons.length]?.focus();
         }
         if (e.key !== "Tab") e.stopPropagation();
       }}>
       <button type="button" class="aster-grid-pick" tabindex=${this.#selectionInside.value === key ? 0 : -1} aria-pressed=${String(index >= 0)}
-        aria-label=${`${index >= 0 && (selection.multiple || this.#canDeselect(selection)) ? "Deselect" : "Select"} ${name}`}
+        aria-label=${GRID_TEXT.text(this, index >= 0 && (selection.multiple || this.#canDeselect(selection)) ? "deselectRow" : "selectRow", { name })}
         @click=${() => this.#choose(key, this.#collection!.keys.peek().indexOf(key), false, selection.multiple)}>
         ${index < 0
           ? html`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="4.5"/></svg>`
           : selection.ordered ? String(index + 1)
             : html`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m3 8 3.5 3.5L13 5"/></svg>`}</button>
-      ${selection.ordered && index >= 0 ? html`<span class="aster-sr-only">Selection ${index + 1} of ${chosen.length}.</span>
-        <button type="button" tabindex=${this.#selectionInside.value === key ? 0 : -1} class="aster-grid-pick" aria-label=${`Move ${name} earlier in selection`}
+      ${selection.ordered && index >= 0 ? html`<span class="aster-sr-only">${GRID_TEXT.text(this, "selectionPosition", { position: index + 1, total: chosen.length })}</span>
+        <button type="button" tabindex=${this.#selectionInside.value === key ? 0 : -1} class="aster-grid-pick" aria-label=${GRID_TEXT.text(this, "moveEarlier", { name })}
           ?disabled=${index === 0} @click=${() => this.#moveSelection(key, -1)}>↑</button>
-        <button type="button" tabindex=${this.#selectionInside.value === key ? 0 : -1} class="aster-grid-pick" aria-label=${`Move ${name} later in selection`}
+        <button type="button" tabindex=${this.#selectionInside.value === key ? 0 : -1} class="aster-grid-pick" aria-label=${GRID_TEXT.text(this, "moveLater", { name })}
           ?disabled=${index === chosen.length - 1} @click=${() => this.#moveSelection(key, 1)}>↓</button>` : nothing}
     </span>`;
   }
@@ -3169,25 +3262,25 @@ export class Grid extends AsterElement {
     return html`<div class="aster-grid-cell aster-grid-select aster-grid-select-head" role="columnheader" aria-colindex="1" id=${`${this.#id}-h-s`}>
       ${multiple
         ? html`<input type="checkbox" .checked=${checked} .indeterminate=${mixed} tabindex="0"
-            aria-label=${checked ? "Clear the selection of loaded rows" : mixed ? "Select all loaded rows, some are selected" : "Select all loaded rows"}
+            aria-label=${GRID_TEXT.text(this, checked ? "clearLoaded" : mixed ? "selectAllSome" : "selectAll")}
             @change=${(e: Event) => {
               const input = e.currentTarget as HTMLInputElement;
               if (!selection) return;
               if (checked) {
                 const keep = chosen.filter((key) => !loadedSet.has(key));
                 selection.selectAll(keep);
-                this.#selectionNote.value = keep.length ? `Kept ${keep.length} selected ${keep.length === 1 ? "row" : "rows"} not loaded here.` : "";
+                this.#selectionNote.value = keep.length ? GRID_TEXT.text(this, keep.length === 1 ? "keptRow" : "keptRows", { count: keep.length }) : "";
               } else if (selection.selectAll([...new Set([...chosen, ...loaded])])) {
                 this.#selectionNote.value = "";
               } else {
-                this.#selectionNote.value = `Select at most ${selection.maxOrdered} ordered items. Deselect an item to add another.`;
+                this.#selectionNote.value = GRID_TEXT.text(this, "selectLimit", { max: String(selection.maxOrdered) });
               }
               const now = selection.keys.peek();
               const picked = loaded.filter((key) => now.includes(key)).length;
               input.checked = loaded.length > 0 && picked === loaded.length;
               input.indeterminate = picked > 0 && picked < loaded.length;
             }}>`
-        : html`<span class="aster-sr-only">Selection</span>`}
+        : html`<span class="aster-sr-only">${GRID_TEXT.text(this, "selection")}</span>`}
     </div>`;
   }
 
@@ -3197,13 +3290,13 @@ export class Grid extends AsterElement {
     const chosenIndex = chosen.indexOf(key);
     const checked = selection ? chosenIndex >= 0 : key === this.#selected.value;
     const field = this.#collection?.type.titleField;
-    const name = field && hidden?.has(field) ? "Hidden" : String((entity && field ? entity[field] : undefined) ?? key);
+    const name = field && hidden?.has(field) ? this.#text("hiddenValue") : String((entity && field ? entity[field] : undefined) ?? key);
     // A folder with some chosen descendants is mixed while cascade is on.
     const mixed = !checked && selection?.multiple === true && this.#tree !== undefined && this.#treeOptions.value?.cascadeSelection === true
       && this.#loadedDescendants(key).some((descendant) => chosen.includes(descendant));
     const label = mixed
-      ? `Select all under ${name}, some are selected`
-      : selection && (selection.multiple || this.#canDeselect(selection)) ? `${checked ? "Deselect" : "Select"} ${name}` : `${checked ? "Selected" : "Select"} ${name}`;
+      ? GRID_TEXT.text(this, "selectAllUnder", { name })
+      : GRID_TEXT.text(this, selection && (selection.multiple || this.#canDeselect(selection)) ? (checked ? "deselectRow" : "selectRow") : (checked ? "selectedRow" : "selectRow"), { name });
     return html`<div class="aster-grid-cell aster-grid-select" role="gridcell" aria-colindex="1" data-col="-1">
       <input type="checkbox" .checked=${checked} .indeterminate=${mixed} tabindex="-1" aria-label=${label}
         @change=${(e: Event) => {
@@ -3561,10 +3654,10 @@ export class Grid extends AsterElement {
       aria-expanded=${item.expanded ? "true" : "false"} aria-busy=${item.loading ? "true" : "false"} ${styles({ "--level": item.level - 1 })}>
       <div class="aster-grid-cell" role="gridcell" id=${`${this.#id}-${index}-0`} aria-colindex="1" aria-colspan=${columns}
         ?data-active=${active} @click=${(e: MouseEvent) => { if (!(e.target as Element).closest("button")) this.#toggleGroup(item.id); }}>
-        <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg>
+        <svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg>
         <span class="aster-sr-only">${this.#title(item.field)}: </span>
         <span class="aster-grid-group-label">${label}</span>
-        <span class="aster-grid-group-count">${new Intl.NumberFormat("en-GB").format(item.group.count)}</span>
+        <span class="aster-grid-group-count">${new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(item.group.count)}</span>
         ${item.totalsAvailable ? this.#summaries.value.map((summary, i) => summary.method === "count" ? nothing : html`<span class="aster-grid-group-summary">${this.#summaryLabel(summary)}: ${this.#summaryValue(summary, item.group.totals[`s${i}`] ?? null)}</span>`) : nothing}
         ${item.loading ? html`<span class="aster-grid-group-loading" role="status">${this.#text("loading")}</span>` : nothing}
         ${item.error !== undefined ? html`<span class="aster-error" role="status">${this.#text("groupLoadFailed")}</span>
@@ -3618,10 +3711,11 @@ export class Grid extends AsterElement {
 
   #summaryValue(summary: GridSummary, value: Value): View | string {
     if (value === null) return "—";
-    if (summary.method === "count" || summary.method === "countdistinct") return new Intl.NumberFormat("en-GB").format(Number(value));
+    if (summary.method === "count" || summary.method === "countdistinct") return new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(Number(value));
     const field = this.#collection?.type.field(summary.field);
     const format = this.#presentation.value.columns?.[summary.field]?.format;
-    return format ? cellText(field, value, format) : formatValue(field, value);
+    const regional = this.#regional();
+    return format || regional ? cellText(field, value, format, regional, messagesOf(this)) : formatValue(field, value);
   }
 
   #summaryView(): View {
@@ -3642,14 +3736,15 @@ export class Grid extends AsterElement {
     const column = this.#presentation.value.columns?.[name];
     const mapped = mappedValue(column, value);
     if (mapped) return mapped.label;
-    if (value === null) return "None";
+    if (value === null) return GRID_TEXT.text(this, "none");
     const lookup = this.#lookups.value[name];
     if (lookup) return String(this.#ctx.peek()!.lookup(lookup.set, keyText([value])).value?.[lookup.display] ?? "…");
-    if (column?.format) return cellText(field, value, column.format);
-    if (field?.type === "Edm.Boolean") return value ? "Yes" : "No";
-    if (field?.type === "Edm.Date" && typeof value === "string") return formatDate(value);
-    if (field?.type === "Edm.DateTimeOffset" && typeof value === "string") return absoluteTime(value);
-    return formatValue(field, value);
+    const regional = this.#regional();
+    if (column?.format) return cellText(field, value, column.format, regional, messagesOf(this));
+    if (field?.type === "Edm.Boolean") return GRID_TEXT.text(this, value ? "yes" : "no");
+    if (field?.type === "Edm.Date" && typeof value === "string") return formatDate(value, "medium", regional);
+    if (field?.type === "Edm.DateTimeOffset" && typeof value === "string") return absoluteTime(value, undefined, { formats: regional });
+    return regional ? cellText(field, value, undefined, regional) : formatValue(field, value);
   }
 
   async #toggleGroup(id: string): Promise<void> {
@@ -3822,7 +3917,7 @@ export class Grid extends AsterElement {
     handle.setPointerCapture(e.pointerId);
     const from = e.clientX;
     const width = this.#measuredWidth(field);
-    const move = (m: PointerEvent) => this.#setView(setWidth(this.#view.peek()!, field, width + m.clientX - from));
+    const move = (m: PointerEvent) => this.#setView(setWidth(this.#view.peek()!, field, width + (m.clientX - from) * inlineSign(handle)));
     const up = () => handle.removeEventListener("pointermove", move);
     handle.addEventListener("pointermove", move);
     handle.addEventListener("pointerup", up, { once: true });
@@ -4090,7 +4185,7 @@ export class Grid extends AsterElement {
         clearDrop();
         over = this.#treeDropTarget(tree, key, x, y);
         if (handle && over?.el === row) {
-          const steps = indent > 0 ? Math.min(outdentParents.length, Math.floor((e.clientX - x) / indent)) : 0;
+          const steps = indent > 0 ? Math.min(outdentParents.length, Math.floor(((e.clientX - x) * inlineSign(row)) / indent)) : 0;
           if (guide && steps > 0) {
             guide.style.setProperty("--outdent-steps", String(steps));
             over = { el: guide, move: this.#reparentMove(tree, key, outdentParents[steps - 1]) };
@@ -4276,7 +4371,7 @@ export class Grid extends AsterElement {
       if (!saved) {
         this.emit("edit-error", {
           key: editing.key,
-          error: editing.edit.formError.peek() ?? "The row couldn’t be saved.",
+          error: editing.edit.formError.peek() ?? GRID_TEXT.text(this, "rowNotSaved"),
           errors: editing.edit.errors.peek(),
         }, { cancelable: false });
         requestAnimationFrame(() => this.querySelector<HTMLElement>(`.aster-grid-row[data-editing] [aria-invalid="true"]`)?.focus());
@@ -4420,10 +4515,8 @@ export class Grid extends AsterElement {
         next = { row: row - 1, col };
         break;
       case "ArrowRight":
-        next = { row, col: col + 1 };
-        break;
       case "ArrowLeft":
-        next = { row, col: col - 1 };
+        next = { row, col: col + step(e) };
         break;
       case "PageDown":
         next = { row: row + page, col };
@@ -4510,7 +4603,7 @@ export class Grid extends AsterElement {
             @click=${(e: MouseEvent) => {
               e.stopPropagation();
               void this.#tree?.toggle(node.key!);
-            }}><svg viewBox="0 0 10 10"><path d="M3.5 2 6.5 5l-3 3"/></svg></button>`
+            }}><svg viewBox="0 0 10 10" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg></button>`
         : html`<span class="aster-grid-opener" aria-hidden="true"></span>`
       : nothing}
       ${grip}${icon ? html`<span class="aster-grid-tree-icon" aria-hidden="true">${icon}</span>` : nothing}</span>`;
@@ -4576,7 +4669,7 @@ export class Grid extends AsterElement {
     if (!tree || item.kind !== "row" || !item.node || item.key === undefined) return false;
     const node = item.node;
     e.preventDefault();
-    if (e.key === "ArrowRight") {
+    if (step(e) === 1) {
       if (node.folder === false) return true;
       if (!node.open) void tree.expand(item.key);
       else this.#activate(row + 1, 0);
@@ -4615,12 +4708,12 @@ export class Grid extends AsterElement {
     }
     if (item.kind !== "group" && col !== 0) return false;
     e.preventDefault();
-    if (e.key === "ArrowRight") {
+    if (step(e) === 1) {
       if (item.kind === "group") {
         if (!item.expanded) this.#toggleGroup(item.id);
         else if (rows[row + 1]?.parent === item.id) this.#activate(row + 1, 0);
       } else return false;
-    } else if (e.key === "ArrowLeft") {
+    } else if (step(e) === -1) {
       if (item.kind === "group" && item.expanded) this.#toggleGroup(item.id);
       else if (item.parent !== undefined) {
         const parent = rows.findIndex((r) => r.kind === "group" && r.id === item.parent);
@@ -4643,9 +4736,8 @@ export class Grid extends AsterElement {
     };
     switch (e.key) {
       case "ArrowLeft":
-        return move({ row, col: col - 1 });
       case "ArrowRight":
-        return move({ row, col: col + 1 });
+        return move({ row, col: col + step(e) });
       case "Home":
         return move({ row, col: 0 });
       case "End":

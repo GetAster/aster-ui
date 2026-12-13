@@ -110,6 +110,12 @@ describe("menu configuration", () => {
     expect(ariaKeyshortcuts("")).toBeUndefined();
   });
 
+  test("ArrowStart and ArrowEnd follow the reading direction while Left, Right and End stay physical", () => {
+    expect([ariaKeyshortcuts("Alt+ArrowStart"), ariaKeyshortcuts("Alt+ArrowEnd")]).toEqual(["Alt+ArrowLeft", "Alt+ArrowRight"]);
+    expect([ariaKeyshortcuts("Alt+ArrowStart", true), ariaKeyshortcuts("Alt+ArrowEnd", true)]).toEqual(["Alt+ArrowRight", "Alt+ArrowLeft"]);
+    expect([ariaKeyshortcuts("Left", true), ariaKeyshortcuts("Right", true), ariaKeyshortcuts("End", true)]).toEqual(["ArrowLeft", "ArrowRight", "End"]);
+  });
+
   test("an icon column appears only when an item in the level has an icon", () => {
     expect(hasMenuIcons([{ label: "Open" }, { label: "Close" }])).toBe(false);
     expect(hasMenuIcons([{ label: "Open" }, { label: "Close", icon: html`<svg></svg>` }])).toBe(true);

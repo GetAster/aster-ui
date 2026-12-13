@@ -31,7 +31,7 @@ for (const [file, selector] of identities) {
 
 test("elements and the app use only contract tokens", () => {
   const sheets = [
-    ...["base.css", "elements.css"].map((f) => read(styles, f)),
+    ...["base.css", "elements.css", "app-loading.css"].map((f) => read(styles, f)),
     ...appSheets.map(({ dir, file }) => read(dir, file)),
   ];
   const used = new Set(sheets.flatMap((css) => [...css.matchAll(/var\((--aster-[\w-]+)/g)].map((m) => m[1]!)));
@@ -43,8 +43,14 @@ test("base.css gives every component intent a default", () => {
   expect(COMPONENT_VAR_NAMES.filter((name) => !new RegExp(`${name}\\s*:`).test(css))).toEqual([]);
 });
 
-test("component stylesheets consume every component intent", () => {
+/** elements.css with the stylesheets it imports. */
+function componentSheets(): string {
   const css = read(styles, "elements.css");
+  return [css, ...[...css.matchAll(/@import "\.\/([\w-]+\.css)"/g)].map((m) => read(styles, m[1]!))].join("\n");
+}
+
+test("component stylesheets consume every component intent", () => {
+  const css = componentSheets();
   expect(COMPONENT_VAR_NAMES.filter((name) => !css.includes(`var(${name}`))).toEqual([]);
 });
 

@@ -4,6 +4,27 @@ import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, uid, type View } from "../base/element.ts";
 import { formatValue } from "./values.ts";
+import { fieldText } from "./presentation.ts";
+import { scopeOf } from "../base/scope.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
+
+const FIELD_TEXT = defineMessages("aster.field", {
+  hidden: "Hidden",
+  readOnlyHere: "Read-only in this form.",
+  disabledHere: "Disabled in this form.",
+  empty: "empty",
+  added: "Added in this change",
+  changed: "Changed, not saved yet",
+  changedWas: "Changed, not saved yet; was {was}",
+  changedHere: "Changed in this change",
+  changedHereWas: "Changed in this change; was {was}",
+  revertSaved: "Revert to the saved value",
+  was: "Was {was}",
+  revertTo: "Revert {label} to {was}",
+  revert: "Revert",
+  optional: "Optional",
+  suggested: "Suggested value",
+});
 
 /**
  * Where a shown label sits: above the control, or before it on the same
@@ -181,24 +202,27 @@ export abstract class BoundField extends AsterElement {
   protected concealsValue(): boolean { return false; }
 
   /** A value as words, for the revert's label; a picker names the record. */
+  /** A value in words, such as the saved value a change can revert to; under a region, the region's way. */
   protected describe(meta: FieldMeta | undefined, value: Value | undefined): string {
-    return formatValue(meta, value);
+    const regional = scopeOf(this)?.regional?.value;
+    return regional && value !== null && value !== undefined ? fieldText(meta, value, undefined, regional, messagesOf(this)) : formatValue(meta, value);
   }
 
   #hiddenValue(c: ControlContext): View {
     return html`<label class="aster-field aster-field-hidden" data-ring-owner>
-      <input id=${c.id} type="text" readonly .value=${""} placeholder="Hidden"
+      <input id=${c.id} type="text" readonly .value=${""} placeholder=${FIELD_TEXT.text(this, "hidden")}
         aria-label=${this.#labelled.value ? nothing : c.label}
         aria-describedby=${c.describedBy ?? nothing}>
     </label>`;
   }
 
-  protected write(value: Value): void {
+  /** Writes the bound field; `unread` marks text the control couldn't read (see `EditModel.set`). */
+  protected write(value: Value, options: { readonly unread?: boolean } = {}): void {
     const model = this.#model.peek();
     if (!model) return;
     const name = this.#field.peek();
     if (!this.#writable()) return;
-    model.set(name, value);
+    model.set(name, value, options);
     if (this.#validateOn.peek() === "change") model.validateField(name);
   }
 
@@ -221,8 +245,8 @@ export abstract class BoundField extends AsterElement {
       enabled: sharedState.enabled && !this.#hostDisabled.value,
       reasons: {
         ...sharedState.reasons,
-        ...(this.#hostReadOnly.value ? { readOnly: sharedState.reasons.readOnly ?? "Read-only in this form." } : {}),
-        ...(this.#hostDisabled.value ? { enabled: sharedState.reasons.enabled ?? "Disabled in this form." } : {}),
+        ...(this.#hostReadOnly.value ? { readOnly: sharedState.reasons.readOnly ?? FIELD_TEXT.text(this, "readOnlyHere") } : {}),
+        ...(this.#hostDisabled.value ? { enabled: sharedState.reasons.enabled ?? FIELD_TEXT.text(this, "disabledHere") } : {}),
       },
     };
     this.hidden = !state.visible;
@@ -231,7 +255,7 @@ export abstract class BoundField extends AsterElement {
     const concealed = this.concealsValue();
     const value = model?.values.value[name];
     const message = model?.errors.value[name]?.[0] ?? this.validation(meta, value);
-    const error = concealed && message !== undefined ? maskedValueError(value, state.required && !hidden) : message;
+    const error = concealed && message !== undefined ? maskedValueError(value, state.required && !hidden, messagesOf(this)) : message;
     const pending = model && meta ? model.pending(name).value : false;
     const hint = this.#hint.value;
     const showErrors = this.#showErrors.value;
@@ -267,16 +291,17 @@ export abstract class BoundField extends AsterElement {
     this.toggleAttribute("data-disabled", !state.enabled);
     this.toggleAttribute("data-value-hidden", hidden);
     this.toggleAttribute("data-suggested", suggested);
-    const was = concealed ? undefined : this.describe(meta, model?.baseline.value[name]) || "empty";
+    const was = concealed ? undefined : this.describe(meta, model?.baseline.value[name]) || FIELD_TEXT.text(this, "empty");
     // Pending is drawn as a dot and an edge; this says it in words.
     const added = replay && (model?.baseline.value[name] ?? null) === null && model?.values.value[name] !== undefined && Object.keys(model.baseline.value).length === 0;
-    const pendingText = added ? "Added in this change"
-      : `${replay ? "Changed in this change" : "Changed, not saved yet"}${was === undefined ? "" : `; was ${was}`}`;
+    const pendingText = added ? FIELD_TEXT.text(this, "added")
+      : was === undefined ? FIELD_TEXT.text(this, replay ? "changedHere" : "changed")
+      : FIELD_TEXT.text(this, replay ? "changedHereWas" : "changedWas", { was });
     const revert =
       pending && !state.readOnly && state.enabled && !model?.isNew.value
-        ? html`<button type="button" class="aster-revert" title=${concealed ? "Revert to the saved value" : `Was ${was}`}
-            aria-label=${concealed ? "Revert to the saved value" : `Revert ${label} to ${was}`}
-            @click=${() => { if (this.#writable()) model?.revert(name); }}>Revert</button>`
+        ? html`<button type="button" class="aster-revert" title=${concealed ? FIELD_TEXT.text(this, "revertSaved") : FIELD_TEXT.text(this, "was", { was: was! })}
+            aria-label=${concealed ? FIELD_TEXT.text(this, "revertSaved") : FIELD_TEXT.text(this, "revertTo", { label, was: was! })}
+            @click=${() => { if (this.#writable()) model?.revert(name); }}>${FIELD_TEXT.text(this, "revert")}</button>`
         : nothing;
     const beside = this.#labelled.value && this.labelBeside();
     // CSS puts the head in a column before the control.
@@ -286,13 +311,13 @@ export abstract class BoundField extends AsterElement {
     return html`${this.#labelled.value && !beside
         ? html`<div class="aster-field-head">
             <label class="aster-field-label" id=${`${this.#uid}-label`} for=${this.#uid}>${label}</label>
-            ${meta && this.showsOptional(meta) && !state.required && !state.readOnly ? html`<span class="aster-optional">Optional</span>` : nothing}
+            ${meta && this.showsOptional(meta) && !state.required && !state.readOnly ? html`<span class="aster-optional">${FIELD_TEXT.text(this, "optional")}</span>` : nothing}
             ${revert}
           </div>`
         : nothing}
       ${beside ? html`<div class="aster-field-line">${row}${revert}</div>` : row}
       ${hint && hintId ? html`<p class="aster-hint" id=${hintId}>${hint}</p>` : nothing}
-      ${suggested ? html`<p class="aster-hint" id=${suggestedId}>Suggested value</p>` : nothing}
+      ${suggested ? html`<p class="aster-hint" id=${suggestedId}>${FIELD_TEXT.text(this, "suggested")}</p>` : nothing}
       ${changed ? html`<span class="aster-sr-only" id=${pendingId}>${pendingText}</span>` : nothing}
       ${reason && reasonId && !reasonShared ? html`<p class="aster-hint" id=${reasonId}>${reason}</p>` : nothing}
       ${disabledReason && disabledId && !disabledShared ? html`<p class="aster-hint" id=${disabledId}>${disabledReason}</p>` : nothing}

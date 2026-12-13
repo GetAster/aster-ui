@@ -507,8 +507,36 @@ Axis-neutral alias of width. Preferred expanded size of the sized pane
 
 ## attr:Split.responsive
 
-Default true. Horizontal splits adapt to their own container width below 720px.
+Default true. Horizontal splits adapt at a container width of 720 px or less.
 Set false to retain a side-by-side resize bar in a narrow region.
+
+## attr:Split.narrow
+
+Responsive horizontal splits stack at a container width of 720 px or
+less. Set `narrow = "single"` or `narrow = { mode: "single" }` to show only
+the host-selected [[attr:Split.active]] pane at that width. The default is
+`"stack"`. Both panes stay mounted and keep their scroll positions.
+The inactive pane is hidden and inert. The split suspends the resize and
+collapse controls in single-pane mode and restores the wide layout with
+its original sizing and collapse preferences.
+
+## attr:Split.active
+
+`"start"` by default. Set `"end"` to show the end pane in narrow
+single-pane mode. If a switch hides the focused element, Split moves focus
+to the active pane. The host can then focus a heading or restore focus
+to the originating row. Handle any browser history entries in the host.
+
+## attr:Split.narrowed
+
+Read-only boolean that reports whether responsive single-pane mode is
+currently in effect. Use this state to show a host Back control only when
+the end pane is the sole visible pane.
+
+## event:Split.narrowed-change
+
+Fires when [[attr:Split.narrowed]] changes. The event's `detail` is the new
+boolean.
 
 ## attr:Split.collapsible
 

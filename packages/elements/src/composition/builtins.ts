@@ -323,6 +323,7 @@ export const asterComponents = Object.freeze({
     placeholder: t.string,
     readOnly: t.boolean,
     keyboard: t.string,
+    inputDirection: t.optional(literals("auto", "ltr", "rtl")),
     masked: maskedText,
     autocomplete: autocompleteToken,
     suggestions: textSuggestions,
@@ -593,6 +594,10 @@ export const asterComponents = Object.freeze({
   }),
   Split: element<Split>()("aster-split", {
     orientation: literals("horizontal", "vertical"), pane: literals("start", "end"), size: t.number, collapsible: t.boolean, collapsed: t.boolean, responsive: t.boolean,
+    active: literals("start", "end"),
+    narrow: t.custom<Split["narrow"] | "stack" | "single">("stack, single or an object with mode", (v): v is Split["narrow"] | "stack" | "single" =>
+      v === "stack" || v === "single" || object(v) && Object.keys(v).length === 1 && (v.mode === "stack" || v.mode === "single"),
+    { anyOf: [{ enum: ["stack", "single"] }, { type: "object", required: ["mode"], additionalProperties: false, properties: { mode: { enum: ["stack", "single"] } } }] }),
     start: checked<Split["start"]>("Split.start", view),
     end: checked<Split["end"]>("Split.end", view),
     width: t.number,

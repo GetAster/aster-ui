@@ -1,0 +1,26 @@
+import { defineMessages } from "../messages/messages.ts";
+
+export const FIELD_SELECTION_TEXT = defineMessages("aster.fieldSelection", {
+  label: "Fields",
+  pickedUp: "Picked up {label}",
+  notMoved: "{label} not moved",
+  position: "{label}, {position} of {total}",
+  clearSearchToReorder: "Clear the search and show all fields to reorder.",
+  dragHint: "Drag to move; Alt+Up or Alt+Down to reorder",
+  hideRelated: "Hide related fields",
+  showRelated: "Show related fields",
+  toMany: "To many",
+  toOne: "To one",
+  selectedCount: "{count} selected",
+  labelSelected: "{label}, {count} selected",
+  searchFields: "Search fields",
+  show: "Show",
+  allFields: "All fields",
+  directFields: "Direct fields",
+  relatedFields: "Related fields",
+  expandHint: "Expand relationships to find their fields. Search includes expanded relationships.",
+  noMatch: "No available fields match.",
+  selectBeforeMoving: "Select this field before moving it.",
+  atEnd: "Already at the end of the selection.",
+  depthReached: "Maximum relationship depth ({depth}) reached.",
+});

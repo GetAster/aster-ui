@@ -21,3 +21,49 @@ export function setScheme(scheme: "light" | "dark", animate = true): void {
   if (animate) morph(apply);
   else apply();
 }
+
+type Scheme = "light" | "dark";
+
+/** Follow the system until the user chooses a scheme in this tab. Choosing also ends a page-local preview. */
+export function followScheme(options: {
+  readonly onChange?: (scheme: Scheme) => void;
+  readonly preview?: Scheme;
+  readonly storageKey?: string;
+} = {}) {
+  const { onChange, storageKey: key = "aster-ui-scheme" } = options;
+  let preview = options.preview;
+  const media = matchMedia("(prefers-color-scheme: dark)");
+  let override: Scheme | undefined;
+  const apply = (animate = false) => {
+    const scheme = preview ?? override ?? (media.matches ? "dark" : "light");
+    setScheme(scheme, animate);
+    onChange?.(scheme);
+  };
+  const restore = () => {
+    try {
+      const saved = sessionStorage.getItem(key);
+      override = saved === "light" || saved === "dark" ? saved : undefined;
+    } catch { /* Keep the in-memory preference. */ }
+    apply();
+  };
+  const systemChanged = () => { if (!preview && !override) apply(); };
+  const resume = (event: PageTransitionEvent) => { if (event.persisted) restore(); };
+  restore();
+  media.addEventListener("change", systemChanged);
+  window.addEventListener("pageshow", resume);
+  return {
+    choose(value: Scheme | "system") {
+      preview = undefined;
+      override = value === "system" ? undefined : value;
+      try {
+        if (override) sessionStorage.setItem(key, override);
+        else sessionStorage.removeItem(key);
+      } catch { /* Storage is optional. */ }
+      apply(true);
+    },
+    dispose() {
+      media.removeEventListener("change", systemChanged);
+      window.removeEventListener("pageshow", resume);
+    },
+  };
+}

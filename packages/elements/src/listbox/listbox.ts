@@ -1,6 +1,7 @@
 import { effect } from "@preact/signals-core";
 import { selectionPublication, type Collection, type Entity, type KeyText, type Selection } from "@getaster/data";
 import { html, nothing } from "lit-html";
+import { isRtl } from "../base/direction.ts";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
 import "../caret/caret-group.ts";
 
@@ -192,8 +193,8 @@ export class Listbox extends AsterElement {
     if ((e.key === "F10" && e.shiftKey) || e.key === "ContextMenu") {
       if (current === undefined) return;
       e.preventDefault();
-      const rect = this.rowFor(current)?.getBoundingClientRect();
-      this.emit<RowMenuDetail>("row-menu", { key: current, x: rect?.left ?? 0, y: rect?.bottom ?? 0, opener: this.#list() });
+      const rect = this.rowFor(current)?.getBoundingClientRect(), rtl = isRtl(this);
+      this.emit<RowMenuDetail>("row-menu", { key: current, x: (rtl ? rect?.right : rect?.left) ?? 0, y: rect?.bottom ?? 0, opener: this.#list() });
       return;
     }
     if (e.key === "Enter" && current !== undefined) {

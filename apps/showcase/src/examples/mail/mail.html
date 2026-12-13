@@ -1,15 +1,20 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Example: Webmail with sign in — Aster UI</title>
-<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css"><link rel="stylesheet" href="../../shared/navigation/showcase.css"><link rel="stylesheet" href="./mail.css">
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css"><link rel="stylesheet" href="../lib/aster-ui-rich-text.css"><link rel="stylesheet" href="../../shared/navigation/showcase.css"><link rel="stylesheet" href="./showcase-appearance.css"><link rel="stylesheet" href="./mail.css">
 </head><body><main>
-<header class="mail-intro"><div><p class="mail-eyebrow">APPLICATION EXAMPLE</p><h1>Aster Mail</h1><p>Read, compose and keep your drafts when your session expires.</p></div><div class="mail-appearance"><div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div><div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div></div></header>
-<aster-section class="mail-lab" id="lab"></aster-section>
-<div class="mail-top"><strong><img src="../docs-assets/aster-logo.svg" alt="" width="28" height="28"> Mail</strong><div class="mail-search"><span>Search subjects</span><div class="mail-search-box"><aster-field id="search"></aster-field></div></div><span>Alex Morgan <small>alex@example.test</small></span></div>
+<header class="mail-intro"><div class="mail-brand"><img src="../docs-assets/aster-logo.svg" alt="" width="32" height="32"><h1>Aster Mail</h1></div><div class="mail-account"><strong>Alex Morgan</strong><small>alex@example.test</small></div></header>
 <section id="feedback" class="mail-feedback" aria-label="Mail notification" hidden><div role="status" aria-atomic="true"><h2 id="feedback-title"></h2><p id="feedback-detail"></p></div><div class="mail-feedback-actions"><aster-button id="retry"></aster-button><aster-button id="dismiss"></aster-button></div></section>
 <section id="mail" aria-label="Mail workspace"></section>
 <p id="notice" role="status"></p>
 <aster-progress-status id="auth-progress"></aster-progress-status>
+<aster-section class="mail-lab" id="lab"></aster-section>
+<footer id="mail-appearance" class="mail-appearance">
+  <aster-choice id="theme" hidden></aster-choice>
+  <aster-choice id="scheme" hidden></aster-choice>
+  <div class="mail-appearance-controls"></div>
+  <aster-choice id="mail-language"></aster-choice>
+</footer>
 <p class="mail-resources"><a href="../guide/keyed-sessions.html">Panel lifetimes & background work →</a> · <a href="../guide/authentication.html">How authentication recovery works →</a> · <a href="./mail.ui.yaml">Workspace YAML</a> · <a href="./mail.js">Application source</a> · <a href="./mail-model.js">Model source</a></p>
 <aster-dialog id="login"></aster-dialog><aster-dialog id="discard"></aster-dialog>
 </main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./mail.js"></script></body></html>

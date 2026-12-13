@@ -1,6 +1,7 @@
 import { define, type View } from "../base/element.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
-import { ChoiceState, choiceView, type Option } from "./choice.ts";
+import { messagesOf } from "../messages/messages.ts";
+import { ChoiceState, SELECT_TEXT, choiceView, type Option } from "./choice.ts";
 
 /**
  * One of a field's allowed values (`Validation.AllowedValues`), labelled from
@@ -14,7 +15,7 @@ export class Select extends BoundField {
   readonly #placeholder = this.prop<string | undefined>(undefined);
   readonly #filter = this.prop(false);
   readonly #clearable = this.prop(false);
-  readonly #noResults = this.prop("No matches");
+  readonly #noResults = this.prop<string | undefined>(undefined);
 
   get choices(): readonly Option[] | undefined {
     return this.#choices.value;
@@ -24,7 +25,7 @@ export class Select extends BoundField {
   }
   /** Prompt for an empty value. A nonblank prompt replaces "None" in an editable frame. Default "Choose…". */
   get placeholder(): string {
-    return this.#placeholder.value ?? "Choose…";
+    return this.#placeholder.value ?? SELECT_TEXT.text(this, "choose");
   }
   set placeholder(v: string) {
     this.#placeholder.value = v;
@@ -45,7 +46,7 @@ export class Select extends BoundField {
   }
   /** What the filtered list says when nothing matches. Default "No matches". */
   get noResults(): string {
-    return this.#noResults.value;
+    return this.#noResults.value ?? SELECT_TEXT.text(this, "noResults");
   }
   set noResults(v: string) {
     this.#noResults.value = v;
@@ -64,17 +65,18 @@ export class Select extends BoundField {
     return choiceView(this.#state, {
       id: c.id,
       options: choices ?? [
-        ...(c.meta?.nullable ? [{ value: null, label: "None" }] : []),
+        ...(c.meta?.nullable ? [{ value: null, label: SELECT_TEXT.text(this, "none") }] : []),
         ...(c.meta?.allowedValues ?? []).map((a) => ({ value: a.value, label: a.label ?? String(a.value) })),
       ],
       value: c.value,
-      placeholder: prompt ?? "Choose…",
+      placeholder: prompt ?? SELECT_TEXT.text(this, "choose"),
       ...(nullPrompt === undefined ? {} : { nullPrompt }),
       readOnly: c.state.readOnly,
       disabled: !c.state.enabled,
       filter: this.#filter.value,
       clearable: this.#clearable.value && c.meta?.nullable === true,
-      noResults: this.#noResults.value,
+      noResults: this.noResults,
+      messages: messagesOf(this),
       ...(this.labelled ? { labelledBy: `${c.id}-label` } : { label: c.label }),
       required: c.state.required,
       invalid: c.invalid,

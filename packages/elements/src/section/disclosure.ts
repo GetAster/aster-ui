@@ -30,7 +30,7 @@ export class Disclosure extends AsterElement {
     const open = this.#open.value;
     this.toggleAttribute("data-open", open);
     return html`<button type="button" class="aster-disclosure-toggle" aria-expanded=${open ? "true" : "false"} aria-controls=${this.#id}
-        @click=${() => { this.open = !this.#open.peek(); }}>${this.#label.value}<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg></button><span
+        @click=${() => { this.open = !this.#open.peek(); }}>${this.#label.value}<svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg></button><span
         class="aster-disclosure-body" id=${this.#id} ?hidden=${!open}>${this.#body.value}</span>`;
   }
 }

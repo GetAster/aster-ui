@@ -2,11 +2,11 @@ import type { EditModel } from "@getaster/data";
 import { styles } from "../base/styles.ts";
 import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
-import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { AsterElement, define, scopeOf, uid, type View } from "../base/element.ts";
 import { METER_MARKS } from "../status/glyphs.ts";
 import { formatFigure, validateValueFormat, type ValueFormat, type ValueFormatter } from "../format.ts";
 import {
-  METER_LABEL_DEFAULTS, meterAt, meterBounds, meterFill, meterState, resolveThreshold, toMeterNumber, validateMeterChrome, validateMeterLabels, validateMeterThreshold,
+  METER_TEXT, meterAt, meterBounds, meterFill, meterState, resolveThreshold, toMeterNumber, validateMeterChrome, validateMeterLabels, validateMeterThreshold,
   type MeterChrome, type MeterLabels, type MeterState, type MeterThreshold,
 } from "./config.ts";
 
@@ -99,17 +99,19 @@ export class Meter extends AsterElement {
     const chrome = this.#chrome.value;
     const format = this.#format.value;
     const range = { min: bounds.min, max: bounds.max };
-    const say = (n: number) => formatFigure(n, format, { range, field: meta });
+    const locale = scopeOf(this)?.regional?.value?.locale;
+    const say = (n: number) => formatFigure(n, format, { range, field: meta, locale });
     const state = raw === undefined ? undefined : meterState(raw, bounds);
-    const labels = { ...METER_LABEL_DEFAULTS, ...this.#labels.value };
+    const own = this.#labels.value;
+    const stateWord = (s: MeterState) => own[s] ?? METER_TEXT.text(this, s);
     const label = this.#label.value || meta?.title || name;
     const mode = chrome.value ?? "value";
-    const shown = raw === undefined ? "No value"
-      : mode === "ratio" ? `${say(raw)} of ${say(bounds.max)}`
-      : mode === "percent" ? formatFigure(raw, { style: "percent" }, { range })
+    const shown = raw === undefined ? METER_TEXT.text(this, "noValue")
+      : mode === "ratio" ? METER_TEXT.text(this, "ratio", { value: say(raw), max: say(bounds.max) })
+      : mode === "percent" ? formatFigure(raw, { style: "percent" }, { range, locale })
       : say(raw);
     // The accessible text is always the full "value of max, state" so a reader needs no colour or glyph.
-    const spoken = raw === undefined ? "No value" : `${say(raw)} of ${say(bounds.max)}${state ? `, ${labels[state]}` : ""}`;
+    const spoken = raw === undefined ? METER_TEXT.text(this, "noValue") : `${METER_TEXT.text(this, "ratio", { value: say(raw), max: say(bounds.max) })}${state ? `, ${stateWord(state)}` : ""}`;
     const labelId = `${this.#id}-label`;
     const showLabel = chrome.label !== false && label !== "";
     return html`<div class="aster-meter" data-state=${state ?? "none"} ${styles({ "--fill": raw === undefined ? 0 : meterFill(raw, bounds) })}>

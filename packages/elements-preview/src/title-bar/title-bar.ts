@@ -1,5 +1,7 @@
-import { AsterElement, claimInset, compositeTypes as t, define, type InsetClaim, type View } from "@getaster/elements";
+import { AsterElement, claimInset, compositeTypes as t, define, defineMessages, type InsetClaim, type View } from "@getaster/elements";
 import { html, nothing } from "lit-html";
+
+const TITLE_BAR_TEXT = defineMessages("aster.titleBar", { titleBar: "Title bar" });
 
 /** What the title bar shows. */
 export interface TitleBarChrome {
@@ -91,7 +93,7 @@ export class TitleBar extends AsterElement {
 
   protected override updated(): void {
     this.setAttribute("role", "group");
-    this.setAttribute("aria-label", this.#title.peek().trim() || "Title bar");
+    this.setAttribute("aria-label", this.#title.peek().trim() || TITLE_BAR_TEXT.text(this, "titleBar"));
     this.#measure();
   }
 

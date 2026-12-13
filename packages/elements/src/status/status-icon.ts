@@ -1,8 +1,10 @@
+import type { Messages } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, type View } from "../base/element.ts";
+import { messagesOf } from "../messages/messages.ts";
 import "../tooltip/tooltip.ts";
 import { STATUS_GLYPHS, type StatusKind } from "./glyphs.ts";
-import { STATUS_LABEL_DEFAULTS, STATUS_TONES, validateStatusIconLabels, validateStatusKind, type StatusIconLabels, type StatusIconSize } from "./config.ts";
+import { STATUS_TEXT, STATUS_TONES, validateStatusIconLabels, validateStatusKind, type StatusIconLabels, type StatusIconSize } from "./config.ts";
 
 export { STATUS_KINDS, type StatusKind } from "./glyphs.ts";
 export { validateStatusIconLabels, type StatusIconLabels, type StatusIconSize } from "./config.ts";
@@ -16,13 +18,15 @@ export interface StatusGlyphOptions {
   /** Why: the accessible description. An icon with a reason takes focus. */
   readonly reason?: string | undefined;
   readonly size?: StatusIconSize | undefined;
+  /** The page messages, for the status word when no `label` is given. */
+  readonly messages?: Messages | undefined;
 }
 
 /** The glyph's markup, shared by the element and grid cells. */
 export function statusGlyph(o: StatusGlyphOptions): View {
   const reason = o.reason?.trim() ? o.reason : undefined;
   const exposed = o.labelled !== false || reason !== undefined;
-  const name = o.label || STATUS_LABEL_DEFAULTS[o.status];
+  const name = o.label || STATUS_TEXT.in(o.messages, o.status);
   // The tooltip is always there, so the glyph is not rebuilt when a reason comes or goes.
   return html`<aster-tooltip .text=${reason ?? ""} .focusable=${true}><span class="aster-status-icon" data-status=${o.status} data-tone=${STATUS_TONES[o.status]} data-size=${o.size ?? "inline"}
     role=${exposed ? "img" : nothing} aria-label=${exposed ? name : nothing} aria-hidden=${exposed ? nothing : "true"}>${STATUS_GLYPHS[o.status]}</span></aster-tooltip>`;
@@ -67,7 +71,7 @@ export class StatusIcon extends AsterElement {
     const status = this.#status.value;
     return statusGlyph({
       status, label: this.#label.value || this.#labels.value[status], labelled: this.#labelled.value,
-      reason: this.#reason.value, size: this.#size.value,
+      reason: this.#reason.value, size: this.#size.value, messages: messagesOf(this),
     });
   }
 }

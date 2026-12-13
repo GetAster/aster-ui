@@ -28,6 +28,7 @@
   .aster-field-selection-chevron { display: grid; place-items: center; width: 20px; min-height: 28px; color: var(--aster-text-2); }
   .aster-field-selection-chevron svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.5; }
   [aria-expanded="true"] > .aster-field-selection-row > .aster-field-selection-chevron svg { transform: rotate(90deg); }
+  [aria-expanded="true"]:dir(rtl) > .aster-field-selection-row > .aster-field-selection-chevron svg { transform: rotate(-90deg); }
   .aster-field-selection-expand { border-radius: var(--aster-r-ctl); }
   .aster-field-selection-expand:hover { background: var(--aster-rule-2); color: var(--aster-text); }
   .aster-field-selection-available [data-dragging] { opacity: .6; }

@@ -13,6 +13,7 @@ import "../status/status-icon.ts";
 import { PickerOptions } from "./options.ts";
 import { moreOptions, nearOptionEnd, nextOption, optionId as listOptionId, optionListId, optionPopup, revealOption } from "./option-popup.ts";
 import { OptionSearch } from "./option-search.ts";
+import { PICKER_TEXT } from "./text.ts";
 
 const COUNT = new Intl.NumberFormat("en-GB");
 
@@ -168,14 +169,14 @@ export class Picker extends BoundField {
     };
     const options =
       entries.length === 0
-        ? html`<div class="aster-picker-empty">${waiting || list?.status.value === "loading" ? "Searching…" : typed ? `Nothing matches “${query}”.` : "No options."}</div>`
+        ? html`<div class="aster-picker-empty">${waiting || list?.status.value === "loading" ? PICKER_TEXT.text(this, "searching") : typed ? PICKER_TEXT.text(this, "nothingMatches", { query: query ?? "" }) : PICKER_TEXT.text(this, "noOptions")}</div>`
         : this.#entries(entries, chosen, active, optionId, choose);
     return html`<div class="aster-picker" ?data-multiple=${multiple}>
       <label class="aster-field" data-ring-owner ${styles(anchorName(c.id))}>
         ${multiple ? chosen.map((v) => this.#chip(v, c.state.readOnly, disabled)) : nothing}
         <input id=${c.id} role="combobox" .value=${live(query ?? label)}
           aria-label=${this.labelled ? nothing : c.label}
-          placeholder=${multiple && chosen.length ? "" : this.#placeholder.value || (c.meta?.nullable || multiple ? "None" : "Choose…")}
+          placeholder=${multiple && chosen.length ? "" : this.#placeholder.value || (c.meta?.nullable || multiple ? PICKER_TEXT.text(this, "none") : PICKER_TEXT.text(this, "choose"))}
           aria-expanded=${open ? "true" : "false"} aria-controls=${listId} aria-autocomplete="list"
           aria-activedescendant=${open && entries.length ? optionId(active) : nothing}
           aria-required=${c.state.required ? "true" : nothing}
@@ -246,7 +247,7 @@ export class Picker extends BoundField {
       ${creating && source ? this.#createForm(c, source, creating) : nothing}
       <div class="aster-sr-only" role="status">${statusText}</div>
       ${outside
-        ? html`<p class="aster-hint aster-picker-outside" id=${noteId}>${label} ${source!.spec.outside ?? "isn’t among the options now."}</p>`
+        ? html`<p class="aster-hint aster-picker-outside" id=${noteId}>${label} ${source!.spec.outside ?? PICKER_TEXT.text(this, "outside")}</p>`
         : nothing}
     </div>`;
   }
@@ -262,7 +263,7 @@ export class Picker extends BoundField {
       const press = (ev: PointerEvent) => ev.preventDefault();
       if (entry.kind === "create") {
         return html`<div class="aster-option aster-option-create" role="option" id=${optionId(i)} aria-selected="false"
-          ?data-active=${i === active} @pointerdown=${press} @click=${() => choose(entry)}>Create “${entry.text}”…</div>`;
+          ?data-active=${i === active} @pointerdown=${press} @click=${() => choose(entry)}>${PICKER_TEXT.text(this, "createOption", { text: entry.text })}</div>`;
       }
       const e = entry.entity;
       const selected = chosen.includes(e[key] ?? null);
@@ -292,7 +293,7 @@ export class Picker extends BoundField {
     // Consecutive options with the same group value go under one heading.
     const runs: { heading: string; items: [Entry, number][] }[] = [];
     entries.forEach((entry, i) => {
-      const heading = entry.kind === "option" ? source.text(entry.entity, group) || "None" : "";
+      const heading = entry.kind === "option" ? source.text(entry.entity, group) || PICKER_TEXT.text(this, "none") : "";
       const last = runs.at(-1);
       if (last && last.heading === heading) last.items.push([entry, i]);
       else runs.push({ heading, items: [[entry, i]] });
@@ -312,11 +313,11 @@ export class Picker extends BoundField {
     const title = (f: string) => source.type.field(f)?.title ?? f;
     const sort = source.sort.value?.[0];
     const fields = [source.display, ...(source.spec.columns ?? [])];
-    return html`<div class="aster-option aster-option-head" role="group" aria-label="Sort the options" data-columns>
+    return html`<div class="aster-option aster-option-head" role="group" aria-label=${PICKER_TEXT.text(this, "sortOptions")} data-columns>
       ${this.#multiple.peek() ? html`<span class="aster-option-check"></span>` : nothing}
       ${fields.map((f, i) => {
         const on = sort?.field === f;
-        const label = `Sort by ${title(f)}${on ? (sort!.descending ? ", now descending" : ", now ascending") : ""}`;
+        const label = PICKER_TEXT.text(this, !on ? "sortBy" : sort!.descending ? "sortByDescending" : "sortByAscending", { title: title(f) });
         return html`<button type="button" class=${i === 0 ? "aster-option-sort" : "aster-option-sort aster-option-col"} aria-label=${label} aria-pressed=${on ? "true" : "false"}
           @pointerdown=${(e: PointerEvent) => e.preventDefault()}
           @click=${() => source.sortBy(f)}>${title(f)}${on ? html`<span aria-hidden="true"> ${sort!.descending ? "↓" : "↑"}</span>` : nothing}</button>`;
@@ -330,7 +331,7 @@ export class Picker extends BoundField {
     const name = record ? this.#text(record) : String(v);
     const view = record ? this.#labelView(record, name) : name;
     const shown = view === name ? name : html`<span inert aria-hidden="true">${view}</span><span class="aster-sr-only">${name}</span>`;
-    return html`<span class="aster-chip">${shown}${readOnly ? nothing : html`<button type="button" aria-label=${`Remove ${name}`} ?disabled=${disabled}
+    return html`<span class="aster-chip">${shown}${readOnly ? nothing : html`<button type="button" aria-label=${PICKER_TEXT.text(this, "remove", { name })} ?disabled=${disabled}
       @click=${(e: MouseEvent) => {
         e.preventDefault();
         this.#setValues(this.#values.peek().filter((x) => x !== v));
@@ -358,7 +359,7 @@ export class Picker extends BoundField {
       this.#close();
       this.focus();
     };
-    return html`<form class="aster-picker-create aster-popover" popover="manual" role="dialog" aria-label=${`New ${title.toLowerCase()}`}
+    return html`<form class="aster-picker-create aster-popover" popover="manual" role="dialog" aria-label=${PICKER_TEXT.text(this, "newItem", { title: title.toLowerCase() })}
       ${styles(anchorPlace(c.id))} ${openWhen(true)}
       @submit=${(e: SubmitEvent) => (e.preventDefault(), void save())}
       @keydown=${(e: KeyboardEvent) => {
@@ -367,7 +368,7 @@ export class Picker extends BoundField {
         e.stopPropagation();
         cancel();
       }}>
-      <p class="aster-picker-create-title">New ${title.toLowerCase()}</p>
+      <p class="aster-picker-create-title">${PICKER_TEXT.text(this, "newItem", { title: title.toLowerCase() })}</p>
       ${fields.map((f) =>
         source.type.field(f)?.allowedValues
           ? html`<aster-select .model=${edit} .field=${f} .labelled=${true}></aster-select>`
@@ -375,8 +376,8 @@ export class Picker extends BoundField {
       )}
       ${edit.formError.value ? html`<p class="aster-error" role="alert">${edit.formError.value}</p>` : nothing}
       <div class="aster-picker-create-actions">
-        <button type="button" class="aster-button" data-variant="quiet" @click=${cancel}>Cancel</button>
-        <button type="submit" class="aster-button" data-variant="primary" ?disabled=${edit.busy.value}>Create</button>
+        <button type="button" class="aster-button" data-variant="quiet" @click=${cancel}>${PICKER_TEXT.text(this, "cancel")}</button>
+        <button type="submit" class="aster-button" data-variant="primary" ?disabled=${edit.busy.value}>${PICKER_TEXT.text(this, "create")}</button>
       </div>
     </form>`;
   }
@@ -405,9 +406,9 @@ export class Picker extends BoundField {
 
   #status(total: number | undefined, shown: number, loaded: number, typed: string, list: Collection): string {
     if (total === undefined) return "";
-    const n = `${COUNT.format(total)} ${total === 1 ? "match" : "matches"}`;
+    const n = PICKER_TEXT.text(this, total === 1 ? "match" : "matches", { count: total, total: COUNT.format(total) });
     if (!typed) return "";
-    return total > loaded && !list.complete.peek() ? `${n}, ${COUNT.format(shown)} shown` : n;
+    return total > loaded && !list.complete.peek() ? PICKER_TEXT.text(this, "matchesShown", { matches: n, shown: COUNT.format(shown) }) : n;
   }
 
   #type(text: string): void {

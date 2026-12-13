@@ -16,10 +16,19 @@ export type DateFormat = "medium" | "short" | "iso";
  * A date as written: "7 Oct 2026" (`medium`, the default), "7 Oct 26"
  * (`short`) or `2026-10-07` (`iso`). Other text unchanged. Month names are
  * ours, the same in every engine.
+ *
+ * With `regional`, `short` and `medium` follow that locale's order and month
+ * name for the stored day, in any time zone. A locale that writes its months
+ * only as numbers keeps the default style, so day and month never read
+ * ambiguously. `iso` is unchanged.
  */
-export function formatDate(value: string, format: DateFormat = "medium"): string {
+export function formatDate(value: string, format: DateFormat = "medium", regional?: { readonly locale: string }): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!m) return value;
+  if (format !== "iso" && regional) {
+    const text = regionalDate(Number(m[1]), Number(m[2]), Number(m[3]), format, regional.locale);
+    if (text !== undefined) return text;
+  }
   switch (format) {
     case "iso":
       return value;
@@ -28,6 +37,30 @@ export function formatDate(value: string, format: DateFormat = "medium"): string
     case "medium":
       return `${Number(m[3])} ${SHORT[Number(m[2]) - 1]} ${m[1]}`;
   }
+}
+
+const REGIONAL = new Map<string, Intl.DateTimeFormat | null>();
+
+/** The day in `locale`'s words, or `undefined` when its month is only a number. */
+function regionalDate(year: number, month: number, day: number, format: "short" | "medium", locale: string): string | undefined {
+  const key = `${locale}|${format}`;
+  let writer = REGIONAL.get(key);
+  if (writer === undefined) {
+    try {
+      writer = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: format === "short" ? "2-digit" : "numeric", timeZone: "UTC", calendar: "gregory" });
+      // A month written only as digits is acceptable when a month marker such as 月 follows it.
+      const parts = writer.formatToParts(Date.UTC(2026, 8, 7));
+      const at = parts.findIndex((p) => p.type === "month");
+      if (/^\p{Nd}+$/u.test(parts[at]?.value ?? "") && !/\p{L}/u.test(parts[at + 1]?.value ?? "")) writer = null;
+    } catch {
+      writer = null;
+    }
+    REGIONAL.set(key, writer);
+  }
+  if (!writer) return undefined;
+  const time = new Date(0);
+  time.setUTCFullYear(year, month - 1, day);
+  return writer.format(time);
 }
 
 /** Whether text is a real `YYYY-MM-DD` calendar date. */
@@ -73,16 +106,16 @@ export function shift(value: string, by: { days?: number; months?: number; years
   return iso(first.getUTCFullYear(), first.getUTCMonth() + 1, Math.min(d, last))!;
 }
 
-/** Monday of `value`'s week, and Sunday. */
-export function weekBounds(value: string): [string, string] {
-  const day = (new Date(`${value}T12:00:00Z`).getUTCDay() + 6) % 7;
+/** The first and last day of `value`'s week, for a week starting on `weekStart` (1 Monday to 7 Sunday). */
+export function weekBounds(value: string, weekStart = 1): [string, string] {
+  const day = (new Date(`${value}T12:00:00Z`).getUTCDay() + 7 - (weekStart % 7)) % 7;
   return [shift(value, { days: -day }), shift(value, { days: 6 - day })];
 }
 
-/** The weeks of `value`'s month, Monday to Sunday, padded with the days of the months either side (the calendar leaves those blank). */
-export function monthWeeks(value: string): string[][] {
+/** The weeks of `value`'s month from `weekStart` (1 Monday to 7 Sunday), padded with the days of the months either side (the calendar leaves those blank). */
+export function monthWeeks(value: string, weekStart = 1): string[][] {
   const first = `${value.slice(0, 7)}-01`;
-  let day = weekBounds(first)[0];
+  let day = weekBounds(first, weekStart)[0];
   const weeks: string[][] = [];
   do {
     const week: string[] = [];

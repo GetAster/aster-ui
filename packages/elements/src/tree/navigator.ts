@@ -1,8 +1,28 @@
 import "../tooltip/tooltip.ts";
 import { signal } from "@preact/signals-core";
+import { inlineSign } from "../base/direction.ts";
 import type { Entity, KeyText, Tree } from "@getaster/data";
 import { html, nothing, svg } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const TREE_TEXT = defineMessages("aster.tree", {
+  topLevel: "Top level",
+  navigate: "Navigate",
+  back: "Back",
+  forward: "Forward",
+  path: "Path",
+  search: "Search",
+  searchLevel: "Search {level}",
+  thisLevel: "this level",
+  loading: "Loading…",
+  empty: "Nothing here.",
+  noMatches: "Nothing matches.",
+  choosePrefix: "Choose",
+  choose: "Choose {name}",
+  open: "Open {name}",
+  loadedOf: "{loaded} of {count}…",
+});
 
 /**
  * A tree, one level at a time: each row chooses its node, or opens it to
@@ -18,7 +38,7 @@ export class TreeNavigator extends AsterElement {
   readonly #tree = this.prop<Tree | undefined>(undefined);
   readonly #display = this.prop("");
   readonly #label = this.prop("");
-  readonly #chooseLabel = this.prop("Choose");
+  readonly #chooseLabel = this.prop<string | undefined>(undefined);
   readonly #headingLevel = this.prop(2);
   readonly #choosable = this.prop<((entity: Entity) => string | undefined) | undefined>(undefined);
   readonly #search = this.prop(false);
@@ -103,15 +123,16 @@ export class TreeNavigator extends AsterElement {
     const matches = query ? loaded.filter((key) => title(key).toLowerCase().includes(query)) : loaded;
     const count = level.count.value;
     if (count === undefined && level.status.peek() !== "loading") queueMicrotask(() => void level.ensure(0, level.pageSize).catch(() => {}));
-    const heading = parent === undefined ? this.#label.value || "Top level" : title(parent);
-    const arrow = (back: boolean) => html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d=${back ? "m10 3-5 5 5 5" : "m6 3 5 5-5 5"}/></svg>`;
-    return html`<section class="aster-drill" aria-label=${this.#label.value || "Navigate"} @keydown=${(e: KeyboardEvent) => this.#key(e)}>
+    const text = (key: Parameters<typeof TREE_TEXT.text>[1], params?: Parameters<typeof TREE_TEXT.text>[2]) => TREE_TEXT.text(this, key, params);
+    const heading = parent === undefined ? this.#label.value || text("topLevel") : title(parent);
+    const arrow = (back: boolean) => html`<svg viewBox="0 0 16 16" aria-hidden="true" data-mirror><path d=${back ? "m10 3-5 5 5 5" : "m6 3 5 5-5 5"}/></svg>`;
+    return html`<section class="aster-drill" aria-label=${this.#label.value || text("navigate")} @keydown=${(e: KeyboardEvent) => this.#key(e)}>
       <div class="aster-drill-bar">
-        <button type="button" class="aster-drill-step" aria-label="Back" title="Back" ?disabled=${!this.#back.value.length} @click=${() => this.#travel(true)}>${arrow(true)}</button>
-        <button type="button" class="aster-drill-step" aria-label="Forward" title="Forward" ?disabled=${!this.#forward.value.length} @click=${() => this.#travel(false)}>${arrow(false)}</button>
-        <nav class="aster-drill-crumbs" aria-label="Path">
+        <button type="button" class="aster-drill-step" aria-label=${text("back")} title=${text("back")} ?disabled=${!this.#back.value.length} @click=${() => this.#travel(true)}>${arrow(true)}</button>
+        <button type="button" class="aster-drill-step" aria-label=${text("forward")} title=${text("forward")} ?disabled=${!this.#forward.value.length} @click=${() => this.#travel(false)}>${arrow(false)}</button>
+        <nav class="aster-drill-crumbs" aria-label=${text("path")}>
           <ol>
-            <li><button type="button" aria-current=${path.length === 0 ? "location" : nothing} @click=${() => this.#move([], -1)}>${this.#label.value || "Top level"}</button></li>
+            <li><button type="button" aria-current=${path.length === 0 ? "location" : nothing} @click=${() => this.#move([], -1)}>${this.#label.value || text("topLevel")}</button></li>
             ${path.map(
               (k, i) => html`<li><button type="button" aria-current=${i === path.length - 1 ? "location" : nothing}
                 @click=${() => this.#move(path.slice(0, i + 1), i + 1 >= path.length ? 1 : -1)}>${title(k)}</button></li>`,
@@ -119,7 +140,7 @@ export class TreeNavigator extends AsterElement {
           </ol>
         </nav>
         ${this.#search.value ? html`<div class="aster-drill-search">
-          <input type="search" placeholder="Search" aria-label=${`Search ${this.#label.value || "this level"}`}
+          <input type="search" placeholder=${text("search")} aria-label=${text("searchLevel", { level: this.#label.value || text("thisLevel") })}
             .value=${this.#query.value} @input=${(e: Event) => { this.#query.value = (e.target as HTMLInputElement).value; }}>
         </div>` : nothing}
       </div>
@@ -130,9 +151,9 @@ export class TreeNavigator extends AsterElement {
             const el = e.currentTarget as HTMLElement;
             if (!level.complete.peek() && el.scrollTop + el.clientHeight > el.scrollHeight - 80) void level.ensure(0, loaded.length + level.pageSize);
           }}>
-          ${count === undefined ? html`<li class="aster-drill-empty"><span role="status">Loading…</span></li>` : nothing}
-          ${count === 0 ? html`<li class="aster-drill-empty">Nothing here.</li>` : nothing}
-          ${query && loaded.length > 0 && matches.length === 0 ? html`<li class="aster-drill-empty"><span role="status">Nothing matches.</span></li>` : nothing}
+          ${count === undefined ? html`<li class="aster-drill-empty"><span role="status">${text("loading")}</span></li>` : nothing}
+          ${count === 0 ? html`<li class="aster-drill-empty">${text("empty")}</li>` : nothing}
+          ${query && loaded.length > 0 && matches.length === 0 ? html`<li class="aster-drill-empty"><span role="status">${text("noMatches")}</span></li>` : nothing}
           ${matches.map((key) => {
             const entity = this.#entity(key);
             const name = title(key);
@@ -140,18 +161,18 @@ export class TreeNavigator extends AsterElement {
             const why = entity && this.#choosable.value ? this.#choosable.value(entity) : undefined;
             return html`<li class="aster-drill-row" data-key=${key}>
               <aster-tooltip .text=${why ?? ""}><button type="button" class="aster-drill-choose" aria-disabled=${why ? "true" : nothing}
-                aria-label=${`${this.#chooseLabel.value} ${name}`}
+                aria-label=${this.#chooseLabel.value !== undefined ? `${this.#chooseLabel.value} ${name}` : text("choose", { name })}
                 @click=${() => !why && this.emit("choose", key)}>
                 <svg viewBox="0 0 16 16" aria-hidden="true">${folder ? svg`<path d="M2 4.5h4.5l1.5 1.5h6v6.5H2z"/>` : svg`<path d="M4 2.5h5.5l3 3v8H4zM9.5 2.5v3h3"/>`}</svg>
                 <span>${name}</span>
               </button></aster-tooltip>
               ${folder !== false
-                ? html`<button type="button" class="aster-drill-open" aria-label=${`Open ${name}`} title=${`Open ${name}`}
+                ? html`<button type="button" class="aster-drill-open" aria-label=${text("open", { name })} title=${text("open", { name })}
                     @click=${() => this.#move([...path, key], 1)}>${arrow(false)}</button>`
                 : nothing}
             </li>`;
           })}
-          ${!query && count !== undefined && loaded.length < count ? html`<li class="aster-drill-empty"><span role="status">${loaded.length} of ${count}…</span></li>` : nothing}
+          ${!query && count !== undefined && loaded.length < count ? html`<li class="aster-drill-empty"><span role="status">${text("loadedOf", { loaded: loaded.length, count })}</span></li>` : nothing}
         </ul>
       </div>
     </section>`;
@@ -166,7 +187,7 @@ export class TreeNavigator extends AsterElement {
   }
   /** Text shown on each row's choose button, before the name ("Move under"). */
   get chooseLabel(): string {
-    return this.#chooseLabel.value;
+    return this.#chooseLabel.value ?? TREE_TEXT.text(this, "choosePrefix");
   }
   set chooseLabel(v: string) {
     this.#chooseLabel.value = v;
@@ -228,11 +249,12 @@ export class TreeNavigator extends AsterElement {
       if (!outgoing) return;
       incoming.parentElement?.append(outgoing);
       const back = this.#direction < 0;
+      const sign = inlineSign(incoming);
       outgoing.style.zIndex = back ? "2" : "0";
       const timing = { duration: 240, easing: "cubic-bezier(.22,.7,.25,1)" };
       const animations = [
-        incoming.animate([{ transform: `translateX(${back ? "-24%" : "100%"})`, opacity: 0.65 }, { transform: "none", opacity: 1 }], timing),
-        outgoing.animate([{ transform: "none" }, { transform: `translateX(${back ? "100%" : "-24%"})`, opacity: 0.65 }], timing),
+        incoming.animate([{ transform: `translateX(${sign * (back ? -24 : 100)}%)`, opacity: 0.65 }, { transform: "none", opacity: 1 }], timing),
+        outgoing.animate([{ transform: "none" }, { transform: `translateX(${sign * (back ? 100 : -24)}%)`, opacity: 0.65 }], timing),
       ];
       void Promise.all(animations.map((a) => a.finished.catch(() => {}))).then(() => outgoing.remove());
     });

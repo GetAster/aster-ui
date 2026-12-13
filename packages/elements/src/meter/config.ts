@@ -1,3 +1,13 @@
+import { defineMessages } from "../messages/messages.ts";
+
+export const METER_TEXT = defineMessages("aster.meter", {
+  optimum: "Good",
+  suboptimum: "Caution",
+  poor: "Poor",
+  noValue: "No value",
+  ratio: "{value} of {max}",
+});
+
 /** Which region of the gauge the value is in, by the HTML meter algorithm. */
 export type MeterState = "optimum" | "suboptimum" | "poor";
 
@@ -32,7 +42,7 @@ export interface MeterLabels {
   readonly poor?: string;
 }
 
-export const METER_LABEL_DEFAULTS: Readonly<Required<MeterLabels>> = Object.freeze({ optimum: "Good", suboptimum: "Caution", poor: "Poor" });
+export const METER_LABEL_DEFAULTS: Readonly<Required<MeterLabels>> = Object.freeze({ optimum: METER_TEXT.defaults.optimum, suboptimum: METER_TEXT.defaults.suboptimum, poor: METER_TEXT.defaults.poor });
 
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && [Object.prototype, null].includes(Object.getPrototypeOf(v));
 

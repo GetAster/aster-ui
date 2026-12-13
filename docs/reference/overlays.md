@@ -119,6 +119,9 @@ async function archive(): Promise<void> {
   positioning support from the browser, and have no fallbacks.
 - One menu element holds one open menu. Opening it again replaces the menu that
   was open; [[method:Menu.replaceItems]] changes its items in place.
+- A menu never extends past the viewport. One opened from an element opens on
+  the side with more room, and a menu taller than its space scrolls, including
+  after [[method:Menu.replaceItems]] adds items while it is showing.
 - A toaster shows up to [[attr:Toaster.maxVisible]] toasts and queues the rest. A
   toast that times out does so after a fixed time (see [[class:Toaster]]). Don't put
   anything the person must read or act on only in a toast; an error toast stays.
@@ -296,7 +299,11 @@ a human hint such as `"Ctrl+R"` or `"⌘K"`; it is drawn on the trailing edge an
 [[attr:Menu.showShortcuts]] hides it. When the text is a shortcut
 `aria-keyshortcuts` can carry, the item also gets the attribute in its
 standard spelling (`Control+R`, `Meta+K`); symbols, modifier names and key
-names it cannot express are drawn but not announced as a shortcut.
+names it cannot express are drawn but not announced as a shortcut. `Left` and
+`Right` (or `ArrowLeft` and `ArrowRight`) name the physical arrow keys.
+`ArrowStart` and `ArrowEnd` follow the reading direction at the menu: in a
+right-to-left page `ArrowStart` is the Right key. A bare `End` stays the End
+key; the logical names always carry `Arrow`.
 
 ```ts
 const items: MenuItem[] = [
@@ -385,11 +392,26 @@ its acquisitions when disposing the page.
 | Input | Effect |
 |---|---|
 | Drag the title bar | Moves the window. Presses on its buttons don't start a drag. |
-| Move button, then arrow keys | Moves it 16 px a press, 64 with Shift. The button says so in its description. |
+| Move button, then arrow keys or a direction in the panel | Moves it 16 px a press, 64 with Shift on the keyboard, the way the arrow points on screen, in either reading direction. |
 | Drag the bottom-right corner | Resizes it (CSS `resize: both`), from 340 by 420 px, down to 240 by 160. |
-| Resize button, then arrow keys | Resizes it 16 px a press, 64 with Shift, within CSS minimum/viewport limits. |
+| Resize button, then arrow keys or a size adjustment in the panel | Resizes it 16 px a press, 64 with Shift on the keyboard, within CSS minimum and viewport limits. |
 | Managed Minimize / Maximize / Restore | Hides without losing content, fills the viewport, or restores normal bounds. |
 | Escape inside it, or the Close button | Requests guarded close, returns focus to the opener on success, and fires `close`. Nested pickers consume their own Escape first. |
+
+Selecting **Move** or **Resize** outlines the focused button and opens an
+anchored panel with instructions and tap controls. Press Escape to close
+the panel before closing the window. Tabbing away or
+clicking or tapping outside also dismisses it.
+
+Horizontal positions count from the inline-start edge of the viewport: the left
+edge in a left-to-right page and the right edge in a right-to-left one. A saved
+`x` of 40 therefore sits 40 px from the left in LTR and 40 px from the right in
+RTL, so the same saved layout reopens mirrored when the page's `dir` changes, and
+a window that is open moves to the mirrored side when `dir` changes, without
+remounting. Existing saved values need no migration; in a left-to-right page
+nothing changes. Dragging and the arrow keys move the window on screen
+regardless of direction. Anchors use the same logical sides (`start` and `end`),
+and `y` still counts from the top.
 
 Moving and viewport changes keep it reachable with an 8 px margin. CSS limits
 size to the viewport, including viewports smaller than the desktop minimum.
@@ -703,7 +725,8 @@ viewport margins. Does not itself open the window.
 
 ## object:WindowBounds
 
-`{ x: number; y: number; width: number; height: number }`, viewport pixels.
+`{ x: number; y: number; width: number; height: number }`, viewport pixels. `x`
+counts from the viewport's inline-start edge, `y` from the top.
 
 ## object:WindowPlacement
 
@@ -814,8 +837,10 @@ the host supplies an accessible error message and recovery action.
 
 ## attr:WindowBounds.x
 
-Normal window left edge in viewport pixels. Negative saved values recover to the
-visible viewport margin.
+Normal window offset from the viewport's inline-start edge in pixels: the left
+edge in left-to-right pages, the right edge in right-to-left pages, so a saved
+layout mirrors with the page. Negative saved values recover to the visible
+viewport margin.
 
 ## attr:WindowBounds.y
 

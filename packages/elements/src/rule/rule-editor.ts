@@ -12,6 +12,38 @@ import type { Option } from "../select/choice.ts";
 import { manyView } from "../select/many.ts";
 import "../select/select.ts";
 import { opLabel } from "./operators.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
+
+const RULE_TEXT = defineMessages("aster.rule", {
+  always: "Always",
+  messageN: "Message {position}",
+  addMessage: "Add a message",
+  addCondition: "Add condition",
+  addFirstCondition: "Add a condition",
+  addGroup: "Add group",
+  toBeRemoved: "To be removed:",
+  newRow: "New:",
+  when: "when",
+  whenCapital: "When",
+  matchOf: "{name}: match",
+  ofThese: "of these",
+  childGroup: "{name}, group {position}",
+  childCondition: "{name}, condition {position}",
+  fieldOf: "{name}: field",
+  testOf: "{name}: test",
+  removingOf: "{name}, to be removed",
+  newOf: "{name}, new",
+  valuesOf: "{name}: values",
+  valueOf: "{name}: value",
+  datePlaceholder: "YYYY-MM-DD",
+  undoRemoving: "Undo removing {name}",
+  undo: "Undo",
+  revertNamed: "Revert {name}",
+  revert: "Revert",
+  removeNamed: "Remove {name}",
+  remove: "Remove",
+  inTrail: "(in {trail})",
+});
 
 /** What a condition can test about the field it names. */
 export interface RuleField {
@@ -48,7 +80,7 @@ export class RuleEditor extends AsterElement {
   readonly #fields = this.prop<PickerOptions | TreeChoices | undefined>(undefined);
   readonly #describe = this.prop<((fieldRef: Value | undefined) => ReadonlySignal<RuleField | undefined>) | undefined>(undefined);
   readonly #readOnly = this.prop<string | undefined>(undefined);
-  readonly #empty = this.prop("Always");
+  readonly #empty = this.prop<string | undefined>(undefined);
   readonly #id = uid("aster-rule");
   #focus: string | undefined;
 
@@ -101,10 +133,14 @@ export class RuleEditor extends AsterElement {
   }
   /** Said when there's no rule. */
   get empty(): string {
-    return this.#empty.value;
+    return this.#empty.value ?? this.#t("always");
   }
   set empty(v: string) {
     this.#empty.value = v;
+  }
+
+  #t(key: Parameters<typeof RULE_TEXT.text>[1], params?: Parameters<typeof RULE_TEXT.text>[2]): string {
+    return RULE_TEXT.text(this, key, params);
   }
 
   protected render(): View {
@@ -118,11 +154,11 @@ export class RuleEditor extends AsterElement {
     return html`<section class="aster-rule" aria-labelledby=${`${this.#id}-label`}>
       <div class="aster-rule-label" id=${`${this.#id}-label`}>${this.#label.value}</div>
       ${this.#readOnly.value ? html`<p class="aster-hint">${this.#readOnly.value}</p>` : nothing}
-      ${roots.length === 0 ? html`<p class="aster-rule-empty">${this.#empty.value}</p>` : nothing}
-      ${roots.map((r, i) => this.#group(rows, r, readOnly, 0, this.#messages.value ? `Message ${i + 1}` : this.#label.value))}
+      ${roots.length === 0 ? html`<p class="aster-rule-empty">${this.empty}</p>` : nothing}
+      ${roots.map((r, i) => this.#group(rows, r, readOnly, 0, this.#messages.value ? this.#t("messageN", { position: i + 1 }) : this.#label.value))}
       ${canAdd
         ? html`<button type="button" class="aster-list-edit-add" @click=${() => this.#addRoot(list)}>
-            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.#messages.value ? "Add a message" : "Add a condition"}
+            <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.#t(this.#messages.value ? "addMessage" : "addFirstCondition")}
           </button>`
         : nothing}
     </section>`;
@@ -139,28 +175,28 @@ export class RuleEditor extends AsterElement {
     return html`<div class="aster-rule-group" role="group" aria-labelledby=${headId} data-id=${row.id}
         ?data-new=${row.isNew} ?data-removing=${row.removing} ?data-pending=${row.isNew || edit.dirty.value} ${styles({ "--depth": depth })}>
       <div class="aster-rule-head" id=${headId}>
-        ${row.removing || row.isNew ? html`<span class="aster-sr-only">${row.removing ? "To be removed:" : "New:"}</span>` : nothing}
+        ${row.removing || row.isNew ? html`<span class="aster-sr-only">${this.#t(row.removing ? "toBeRemoved" : "newRow")}</span>` : nothing}
         ${isMessage
           ? locked
             ? html`<span class="aster-rule-static">${String(edit.values.value.message ?? "")}</span>`
             : controlFor(edit, "message", { labelled: false })
           : nothing}
-        <span class="aster-rule-when">${isMessage ? "when" : depth === 0 ? "When" : ""}</span>
+        <span class="aster-rule-when">${isMessage ? this.#t("when") : depth === 0 ? this.#t("whenCapital") : ""}</span>
         ${locked
           ? html`<span class="aster-rule-static">${opLabel(edit.type.field("op")?.allowedValues, edit.values.value.op)}</span>`
-          : html`<aster-select .model=${edit} .field=${"op"} .label=${`${name}: match`} .choices=${ops}></aster-select>`}
-        <span class="aster-rule-of">of these</span>
+          : html`<aster-select .model=${edit} .field=${"op"} .label=${this.#t("matchOf", { name })} .choices=${ops}></aster-select>`}
+        <span class="aster-rule-of">${this.#t("ofThese")}</span>
         ${this.#actions(row, readOnly, name, rows)}
       </div>
       <div class="aster-rule-body">
-        ${kids.map((k, i) => (GROUPS.includes(String(k.edit.values.value.op)) ? this.#group(rows, k, locked, depth + 1, `${name}, group ${i + 1}`) : this.#leaf(k, locked, `${name}, condition ${i + 1}`, rows)))}
+        ${kids.map((k, i) => (GROUPS.includes(String(k.edit.values.value.op)) ? this.#group(rows, k, locked, depth + 1, this.#t("childGroup", { name, position: i + 1 })) : this.#leaf(k, locked, this.#t("childCondition", { name, position: i + 1 }), rows)))}
         ${locked
           ? nothing
           : html`<div class="aster-rule-adds">
               <button type="button" class="aster-list-edit-add" @click=${() => this.#addLeaf(list, row, rows)}>
-                <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>Add condition</button>
+                <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.#t("addCondition")}</button>
               <button type="button" class="aster-list-edit-add" @click=${() => this.#addGroup(list, row, rows)}>
-                <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>Add group</button>
+                <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.5v9M2.5 7h9"/></svg>${this.#t("addGroup")}</button>
             </div>`}
       </div>
     </div>`;
@@ -178,12 +214,12 @@ export class RuleEditor extends AsterElement {
     const fieldControl = locked || !fieldsOptions
       ? html`<span class="aster-rule-static">${this.#fieldText(row)}</span>`
       : fieldsOptions instanceof TreeChoices
-        ? html`<aster-tree-picker .model=${edit} .field=${"fieldRef"} .label=${`${name}: field`} .options=${fieldsOptions}></aster-tree-picker>`
-        : html`<aster-picker .model=${edit} .field=${"fieldRef"} .label=${`${name}: field`} .options=${fieldsOptions}></aster-picker>`;
+        ? html`<aster-tree-picker .model=${edit} .field=${"fieldRef"} .label=${this.#t("fieldOf", { name })} .options=${fieldsOptions}></aster-tree-picker>`
+        : html`<aster-picker .model=${edit} .field=${"fieldRef"} .label=${this.#t("fieldOf", { name })} .options=${fieldsOptions}></aster-picker>`;
     const opControl = locked || !field
       ? html`<span class="aster-rule-static">${op ? opLabel(opMeta, op) : ""}</span>`
-      : html`<aster-select .model=${edit} .field=${"op"} .label=${`${name}: test`} .choices=${ops}></aster-select>`;
-    return html`<div class="aster-rule-leaf" role="group" aria-label=${row.removing ? `${name}, to be removed` : row.isNew ? `${name}, new` : name} data-id=${row.id}
+      : html`<aster-select .model=${edit} .field=${"op"} .label=${this.#t("testOf", { name })} .choices=${ops}></aster-select>`;
+    return html`<div class="aster-rule-leaf" role="group" aria-label=${row.removing ? this.#t("removingOf", { name }) : row.isNew ? this.#t("newOf", { name }) : name} data-id=${row.id}
         ?data-new=${row.isNew} ?data-removing=${row.removing} ?data-pending=${row.isNew || edit.dirty.value}>
       ${fieldControl}${opControl}
       ${UNARY.includes(op) || !field ? html`<span></span>` : this.#value(row, field, op, locked, name)}
@@ -203,27 +239,27 @@ export class RuleEditor extends AsterElement {
       return html`<span class="aster-rule-static">${shown}</span>`;
     }
     if (options && op === "in") {
-      return manyView({ label: `${name}: values`, options: options.map((o) => ({ ...o, value: String(o.value) })), values: parseList(raw),
+      return manyView({ messages: messagesOf(this), label: this.#t("valuesOf", { name }), options: options.map((o) => ({ ...o, value: String(o.value) })), values: parseList(raw),
         pending: edit.pending("value").value, change: (values) => edit.set("value", values.length ? JSON.stringify(values) : null) });
     }
-    if (options) return html`<aster-select .model=${edit} .field=${"value"} .label=${`${name}: value`} .choices=${options}></aster-select>`;
-    return html`<aster-field .model=${edit} .field=${"value"} .label=${`${name}: value`}
-      .keyboard=${field.input === "number" ? "decimal" : ""} .placeholder=${field.input === "date" ? "YYYY-MM-DD" : ""}></aster-field>`;
+    if (options) return html`<aster-select .model=${edit} .field=${"value"} .label=${this.#t("valueOf", { name })} .choices=${options}></aster-select>`;
+    return html`<aster-field .model=${edit} .field=${"value"} .label=${this.#t("valueOf", { name })}
+      .keyboard=${field.input === "number" ? "decimal" : ""} .placeholder=${field.input === "date" ? this.#t("datePlaceholder") : ""}></aster-field>`;
   }
 
   #actions(row: ListRow, readOnly: boolean, name: string, rows: readonly ListRow[]): View {
     if (readOnly) return nothing;
     const list = this.#list.peek()!;
     if (row.removing) {
-      return html`<button type="button" class="aster-list-edit-action" aria-label=${`Undo removing ${name}`}
-        @click=${() => [row, ...this.#descendants(rows, row)].forEach((r) => r.removing && list.restore(r.id))}>Undo</button>`;
+      return html`<button type="button" class="aster-list-edit-action" aria-label=${this.#t("undoRemoving", { name })}
+        @click=${() => [row, ...this.#descendants(rows, row)].forEach((r) => r.removing && list.restore(r.id))}>${this.#t("undo")}</button>`;
     }
     return html`<span class="aster-rule-actions">
       ${row.edit.dirty.value && !row.isNew
-        ? html`<button type="button" class="aster-list-edit-action" aria-label=${`Revert ${name}`} @click=${() => row.edit.revert()}>Revert</button>`
+        ? html`<button type="button" class="aster-list-edit-action" aria-label=${this.#t("revertNamed", { name })} @click=${() => row.edit.revert()}>${this.#t("revert")}</button>`
         : nothing}
-      <button type="button" class="aster-list-edit-action" aria-label=${`Remove ${name}`}
-        @click=${() => [...this.#descendants(rows, row).reverse(), row].forEach((r) => list.remove(r.id))}>Remove</button>
+      <button type="button" class="aster-list-edit-action" aria-label=${this.#t("removeNamed", { name })}
+        @click=${() => [...this.#descendants(rows, row).reverse(), row].forEach((r) => list.remove(r.id))}>${this.#t("remove")}</button>
     </span>`;
   }
 
@@ -235,7 +271,7 @@ export class RuleEditor extends AsterElement {
     if (!record) return html`${String(ref)}`;
     const trail = options instanceof TreeChoices ? options.trail(record) : [];
     return trail.length
-      ? html`${options.text(record)} <span class="aster-rule-trail">(in ${trail.join(" › ")})</span>`
+      ? html`${options.text(record)} <span class="aster-rule-trail">${this.#t("inTrail", { trail: trail.join(" › ") })}</span>`
       : html`${options.text(record)}`;
   }
 

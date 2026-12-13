@@ -2,6 +2,13 @@ import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import { windowBar } from "../window/chrome.ts";
 import { closeShown } from "./policy.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SECTION_TEXT = defineMessages("aster.section", {
+  collapse: "Collapse {heading}",
+  expand: "Expand {heading}",
+  close: "Close {heading}",
+});
 
 /** Presentational chrome for a section, independent of its contents. */
 export interface SectionChrome {
@@ -121,7 +128,7 @@ export class Section extends AsterElement {
     return html`<div class="aster-section-head" role="heading" aria-level=${this.#level.value}>
         <button type="button" ?disabled=${this.#disabled.value} aria-expanded=${open ? "true" : "false"} aria-controls=${this.#id}
           @click=${() => this.#toggle(!this.#open.peek(), "user")}>
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg>
+          <svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg>
           <span>${this.#heading.value}</span>
         </button>
         ${open ? nothing : html`<span class="aster-section-summary">${this.#summary.value}</span>`}
@@ -139,7 +146,7 @@ export class Section extends AsterElement {
         ${collapsible
           ? html`<button type="button" ?disabled=${this.#disabled.value} aria-expanded=${open ? "true" : "false"} aria-controls=${this.#id}
           @click=${() => this.#toggle(!this.#open.peek(), "user")}>
-          <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2 6.5 5l-3 3"/></svg>
+          <svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg>
           <span>${this.#heading.value}</span>
         </button>`
           : html`<span class="aster-section-title">${this.#heading.value}</span>`}
@@ -189,7 +196,7 @@ export class Section extends AsterElement {
     const open = this.#open.value;
     return html`<button type="button" class="aster-section-fold" ?disabled=${this.#disabled.value}
       aria-expanded=${open ? "true" : "false"} aria-controls=${this.#id}
-      aria-label=${open ? `Collapse ${this.#heading.value}` : `Expand ${this.#heading.value}`}
+      aria-label=${SECTION_TEXT.text(this, open ? "collapse" : "expand", { heading: this.#heading.value })}
       @click=${(event: Event) => {
         event.stopPropagation();
         this.#toggle(!this.#open.peek(), "user");
@@ -199,7 +206,7 @@ export class Section extends AsterElement {
   }
 
   #close(): View {
-    return html`<button type="button" class="aster-section-close" aria-label=${`Close ${this.#heading.value}`}
+    return html`<button type="button" class="aster-section-close" aria-label=${SECTION_TEXT.text(this, "close", { heading: this.#heading.value })}
       @click=${(event: Event) => {
         event.stopPropagation();
         this.emit("close");

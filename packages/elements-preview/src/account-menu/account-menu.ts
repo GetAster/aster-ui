@@ -1,7 +1,9 @@
-import { AsterElement, Menu, compositeTypes as t, define, type MenuItem, type View } from "@getaster/elements";
+import { AsterElement, Menu, compositeTypes as t, define, defineMessages, type MenuItem, type View } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ref } from "lit-html/directives/ref.js";
+
+const ACCOUNT_TEXT = defineMessages("aster.accountMenu", { menu: "Account menu", account: "Account" });
 
 const menuItem = t.custom("MenuItem", (value): value is MenuItem => {
   if (!value || typeof value !== "object") return false;
@@ -60,13 +62,13 @@ export class AccountMenu extends AsterElement {
     const menu = this.#menu.peek();
     const opener = event.currentTarget as HTMLElement;
     if (menu?.opened.peek()) menu.close();
-    else menu?.openFrom(opener, this.#items.peek(), opener.getAttribute("aria-label") ?? "Account menu");
+    else menu?.openFrom(opener, this.#items.peek(), opener.getAttribute("aria-label") ?? ACCOUNT_TEXT.text(this, "menu"));
   }
 
   protected render(): View {
-    const name = this.displayName.trim() || "Account";
+    const name = this.displayName.trim() || ACCOUNT_TEXT.text(this, "account");
     const context = this.context?.trim();
-    const label = [context, name, "Account menu"].filter(Boolean).join(", ");
+    const label = [context, name, ACCOUNT_TEXT.text(this, "menu")].filter(Boolean).join(", ");
     const initials = name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join("").toLocaleUpperCase();
     const avatar = this.avatarUrl;
     const identity = html`

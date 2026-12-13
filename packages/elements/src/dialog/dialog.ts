@@ -4,6 +4,12 @@ import { watchKeyboard } from "../base/keyboard.ts";
 import { TOAST_HOST_CLASS, dialogClosed, dialogOpened, toastHostChanged } from "../base/toast-host.ts";
 import { morph } from "../motion.ts";
 import { dialogCloseShown, dialogHeaderShown } from "./config.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const DIALOG_TEXT = defineMessages("aster.dialog", {
+  close: "Close",
+  closeSheet: "Close sheet",
+});
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
 const SCROLLEND = typeof window !== "undefined" && "onscrollend" in window;
@@ -299,11 +305,11 @@ export class Dialog extends AsterElement {
     const sheet = this.#presentation.value === "sheet";
     const dismissible = this.#dismissible();
     const panel = html`<div class="aster-dialog-panel">
-        ${sheet && dismissible ? html`<button type="button" class="aster-sheet-handle" aria-label="Close sheet"
+        ${sheet && dismissible ? html`<button type="button" class="aster-sheet-handle" aria-label=${DIALOG_TEXT.text(this, "closeSheet")}
           @click=${() => this.close()}></button>` : nothing}
         ${header ? html`<div class="aster-dialog-head">
           ${title ? html`<h2 class="aster-dialog-title" id=${titleId}>${title}</h2>` : nothing}
-          ${close ? html`<button type="button" class="aster-dialog-close" aria-label="Close"
+          ${close ? html`<button type="button" class="aster-dialog-close" aria-label=${DIALOG_TEXT.text(this, "close")}
             @click=${() => this.close()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : nothing}
         </div>` : nothing}
         ${content === nothing ? nothing : html`<div class="aster-dialog-body" data-layout=${this.#bodyLayout.value}>${content}</div>`}

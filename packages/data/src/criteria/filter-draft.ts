@@ -1,4 +1,5 @@
 import { batch, computed, signal, type ReadonlySignal } from "@preact/signals-core";
+import { messageText, type MessageParams, type Messages } from "../messages/messages.ts";
 import type { Criteria, RelativeDate } from "./ast.ts";
 import { toFilter } from "./compile.ts";
 import { relatedOf, resolveRelative } from "./relative.ts";
@@ -239,27 +240,63 @@ function literal(text: string, field: Field): Value {
   }
 }
 
+/**
+ * The English text `describeCriteria` uses, by message key under
+ * `aster.criteria`. A page's messages can replace any of it.
+ */
+export const CRITERIA_MESSAGES = Object.freeze({
+  none: "No advanced filter",
+  and: " AND ",
+  or: " OR ",
+  not: "NOT ({criteria})",
+  any: "Any {field}: ({criteria})",
+  all: "Every {field}: ({criteria})",
+  via: "Related {field}: ({criteria})",
+  eq: "{field} equals {value}",
+  ne: "{field} does not equal {value}",
+  gt: "{field} is greater than {value}",
+  ge: "{field} is at least {value}",
+  lt: "{field} is less than {value}",
+  le: "{field} is at most {value}",
+  in: "{field} is one of {value}",
+  contains: "{field} contains {value}",
+  startswith: "{field} starts with {value}",
+  endswith: "{field} ends with {value}",
+  ignoringCase: "{criteria} (ignoring case)",
+  noValues: "(no values)",
+  null: "empty (null)",
+  today: "today (UTC)",
+  now: "now",
+  startOf: "aligned to start of {unit}",
+  months: "{count} months",
+  weeks: "{count} weeks",
+  days: "{count} days",
+});
+
+type CriteriaMessage = keyof typeof CRITERIA_MESSAGES;
+
 /** A readable bracketed expression using metadata titles; this is not executable text. */
-export function describeCriteria(criteria: Criteria | undefined, type: EntityType): string {
-  if (!criteria) return "No advanced filter";
+export function describeCriteria(criteria: Criteria | undefined, type: EntityType, messages?: Messages): string {
+  const say = (key: CriteriaMessage, params?: MessageParams) => messageText(messages, `aster.criteria.${key}`, CRITERIA_MESSAGES[key], params);
+  if (!criteria) return say("none");
   const title = (name: string) => type.field(name)?.title ?? name;
   switch (criteria.op) {
-    case "and": case "or": return `(${criteria.args.map((c) => describeCriteria(c, type)).join(criteria.op === "and" ? " AND " : " OR ")})`;
-    case "not": return `NOT (${describeCriteria(criteria.arg, type)})`;
-    case "any": case "all": case "via": return `${criteria.op === "any" ? "Any" : criteria.op === "all" ? "Every" : "Related"} ${criteria.field}: (${describeCriteria(criteria.where, type)})`;
+    case "and": case "or": return `(${criteria.args.map((c) => describeCriteria(c, type, messages)).join(say(criteria.op))})`;
+    case "not": return say("not", { criteria: describeCriteria(criteria.arg, type, messages) });
+    case "any": case "all": case "via": return say(criteria.op, { field: criteria.field, criteria: describeCriteria(criteria.where, type, messages) });
     default: {
-      const labels = { eq: "equals", ne: "does not equal", gt: "is greater than", ge: "is at least", lt: "is less than", le: "is at most", in: "is one of", contains: "contains", startswith: "starts with", endswith: "ends with" };
-      const value = "other" in criteria ? title(criteria.other) : "values" in criteria ? criteria.values.map(describeValue).join(", ") || "(no values)" : describeValue(criteria.value);
-      return `${title(criteria.field)} ${labels[criteria.op]} ${value}${"caseInsensitive" in criteria && criteria.caseInsensitive ? " (ignoring case)" : ""}`;
+      const value = "other" in criteria ? title(criteria.other) : "values" in criteria ? criteria.values.map((v) => describeValue(v, say)).join(", ") || say("noValues") : describeValue(criteria.value, say);
+      const text = say(criteria.op, { field: title(criteria.field), value });
+      return "caseInsensitive" in criteria && criteria.caseInsensitive ? say("ignoringCase", { criteria: text }) : text;
     }
   }
 }
 
-function describeValue(value: Value | RelativeDate): string {
-  if (value === null) return "empty (null)";
+function describeValue(value: Value | RelativeDate, say: (key: CriteriaMessage, params?: MessageParams) => string): string {
+  if (value === null) return say("null");
   if (typeof value !== "object") return JSON.stringify(value);
-  const parts = [value.relative === "today" ? "today (UTC)" : "now"];
-  if (value.startOf) parts.push(`aligned to start of ${value.startOf}`);
-  for (const unit of ["months", "weeks", "days"] as const) if (value[unit]) parts.push(`${value[unit]! > 0 ? "+" : ""}${value[unit]} ${unit}`);
+  const parts = [say(value.relative === "today" ? "today" : "now")];
+  if (value.startOf) parts.push(say("startOf", { unit: value.startOf }));
+  for (const unit of ["months", "weeks", "days"] as const) if (value[unit]) parts.push(say(unit, { count: `${value[unit]! > 0 ? "+" : ""}${value[unit]}` }));
   return parts.join(", ");
 }

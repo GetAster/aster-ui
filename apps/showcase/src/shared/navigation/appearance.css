@@ -1,0 +1,10 @@
+@layer app {
+  .bulb { position: relative; width: 16px; height: 16px; }
+  .bulb svg { position: relative; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  .bulb::before {
+    content: ""; position: absolute; inset: -5px; border-radius: 50%;
+    background: radial-gradient(circle, var(--aster-lamp-bulb), transparent 65%);
+    opacity: var(--aster-glow); transition: opacity 400ms;
+  }
+  :root[data-scheme="dark"] .bulb::before { opacity: 0; }
+}

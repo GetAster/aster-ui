@@ -119,6 +119,22 @@ Lamplight is the default identity: its rule is plain `:root`, so a page
 with no `data-identity` gets it. A theme that should be the default can do
 the same.
 
+## Following the system colour scheme
+
+Call `followScheme` once when your application starts. It sets `data-scheme` on the document root and follows changes to the system preference. A manual choice lasts for this tab’s session across pages on the same origin.
+
+```ts
+import { followScheme } from "@getaster/elements";
+
+const appearance = followScheme();
+lamp.addEventListener("click", () => {
+  const dark = document.documentElement.dataset.scheme === "dark";
+  appearance.choose(dark ? "light" : "dark");
+});
+```
+
+Use `appearance.choose("system")` to resume following the system. Call `appearance.dispose()` when the application unmounts.
+
 ## Checking a theme
 
 ```sh

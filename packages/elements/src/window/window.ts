@@ -1,8 +1,9 @@
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { inlineSign, isRtl } from "../base/direction.ts";
 import { readInsets } from "../base/insets.ts";
 import { openWhen } from "../overlay/anchor.ts";
-import { windowBar } from "./chrome.ts";
+import { layoutControl, windowBar, type LayoutAction } from "./chrome.ts";
 import {
   anchorWindow,
   centerWindow,
@@ -21,6 +22,28 @@ import {
   type WindowPlacement,
   type WindowState,
 } from "./config.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const WINDOW_TEXT = defineMessages("aster.window", {
+  move: "Move {title}",
+  moveHelp: "Drag the title bar, use the arrow keys (Shift moves further), or choose a direction below.",
+  resize: "Resize {title}",
+  resizeHelp: "Drag the resize corner, use the arrow keys (Shift changes more), or choose a size adjustment below.",
+  moveLeft: "Move left",
+  moveRight: "Move right",
+  moveUp: "Move up",
+  moveDown: "Move down",
+  narrower: "Narrower",
+  wider: "Wider",
+  shorter: "Shorter",
+  taller: "Taller",
+  expand: "Expand {title}",
+  collapse: "Collapse {title}",
+  minimize: "Minimize {title}",
+  restore: "Restore {title}",
+  maximize: "Maximize {title}",
+  close: "Close {title}",
+});
 
 const STEP = 16;
 const BIG_STEP = 64;
@@ -236,7 +259,7 @@ export class Window extends AsterElement {
       const panel = this.#panel();
       if (!panel) return;
       if (this.#state.peek() === "normal") {
-        this.#place(this.#at ?? (this.#autoCenter.peek() ? centerWindow(sizeOf(panel), this.#limits()) : beside(opener, panel)));
+        this.#place(this.#at ?? (this.#autoCenter.peek() ? centerWindow(sizeOf(panel), this.#limits()) : beside(opener, panel, isRtl(this))));
       }
       this.#applySize();
       this.activate();
@@ -369,27 +392,27 @@ export class Window extends AsterElement {
         e.stopPropagation();
         if (this.#dismissOnEscape.value) void this.close();
       }}>
-      ${chrome.header ? windowBar(heading, titleView, html`<button type="button" class="aster-window-move" aria-label=${`Move ${title}`}
-          ?disabled=${state !== "normal"} aria-describedby=${`${this.#id}-move-help`}
-          @keydown=${(e: KeyboardEvent) => this.#geometryKey(e, false)}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg>
-        </button>
-        <span id=${`${this.#id}-move-help`} hidden>Arrow keys move the window; with Shift, further.</span>
-        ${chrome.resizer ? html`<button type="button" aria-label=${`Resize ${title}`} ?disabled=${state !== "normal" || folded}
-          aria-describedby=${`${this.#id}-resize-help`} @keydown=${(e: KeyboardEvent) => this.#geometryKey(e, true)}>
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M7 3h6v6M3 7v6h6"/></svg>
-        </button>
-        <span id=${`${this.#id}-resize-help`} hidden>Arrow keys resize the window; with Shift, further.</span>` : nothing}
+      ${chrome.header ? windowBar(heading, titleView, html`
+        ${layoutControl({
+          id: `${this.#id}-move`, label: WINDOW_TEXT.text(this, "move", { title }), help: WINDOW_TEXT.text(this, "moveHelp"),
+          icon: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13M1.5 8h13M8 1.5 6 3.5M8 1.5l2 2M8 14.5l-2-2M8 14.5l2-2M1.5 8l2-2M1.5 8l2 2M14.5 8l-2-2M14.5 8l-2 2"/></svg>`,
+          disabled: state !== "normal", actions: this.#layoutActions(false), key: event => this.#geometryKey(event, false),
+        })}
+        ${chrome.resizer ? layoutControl({
+          id: `${this.#id}-resize`, label: WINDOW_TEXT.text(this, "resize", { title }), help: WINDOW_TEXT.text(this, "resizeHelp"),
+          icon: html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M7 3h6v6M3 7v6h6"/></svg>`,
+          disabled: state !== "normal" || folded, actions: this.#layoutActions(true), key: event => this.#geometryKey(event, true),
+        }) : nothing}
         ${chrome.fold ? html`<button type="button" class="aster-window-fold" ?disabled=${!foldable}
           aria-expanded=${folded ? "false" : "true"} aria-controls=${`${this.#id}-body`}
-          aria-label=${`${folded ? "Expand" : "Collapse"} ${title}`} @click=${() => { this.folded = !this.#folded.peek(); }}>
+          aria-label=${WINDOW_TEXT.text(this, folded ? "expand" : "collapse", { title })} @click=${() => { this.folded = !this.#folded.peek(); }}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button>` : nothing}
-        ${chrome.minimize ? html`<button type="button" aria-label=${`Minimize ${title}`} @click=${() => this.minimize()}>
+        ${chrome.minimize ? html`<button type="button" aria-label=${WINDOW_TEXT.text(this, "minimize", { title })} @click=${() => this.minimize()}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 12h10"/></svg></button>` : nothing}
-        ${chrome.maximize ? html`<button type="button" aria-label=${`${state === "maximized" ? "Restore" : "Maximize"} ${title}`}
+        ${chrome.maximize ? html`<button type="button" aria-label=${WINDOW_TEXT.text(this, state === "maximized" ? "restore" : "maximize", { title })}
             @click=${() => state === "maximized" ? this.restore() : this.maximize()}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h10v10H3zM3 6h10"/></svg></button>` : nothing}
-        ${chrome.close ? html`<button type="button" class="aster-window-close" aria-label=${`Close ${title}`} ?disabled=${this.#closing.value} @click=${() => void this.close()}>
+        ${chrome.close ? html`<button type="button" class="aster-window-close" aria-label=${WINDOW_TEXT.text(this, "close", { title })} ?disabled=${this.#closing.value} @click=${() => void this.close()}>
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>` : nothing}`, (event) => this.#drag(event)) : nothing}
       <div class="aster-window-body" id=${`${this.#id}-body`}>${this.#content.value}</div>
@@ -450,20 +473,36 @@ export class Window extends AsterElement {
   }
 
   #geometryKey(e: KeyboardEvent, resize: boolean): void {
-    if (this.#state.peek() !== "normal" || (resize && this.#folded.peek())) return;
     const step = e.shiftKey ? BIG_STEP : STEP;
     const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     const by = d[e.key];
-    const panel = this.#panel();
-    if (!by || !panel) return;
+    if (!by) return;
     e.preventDefault();
+    this.#adjustGeometry(by[0], by[1], resize);
+  }
+
+  #layoutActions(resize: boolean): LayoutAction[] {
+    const labels = resize ? ["narrower", "wider", "shorter", "taller"] as const : ["moveLeft", "moveRight", "moveUp", "moveDown"] as const;
+    const steps = [[-STEP, 0], [STEP, 0], [0, -STEP], [0, STEP]] as const;
+    return steps.map(([x, y], index) => ({
+      label: WINDOW_TEXT.text(this, labels[index]!),
+      run: () => this.#adjustGeometry(x, y, resize),
+    }));
+  }
+
+  #adjustGeometry(x: number, y: number, resize: boolean): void {
+    if (this.#state.peek() !== "normal" || (resize && this.#folded.peek())) return;
+    // Keys move on screen; positions count from the inline start.
+    const sign = inlineSign(this);
+    const panel = this.#panel();
+    if (!panel) return;
     if (resize) {
       const r = panel.getBoundingClientRect();
-      panel.style.width = `${Math.max(240, r.width + by[0])}px`;
-      panel.style.height = `${Math.max(160, r.height + by[1])}px`;
+      panel.style.width = `${Math.max(240, r.width + x)}px`;
+      panel.style.height = `${Math.max(160, r.height + y)}px`;
       this.#recover();
       this.#capture();
-    } else if (this.#at) this.#move({ x: this.#at.x + by[0], y: this.#at.y + by[1] }, { x: Math.sign(by[0]), y: Math.sign(by[1]) });
+    } else if (this.#at) this.#move({ x: this.#at.x + x * sign, y: this.#at.y + y }, { x: Math.sign(x) * sign, y: Math.sign(y) });
     this.emit("placementchange", this.placement());
   }
 
@@ -471,10 +510,11 @@ export class Window extends AsterElement {
     if (e.button !== 0 || this.#state.peek() !== "normal" || (e.target as Element).closest("button") || !this.#at) return;
     const bar = e.currentTarget as HTMLElement;
     this.#dragEnd?.();
-    const start = { x: e.clientX - this.#at.x, y: e.clientY - this.#at.y };
+    const sign = inlineSign(this);
+    const start = { x: e.clientX * sign - this.#at.x, y: e.clientY - this.#at.y };
     bar.setPointerCapture(e.pointerId);
     e.preventDefault();
-    const move = (m: PointerEvent) => this.#move({ x: m.clientX - start.x, y: m.clientY - start.y });
+    const move = (m: PointerEvent) => this.#move({ x: m.clientX * sign - start.x, y: m.clientY - start.y });
     const end = () => {
       bar.removeEventListener("pointermove", move);
       bar.removeEventListener("pointerup", end);
@@ -492,12 +532,13 @@ export class Window extends AsterElement {
     const panel = this.#panel();
     if (!panel || !this.#shown(panel) || this.#state.peek() !== "normal" || panel.dataset.state !== "normal") return;
     const r = panel.getBoundingClientRect();
+    const x = fromInlineStart(r, isRtl(this)).left;
     // Folded, the panel is only its title bar; keep the height it unfolds to.
     if (panel.hasAttribute("data-folded")) {
-      if (this.#bounds) this.#bounds = { ...this.#bounds, x: r.x, y: r.y };
+      if (this.#bounds) this.#bounds = { ...this.#bounds, x, y: r.y };
       return;
     }
-    this.#bounds = { x: r.x, y: r.y, width: r.width, height: r.height };
+    this.#bounds = { x, y: r.y, width: r.width, height: r.height };
   }
 
   #applySize(): void {
@@ -569,9 +610,8 @@ export class Window extends AsterElement {
     const anchor = this.#anchor;
     const at = clampWindow(anchor ? anchorWindow(to, size, limits, this.#edges(anchor), anchor.inset) : to, size, limits);
     if (this.#keepInParentRect.peek() && !(anchor?.x && anchor?.y)) {
-      const fromStart = this.#rtl() ? limits.right - (at.x + size.width) : at.x - limits.left;
       this.#anchor = windowAnchor(
-        anchor?.x ? [anchor.x, anchor.inset?.x ?? 0] : ["start", fromStart],
+        anchor?.x ? [anchor.x, anchor.inset?.x ?? 0] : ["start", at.x - limits.left],
         anchor?.y ? [anchor.y, anchor.inset?.y ?? 0] : ["start", at.y - limits.top],
       );
     }
@@ -580,31 +620,33 @@ export class Window extends AsterElement {
     panel.style.setProperty("--window-y", `${at.y}px`);
   }
 
-  /** The nearest viewport edge inside the parent, when `keepInParentRect` is on. */
+  /**
+   * The nearest viewport edge inside the parent, when `keepInParentRect` is
+   * on. Horizontal limits count from the inline start, like positions.
+   */
   #limits(): WindowLimits {
+    const rtl = isRtl(this);
     const inset = readInsets();
-    const viewport: WindowLimits = {
+    const area = {
       left: MARGIN + inset.left, top: MARGIN + inset.top, right: innerWidth - MARGIN - inset.right, bottom: innerHeight - MARGIN - inset.bottom,
     };
-    if (!this.#keepInParentRect.peek()) return viewport;
-    const r = this.parentElement?.getBoundingClientRect();
-    if (!r || r.width <= 0 || r.height <= 0) return viewport;
-    return { left: Math.max(viewport.left, r.left), top: Math.max(viewport.top, r.top), right: Math.min(viewport.right, r.right), bottom: Math.min(viewport.bottom, r.bottom) };
+    const r = this.#keepInParentRect.peek() ? this.parentElement?.getBoundingClientRect() : undefined;
+    if (r && r.width > 0 && r.height > 0) {
+      area.left = Math.max(area.left, r.left); area.top = Math.max(area.top, r.top);
+      area.right = Math.min(area.right, r.right); area.bottom = Math.min(area.bottom, r.bottom);
+    }
+    return fromInlineStart(area, rtl);
   }
 
-  #rtl(): boolean { return getComputedStyle(this).direction === "rtl"; }
-
-  /** Logical sides to physical edges; vertical `start` is the top. */
+  /** Logical sides to the low or high edge of the inline-start-based axes; vertical `start` is the top. */
   #edges(anchor: WindowAnchor): { x?: WindowEdge; y?: WindowEdge } {
-    const rtl = this.#rtl();
-    const x = anchor.x && ((anchor.x === "start") !== rtl ? "low" : "high");
+    const x = anchor.x && (anchor.x === "start" ? "low" : "high");
     const y = anchor.y && (anchor.y === "start" ? "low" : "high");
     return { ...(x ? { x } : {}), ...(y ? { y } : {}) };
   }
 
   #sides(edges: { x?: WindowEdge; y?: WindowEdge }): WindowAnchor {
-    const rtl = this.#rtl();
-    const x = edges.x && ((edges.x === "low") !== rtl ? "start" : "end");
+    const x = edges.x && (edges.x === "low" ? "start" : "end");
     const y = edges.y && (edges.y === "low" ? "start" : "end");
     return { ...(x ? { x } : {}), ...(y ? { y } : {}) };
   }
@@ -681,11 +723,16 @@ function sizeOf(panel: HTMLElement): { width: number; height: number } {
   return { width: panel.offsetWidth, height: panel.offsetHeight };
 }
 
-function beside(opener: HTMLElement | null, panel: HTMLElement): { x: number; y: number } {
+/** A rectangle in viewport pixels, with its horizontal span counted from the viewport's inline start. */
+function fromInlineStart<T extends { left: number; right: number; top: number; bottom: number }>(r: T, rtl: boolean): { left: number; right: number; top: number; bottom: number } {
+  return { left: rtl ? innerWidth - r.right : r.left, right: rtl ? innerWidth - r.left : r.right, top: r.top, bottom: r.bottom };
+}
+
+function beside(opener: HTMLElement | null, panel: HTMLElement, rtl: boolean): { x: number; y: number } {
   const r = opener?.getBoundingClientRect();
   if (!r) return { x: (innerWidth - panel.offsetWidth) / 2, y: (innerHeight - panel.offsetHeight) / 2 };
   const above = r.top - MARGIN - panel.offsetHeight;
-  return { x: r.left, y: above >= MARGIN ? above : r.bottom + MARGIN };
+  return { x: fromInlineStart(r, rtl).left, y: above >= MARGIN ? above : r.bottom + MARGIN };
 }
 
 define("aster-window", Window);

@@ -2,7 +2,7 @@
 
 Aster UI is available on npm under the **`@getaster` organization**. The **0.5 release line** is published under the default `latest` tag.
 
-The four packages are released together at one version and pin each other
+The Aster UI packages are released together at one version and pin each other
 exactly. Install them at the same version; mixing versions installs two copies
 of the data model and its element registrations.
 
@@ -25,6 +25,20 @@ The mock includes the WASM binary and license notices; no Rust compiler is
 needed. The mock, examples and charting vendor runtime are separate from the
 production controls. See [Get started](getting-started.md) for the shared data
 model and a working example.
+
+## Use Aster UI with React
+
+React 19 apps can subscribe to Aster data from their existing React controls,
+use typed JSX bindings for Aster controls, or embed a complete Aster workspace.
+Install `@getaster/react` at the same version as your other Aster UI packages.
+Use `@getaster/react/data` for headless hooks and `@getaster/react` for controls
+and workspace integration.
+
+The [React guide](https://github.com/GetAster/aster-ui/tree/main/packages/react)
+links to the [Vite starter](https://github.com/GetAster/aster-ui/tree/main/apps/react-starter)
+with a mock issue tracker and the
+[Next.js starter](https://github.com/GetAster/aster-ui/tree/main/apps/react-next)
+with a server-rendered shell and browser-side OData connection.
 
 ## Coding agents and editor tooling
 
@@ -71,9 +85,8 @@ application lets people switch identity.
 `@getaster/mock` ships its engine at `wasm/odata_mock.wasm` inside the package
 and exports that path, so `import.meta.resolve("@getaster/mock/wasm/odata_mock.wasm")`
 finds it in Node.js and Bun. A browser page normally asks for the
-root-relative URL `new URL("odata_mock.wasm", document.baseURI)`, which means
-the development or static server must serve the installed file at
-`/odata_mock.wasm`. For a different location, pass `wasm` bytes, a `URL` or a
+document-relative URL `new URL("odata_mock.wasm", document.baseURI)`, which means
+the server must serve the installed file beside the page when there is no `<base>` element. For example, a page at `/demo/index.html` requests `/demo/odata_mock.wasm`. For a different location, pass `wasm` bytes, a `URL` or a
 URL string to `createMockService`; see the
 [mock reference](../reference/#attr:MockServiceOptions.wasm).
 
@@ -82,6 +95,67 @@ installs resolve the previous release for a while and `npm view` may not list
 the newest one. That is the policy doing its job: use the release it allows, or
 ask whoever owns the policy whether an exception is warranted. You can also
 evaluate the browser distribution built from source.
+
+## Show a loading screen
+
+[See the Aster workspace loading screen](https://ui.getaster.now/showcase/?loading). The `?loading` option keeps it on screen so you can watch the mark build up. Remove the option to open the workspace.
+
+Put the loading message in the initial HTML so it can appear while the browser downloads your application. Load the stylesheet from the page head, before the application module. Both [composed themes](#stylesheets) include the loading styles. For a page with its own styles, serve `@getaster/elements/styles/app-loading.css` as a separate stylesheet.
+
+The message alone is enough. To animate a logo, add an inline SVG and give each moving part a step number, starting at zero.
+
+```html
+<div id="app">
+  <div class="aster-app-loading" role="status">
+    <svg class="aster-app-loading-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect class="aster-app-loading-part" x="8" y="8" width="48" height="20" rx="4" fill="currentColor"
+            style="--aster-app-loading-step:0; --aster-app-loading-from:translate(0,-8px)"/>
+      <rect class="aster-app-loading-part" x="8" y="36" width="48" height="20" rx="4" fill="currentColor"
+            style="--aster-app-loading-step:1; --aster-app-loading-from:translate(0,8px)"/>
+    </svg>
+    <p>Loading invoices…</p>
+  </div>
+</div>
+```
+
+When the workspace is ready, replace the contents of the mount point. For example, if `workspace` is your application element, use `document.getElementById("app").replaceChildren(workspace)`. If you use Lit’s `render()`, call `replaceChildren()` with no arguments immediately before the first render. Lit keeps existing children by default.
+
+If startup fails, replace the loading message with an explanation and a way to retry. The stylesheet cannot detect a failed download. Add the `data-failed` attribute to the screen as well; it stops the animation so the mark stays still beside the explanation.
+
+The screen fills the viewport and waits 250 ms before fading in. A fast start skips it entirely. Keep the message visible throughout the animation and hide the decorative mark from screen readers with `aria-hidden="true"`. With reduced motion, the parts stay still and the whole mark pulses gently.
+
+| Custom property | Default | Effect |
+| --- | --- | --- |
+| `--aster-app-loading-delay` | `250ms` | Time before the screen fades in. |
+| `--aster-app-loading-cycle` | `2.4s` | Length of one build, hold and fade. |
+| `--aster-app-loading-stagger` | `120ms` | Delay between consecutive steps. |
+| `--aster-app-loading-size` | `72px` | Width of the mark. |
+| `--aster-app-loading-step` | `0` | A part's position in the sequence. Set it on the part. |
+| `--aster-app-loading-from` | `scale(.85)` | The transform a part enters from. Set it on the part. |
+
+Set the delay, cycle, stagger and size on `:root` or on the screen itself.
+
+### Match the application’s colour scheme
+
+To avoid a light flash before a dark workspace opens, set the scheme in the document head before loading the stylesheet. Use the same storage key you pass to [`followScheme`](../reference/#staticMethod:followScheme). This example uses the default key.
+
+```html
+<script>
+  {
+    let saved;
+    try {
+      saved = sessionStorage.getItem("aster-ui-scheme");
+    } catch {
+      // Follow the system when storage is unavailable.
+    }
+    const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+    document.documentElement.dataset.scheme =
+      saved === "light" || saved === "dark" ? saved : (dark ? "dark" : "light");
+  }
+</script>
+```
+
+If your app lets people choose a theme, set `data-identity` on the same element before the stylesheet loads. Call `followScheme()` when the app starts to keep following system changes.
 
 ## Build the browser distribution
 
@@ -95,10 +169,21 @@ and install its development dependencies.
 | `aster-ui.js` | The data layer and every element, with lit-html and signals inside: one ES module, no dependencies. |
 | `aster-ui.d.ts` | Its types. They name `lit-html` and `@preact/signals-core` for template and signal types, so a TypeScript project installs those two as type dependencies. |
 | `aster-ui.css` | The elements' styles. A theme goes before it. |
+| `fonts.css`, `fonts/` | Optional Lamplight typefaces and their licence notices. Keep the folder beside the stylesheet. |
 | `themes/lamplight.css`, `themes/harbour.css` | The two themes. |
 | `aster-ui-preview.js`, `aster-ui-preview.css` | Optional experimental controls; imported separately from the stable module. |
 | `aster-ui-mock.js`, `odata_mock.wasm` | The OData mock (aster-odata in WebAssembly), for trying the library without a server. |
 | `asset-manifest.json` | The scripts, styles and fonts above with their sizes and hashes. |
+
+## Serve the application
+
+Open the Network panel in your browser and load the application with the cache disabled. Sort by transferred size. If you see `odata_mock.wasm` on a screen that uses your own API, check whether the application still starts the development mock.
+
+- Serve JavaScript, CSS, HTML, JSON and WebAssembly with Brotli compression for browsers that accept it. Offer gzip as a fallback. A CDN can do this at the edge. If you serve precompressed files yourself, negotiate with `Accept-Encoding`, set `Content-Encoding` to `br` or `gzip` and send `Vary: Accept-Encoding`. Keep the original media type, including `application/wasm` for WebAssembly.
+- Keep WOFF2 fonts as separate files. They are already compressed. Embedding them as Base64 makes the browser download them every time the stylesheet changes, even if the current theme never uses them. Check the built CSS for `data:font/` URLs.
+- Give files with a content hash in the URL `Cache-Control: public, max-age=31536000, immutable`. For the HTML, asset manifest and files you replace at the same URL, such as `lib/aster-ui.js`, use `Cache-Control: no-cache` with an `ETag` so the browser can check for updates without downloading unchanged files again.
+
+Enable the cache and revisit the application in a new tab. Unchanged fingerprinted files should come from the browser cache. A `304 Not Modified` response saves the download but still takes a round trip.
 
 ## Precache the distribution
 
@@ -127,6 +212,7 @@ before adding it to the cache. When `version` changes, replace the whole set.
 ## In a page, with no build
 
 ```html
+<link rel="stylesheet" href="lib/fonts.css">
 <link rel="stylesheet" href="lib/themes/lamplight.css">
 <link rel="stylesheet" href="lib/aster-ui.css">
 <div id="out"></div>

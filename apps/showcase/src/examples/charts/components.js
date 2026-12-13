@@ -11,7 +11,7 @@ const metadata = { $Version:"4.01", $EntityContainer:"C.Container", C:{
 } };
 // 28 October to 11 December, with no meter reading on 20 November.
 const dailyCosts=Array.from({length:45},(_,i)=>{const day=new Date(Date.UTC(2026,9,28+i)).toISOString().slice(0,10);return {day,spend:day==="2026-11-20"?null:(5200+i*18+(i%7)*90-(i%5===0?260:0)).toFixed(2),budget:"6000.00"};});
-const data = { DailyCosts:dailyCosts, Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:["Linux","macOS","Windows"][i%3], online:i%2===0, cost:20+i%50 })) };
+const data = { DailyCosts:dailyCosts, Devices:Array.from({length:240},(_,i)=>({ id:i+1, name:`Device ${String(i+1).padStart(3,"0")}`, platform:i%3===0?"Linux":[1,4,7,10,16,22].includes(i%30)?"macOS":"Windows", online:i%2===0, cost:20+(i*17+i*i*3)%57 })) };
 const mock = await createMockService({metadata,data,wasm:new URL("../lib/odata_mock.wasm",document.baseURI)});
 const requests=[];
 const ctx=await DataContext.connect(r=>{requests.push(r);return mock.transport(r);});
@@ -47,6 +47,14 @@ const loaded=computed(()=>collection.keys.value.flatMap(key=>{
 const chooseDevice=key=>selection.toggle(key);
 const pickButton=(label,pressed,run)=>html`<aster-button class="chart-pick" .label=${label} .pressed=${pressed} @click=${run}></aster-button>`;
 const retryButton=run=>html`<aster-button .label=${"Retry totals"} @click=${run}></aster-button>`;
+// A device keeps its platform colour when a filter changes the order.
+function platformInk(name,colors) {
+  switch(name) {
+    case "Linux": return "oklch(from "+colors.accent+" l 0.14 293)";
+    case "macOS": return "oklch(from "+colors.accent+" l 0.13 58)";
+    default: return colors.accent;
+  }
+}
 platforms.label="Devices by platform";
 // aster-allow native-table: the chart's data view is a few static rows, each with a pick button; aster-grid and aster-listbox draw a Collection of records and the library has no in-memory collection
 platforms.alternative=()=>html`<table aria-busy=${groups.status.value === "loading" ? "true" : "false"}><caption>Server totals for all matching devices. Choose a platform to filter the grid.
@@ -58,9 +66,18 @@ platforms.alternative=()=>html`<table aria-busy=${groups.status.value === "loadi
 </tbody></table>`;
 platforms.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const colors=echartsColors(env);
-  // Groups retain the last result during a same-query refresh; keep those bars mounted.
   const rows=groups.rows.value??[];
-  return {animation:true,animationDuration:250,animationDurationUpdate:200,animationEasing:"cubicOut",grid:{left:55,right:15,top:25,bottom:35},xAxis:{type:"category",data:rows.map(r=>r.value??"Unspecified"),axisLabel:{color:colors.muted}},yAxis:{type:"value",minInterval:1,max:range=>Math.max(10,Math.ceil(range.max*1.15/10)*10),axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"platform-counts",type:"bar",data:rows.map(r=>({id:String(r.value),name:String(r.value),value:r.count,platform:r.value,itemStyle:{color:platform.value===r.value?colors.text:colors.accent}})),label:{show:true,position:"top",color:colors.text}}]};
+  const active=platform.value;
+  return {
+    animationDuration:250,animationDurationUpdate:250,animationEasing:"cubicOut",
+    grid:{left:48,right:18,top:28,bottom:36},
+    xAxis:{type:"category",data:rows.map(r=>r.value??"Unspecified"),axisLabel:{color:colors.text},axisTick:{show:false},axisLine:{show:false}},
+    yAxis:{type:"value",minInterval:1,max:range=>Math.max(10,Math.ceil(range.max*1.1/10)*10),axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule,type:"dashed"}}},
+    series:[{id:"platform-counts",type:"bar",barMaxWidth:78,
+      data:rows.map(r=>({id:String(r.value),name:String(r.value),value:r.count,platform:r.value,
+        itemStyle:{color:platformInk(r.value,colors),opacity:active===undefined||active===r.value?1:0.32,borderRadius:[7,7,0,0]}})),
+      label:{show:true,position:"top",fontWeight:650,fontSize:15,color:colors.text}}]
+  };
 },click:event=>{if(event.componentType==="series"&&event.data&&"platform" in event.data)choosePlatform(event.data.platform);}});
 costs.label="Loaded device costs";
 // aster-allow native-table: the chart's data view is a few static rows, each with a pick button; aster-grid and aster-listbox draw a Collection of records and the library has no in-memory collection
@@ -70,7 +87,16 @@ costs.alternative=()=>html`<table><caption>First ${loaded.value.length} loaded d
 costs.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const colors=echartsColors(env);
   const selected=selection.keys.value;
-  return {animation:true,animationDuration:250,animationDurationUpdate:200,animationEasing:"cubicOut",grid:{left:45,right:15,top:25,bottom:50},xAxis:{type:"category",data:loaded.value.map(r=>String(r.entity.id)),axisLabel:{color:colors.muted}},yAxis:{type:"value",axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule}}},series:[{id:"device-costs",type:"bar",data:loaded.value.map(({key,entity})=>({id:key,name:key,key,value:entity.cost,itemStyle:{color:selected.includes(key)?colors.text:colors.accent}}))}]};
+  return {
+    animationDuration:250,animationDurationUpdate:250,animationEasing:"cubicOut",
+    grid:{left:42,right:16,top:28,bottom:36},
+    xAxis:{type:"category",data:loaded.value.map(r=>String(r.entity.id)),axisLabel:{color:colors.muted},axisTick:{show:false},axisLine:{show:false}},
+    yAxis:{type:"value",axisLabel:{color:colors.muted},splitLine:{lineStyle:{color:colors.rule,type:"dashed"}}},
+    series:[{id:"device-costs",type:"bar",barMaxWidth:32,
+      data:loaded.value.map(({key,entity})=>({id:key,name:key,key,value:entity.cost,
+        label:{show:selected.includes(key),position:"top",color:colors.text},
+        itemStyle:{color:platformInk(entity.platform,colors),opacity:selected.length&&!selected.includes(key)?0.35:1,borderRadius:[4,4,0,0]}}))}]
+  };
 },click:event=>{if(event.componentType==="series"&&typeof event.data?.key==="string")chooseDevice(event.data.key);}});
 // The line chart from the connected-charts guide's recipe: thirty days, drawn once the whole range has loaded.
 const days=ctx.collection({set:"DailyCosts",filter:{op:"and",args:[{op:"ge",field:"day",value:"2026-11-06"},{op:"lt",field:"day",value:"2026-12-06"}]},orderBy:[{field:"day"}],select:["day","spend","budget"]});
@@ -87,8 +113,8 @@ spend.alternative=()=>html`<table><caption>Daily running cost and budget</captio
 spend.adapter=echartsAdapter({load,updateMode:"merge",option:env=>{
   const colors=echartsColors(env);
   const axis={axisLabel:{color:colors.muted},axisLine:{lineStyle:{color:colors.rule}}};
-  const line=(id,name,field,color,type)=>({id,name,type:"line",showSymbol:false,data:dayRows.value.map(row=>[row.day,figure(row[field])]),lineStyle:{color,type,width:2},itemStyle:{color}});
-  return {grid:{left:56,right:16,top:36,bottom:32},legend:{top:0,textStyle:{color:colors.text}},xAxis:{type:"time",...axis},yAxis:{type:"value",...axis,splitLine:{lineStyle:{color:colors.rule}}},
+  const line=(id,name,field,color,type)=>({id,name,type:"line",showSymbol:false,data:dayRows.value.map(row=>[row.day,figure(row[field])]),smooth:0.18,lineStyle:{color,type,width:id==="spend"?3:2},itemStyle:{color},areaStyle:id==="spend"?{color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[{offset:0,color},{offset:1,color:colors.surface}]},opacity:0.32}:undefined});
+  return {grid:{left:56,right:16,top:36,bottom:32},legend:{top:0,textStyle:{color:colors.text}},xAxis:{type:"time",...axis},yAxis:{type:"value",scale:true,...axis,splitLine:{lineStyle:{color:colors.rule}}},
     series:[line("spend","Cost","spend",colors.accent,"solid"),line("budget","Budget","budget",colors.muted,"dashed")]};
 }});
 const availability=document.querySelector("#online");

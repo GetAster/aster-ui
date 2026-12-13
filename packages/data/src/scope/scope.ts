@@ -1,4 +1,5 @@
 import { computed, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
+import type { Messages } from "../messages/messages.ts";
 import type { DataContext } from "../context.ts";
 import type { Preferences } from "../preferences/preferences.ts";
 import type { Lifetime } from "../composition/lifetime.ts";
@@ -101,6 +102,16 @@ export interface SelectedValue extends ReadonlySignal<unknown> {
   dispose(): void;
 }
 
+/**
+ * How dates and times are presented: a BCP 47 formatting locale and an IANA
+ * time zone, both resolved. Formatting only; it never sets message language
+ * or writing direction.
+ */
+export interface RegionalFormats {
+  readonly locale: string;
+  readonly timeZone: string;
+}
+
 /** Navigations a path may follow from a published record: `task.values.project.lead.name` follows two. */
 export const MAX_HOPS = 3;
 
@@ -162,11 +173,24 @@ export class PageScope {
   readonly lifetime: Lifetime | undefined;
   /** Work in this scope follows its parent session's activity. */
   readonly activity: SessionActivity | undefined;
+  /**
+   * Regional date and time presentation for elements in this scope; a child
+   * has its parent's unless given its own. `undefined`, or no signal, keeps
+   * Aster's default formatting.
+   */
+  readonly regional: ReadonlySignal<RegionalFormats | undefined> | undefined;
+  /**
+   * The message language's text for elements in this scope; a child has its
+   * parent's unless given its own. Without it, elements use their built-in text.
+   */
+  readonly messages: ReadonlySignal<Messages | undefined> | undefined;
   readonly #rules: Registered[] = [];
   readonly #derivations = new Map<string, () => Explanation>();
 
   constructor(parent?: PageScope, options: {
     now?: () => number; ctx?: DataContext; preferences?: Preferences; lifetime?: Lifetime; activity?: SessionActivity;
+    regional?: ReadonlySignal<RegionalFormats | undefined>;
+    messages?: ReadonlySignal<Messages | undefined>;
   } = {}) {
     this.parent = parent;
     this.now = options.now ?? parent?.now ?? Date.now;
@@ -174,9 +198,11 @@ export class PageScope {
     this.preferences = options.preferences ?? parent?.preferences;
     this.lifetime = options.lifetime ?? parent?.lifetime;
     this.activity = options.activity ?? parent?.activity;
+    this.regional = options.regional ?? parent?.regional;
+    this.messages = options.messages ?? parent?.messages;
   }
 
-  child(options: { preferences?: Preferences } = {}): PageScope {
+  child(options: { preferences?: Preferences; regional?: ReadonlySignal<RegionalFormats | undefined>; messages?: ReadonlySignal<Messages | undefined> } = {}): PageScope {
     return new PageScope(this, options);
   }
 

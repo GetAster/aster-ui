@@ -24,6 +24,7 @@
      values reset when the overlay hides, returning the bar to normal flow. */
   aster-title-bar[data-overlay] {
     position: fixed;
+    /* physical: env(titlebar-area-x) is measured from the physical left of the window */
     left: env(titlebar-area-x, 0px);
     top: env(titlebar-area-y, 0px);
     inline-size: env(titlebar-area-width, 100%);

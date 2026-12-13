@@ -1,5 +1,10 @@
 import { STATUS_KINDS, type StatusKind } from "./glyphs.ts";
 import type { PresentationTone } from "../grid/appearance.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+export const STATUS_TEXT = defineMessages("aster.status", {
+  ok: "OK", warning: "Warning", error: "Error", info: "Information", pending: "Pending", unknown: "Unknown",
+});
 
 /** The words that name each status. */
 export type StatusIconLabels = Readonly<Partial<Record<StatusKind, string>>>;
@@ -8,7 +13,8 @@ export type StatusIconLabels = Readonly<Partial<Record<StatusKind, string>>>;
 export type StatusIconSize = "inline" | "control";
 
 export const STATUS_LABEL_DEFAULTS: Readonly<Record<StatusKind, string>> = Object.freeze({
-  ok: "OK", warning: "Warning", error: "Error", info: "Information", pending: "Pending", unknown: "Unknown",
+  ok: STATUS_TEXT.defaults.ok, warning: STATUS_TEXT.defaults.warning, error: STATUS_TEXT.defaults.error,
+  info: STATUS_TEXT.defaults.info, pending: STATUS_TEXT.defaults.pending, unknown: STATUS_TEXT.defaults.unknown,
 });
 
 export const STATUS_TONES: Readonly<Record<StatusKind, PresentationTone>> = Object.freeze({

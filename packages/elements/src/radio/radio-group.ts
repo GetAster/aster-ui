@@ -1,14 +1,21 @@
 import type { Value } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
+import { inlineStep } from "../base/direction.ts";
 import { define, type View } from "../base/element.ts";
+import { messagesOf } from "../messages/messages.ts";
 import { BoundField, type ControlContext } from "../field/bound-field.ts";
 import {
-  radioOptions, validateRadioAppearance, validateRadioChoiceDetails, validateRadioChoices,
+  RADIO_TEXT, radioOptions, validateRadioAppearance, validateRadioChoiceDetails, validateRadioChoices,
   type RadioAppearance, type RadioChoice, type RadioChoiceDetails, type RadioOption,
 } from "./config.ts";
 
-const STEPS: Readonly<Record<string, 1 | -1>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
+/** The step an arrow key takes; left and right follow the reading direction, as native radios do. */
+function stepOf(e: KeyboardEvent): 1 | -1 | 0 {
+  if (e.key === "ArrowDown") return 1;
+  if (e.key === "ArrowUp") return -1;
+  return inlineStep(e.key, e.currentTarget as Element);
+}
 
 /**
  * One of a few values as native radio buttons, each with a label and an
@@ -64,14 +71,14 @@ export class RadioGroup extends BoundField {
   }
 
   #options(meta: ControlContext["meta"], name: string): readonly RadioOption[] {
-    return radioOptions(name, meta?.allowedValues, meta?.nullable === true, this.#choices.value, this.#details.value);
+    return radioOptions(name, meta?.allowedValues, meta?.nullable === true, this.#choices.value, this.#details.value, messagesOf(this));
   }
 
   protected control(c: ControlContext): View {
     const listed = this.#options(c.meta, c.name);
     const current = c.value ?? null;
     const unlisted = current !== null && !listed.some((o) => o.value === current);
-    const options: readonly RadioOption[] = unlisted ? [...listed, { value: current, label: String(current), description: "Not one of the choices", disabled: true, unlisted: true }] : listed;
+    const options: readonly RadioOption[] = unlisted ? [...listed, { value: current, label: String(current), description: RADIO_TEXT.text(this, "notAChoice"), disabled: true, unlisted: true }] : listed;
     const readOnly = c.state.readOnly;
     const locked = !c.state.enabled;
     return html`<div id=${c.id} class="aster-radio-group" role="radiogroup" data-appearance=${this.#appearance.value}
@@ -83,7 +90,7 @@ export class RadioGroup extends BoundField {
       aria-readonly=${readOnly ? "true" : nothing}
       aria-disabled=${locked ? "true" : nothing}
       @keydown=${(e: KeyboardEvent) => {
-        const step = STEPS[e.key];
+        const step = stepOf(e);
         if (readOnly && (step || e.key === " ")) return e.preventDefault();
         if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
         const inputs = [...(e.currentTarget as HTMLElement).querySelectorAll<HTMLInputElement>("input[type=radio]")];

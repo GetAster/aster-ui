@@ -51,8 +51,6 @@ its default runtime in a browser under a URL prefix.
 
 Browser checks cover search, API routes, colour preferences, mobile navigation,
 sidebar scroll retention, highlighted source, embedded examples and return focus.
-Run those suites with `bun run test:e2e tests/e2e/docs.spec.ts
-tests/e2e/explorer.spec.ts tests/e2e/embedded-explorer.spec.ts`.
 
 ## Agent-facing documentation
 

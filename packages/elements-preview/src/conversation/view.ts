@@ -4,7 +4,7 @@ import { effect, untracked, type Signal } from "@preact/signals-core";
 import { html, svg, nothing } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
 import { ConversationSession, type ConversationEntry, type ConversationSessionOptions } from "./session.ts";
-import { composerOptions, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
+import { CONVERSATION_TEXT, composerOptions, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
 
 export interface ConversationPassage {
   readonly scope: string;
@@ -20,7 +20,7 @@ export type ConversationReaderActions = (session: ConversationSession) => readon
 export interface ConversationReadingLocation { readonly entryId?: string; readonly offset: number; readonly following: boolean }
 const messageIcons = {
   copy: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1"/><path d="M10.5 5.5v-3h-8v8h3"/></svg>`,
-  reply: svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6.5 3-4 4 4 4M3 7h5a5 5 0 0 1 5 5v1"/></svg>`,
+  reply: svg`<svg viewBox="0 0 16 16" aria-hidden="true" data-mirror><path d="m6.5 3-4 4 4 4M3 7h5a5 5 0 0 1 5 5v1"/></svg>`,
 };
 interface Anchor { id: string; offset: number; index: number }
 
@@ -117,7 +117,7 @@ export class ConversationPane extends AsterElement {
   }
   receive(entry: ConversationEntry): boolean {
     const accepted = this.#session.peek()?.receive(entry, this.#protectedIds()) ?? false;
-    if (!accepted) { this.#arrivals.value++; this.#status.value = "New activity is available. Use Latest to catch up."; }
+    if (!accepted) { this.#arrivals.value++; this.#status.value = CONVERSATION_TEXT.text(this, "arrivalCatchUp"); }
     return accepted;
   }
   reveal(entryId: string): void {
@@ -130,27 +130,27 @@ export class ConversationPane extends AsterElement {
 
   protected render(): View {
     const session = this.#session.value;
-    if (!session) return html`<p class="ac-empty">Choose a conversation.</p>`;
+    if (!session) return html`<p class="ac-empty">${CONVERSATION_TEXT.text(this, "choose")}</p>`;
     const entries = session.entries.value, busy = session.busy.value;
     const renderer = this.#renderer.value;
-    return html`<header class="ac-pane-header"><div><p class="ac-kicker">Conversation</p><h2>${session.title}</h2></div>${this.#focusEnabled.value ? html`<button class="ac-focus-launch" type="button" aria-haspopup="dialog" aria-label=${`Read ${session.title} in focused reader`} title="Open focused reader" @click=${(event: MouseEvent) => { this.#capture(); this.emit("conversation-focus", { pane: this, opener: event.currentTarget as HTMLElement }); }}>↗</button>` : nothing}</header>
-      <div class="ac-tools"><span>${this.#following.value ? "Following latest" : "Reading history"}</span><div><button type="button" @click=${() => this.#step(-1)} aria-label="Previous message">↑</button><button type="button" @click=${() => this.#step(1)} aria-label="Next message">↓</button><button type="button" @click=${() => this.#latest()}>Latest ↓</button></div></div>
-      <div class="ac-scroll" tabindex="0" role="region" aria-label=${`${session.title}: message history`} aria-busy=${busy !== undefined} @scroll=${() => this.#scroll()} @keydown=${(event: KeyboardEvent) => this.#keys(event)}>
-        <div class="ac-edge"><button type="button" ?disabled=${!!busy || !session.hasOlder.value} @click=${() => this.#older()}>${session.hasOlder.value ? "Load earlier messages" : entries.length ? "Beginning of loaded history" : "No messages loaded"}</button></div>
-        <ol class="ac-entries">${each(entries, entry => entry.id, entry => html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} tabindex="-1" aria-label=${`${entry.author}, ${entry.time}`}><header><strong>${entry.author}</strong><time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">Internal note</span>` : nothing}</header>
-          <div class="ac-message-controls" role="group" aria-label=${`Actions for ${entry.author}’s message`}>
-            <button type="button" aria-label="Copy message" title="Copy message" @click=${() => void this.#copyText(entry.text, "Message copied.")}>${messageIcons.copy}</button>
-            ${!this.#readingOnly.value && this.composer !== false && session.adapter.send && entry.kind !== "event" ? html`<button type="button" aria-label="Reply to conversation" title="Reply to conversation" @click=${() => this.focusComposer()}>${messageIcons.reply}</button>` : nothing}
+    return html`<header class="ac-pane-header"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, "conversation")}</p><h2>${session.title}</h2></div>${this.#focusEnabled.value ? html`<button class="ac-focus-launch" type="button" aria-haspopup="dialog" aria-label=${CONVERSATION_TEXT.text(this, "readFocused", { title: session.title })} title=${CONVERSATION_TEXT.text(this, "openFocused")} @click=${(event: MouseEvent) => { this.#capture(); this.emit("conversation-focus", { pane: this, opener: event.currentTarget as HTMLElement }); }}>↗</button>` : nothing}</header>
+      <div class="ac-tools"><span>${CONVERSATION_TEXT.text(this, this.#following.value ? "following" : "reading")}</span><div><button type="button" @click=${() => this.#step(-1)} aria-label=${CONVERSATION_TEXT.text(this, "previous")}>↑</button><button type="button" @click=${() => this.#step(1)} aria-label=${CONVERSATION_TEXT.text(this, "next")}>↓</button><button type="button" @click=${() => this.#latest()}>${CONVERSATION_TEXT.text(this, "latest")}</button></div></div>
+      <div class="ac-scroll" tabindex="0" role="region" aria-label=${CONVERSATION_TEXT.text(this, "history", { title: session.title })} aria-busy=${busy !== undefined} @scroll=${() => this.#scroll()} @keydown=${(event: KeyboardEvent) => this.#keys(event)}>
+        <div class="ac-edge"><button type="button" ?disabled=${!!busy || !session.hasOlder.value} @click=${() => this.#older()}>${CONVERSATION_TEXT.text(this, session.hasOlder.value ? "loadEarlier" : entries.length ? "beginning" : "noneLoaded")}</button></div>
+        <ol class="ac-entries">${each(entries, entry => entry.id, entry => html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} tabindex="-1" aria-label=${`${entry.author}, ${entry.time}`}><header><strong>${entry.author}</strong><time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</header>
+          <div class="ac-message-controls" role="group" aria-label=${CONVERSATION_TEXT.text(this, "entryActions", { author: entry.author })}>
+            <button type="button" aria-label=${CONVERSATION_TEXT.text(this, "copyMessage")} title=${CONVERSATION_TEXT.text(this, "copyMessage")} @click=${() => void this.#copyText(entry.text, CONVERSATION_TEXT.text(this, "messageCopied"))}>${messageIcons.copy}</button>
+            ${!this.#readingOnly.value && this.composer !== false && session.adapter.send && entry.kind !== "event" ? html`<button type="button" aria-label=${CONVERSATION_TEXT.text(this, "replyToConversation")} title=${CONVERSATION_TEXT.text(this, "replyToConversation")} @click=${() => this.focusComposer()}>${messageIcons.reply}</button>` : nothing}
           </div>
           ${renderer ? renderer(entry) : entry.format === "markdown"
             ? html`<aster-conversation-markdown .text=${entry.text} .attachments=${this.composer ? this.composer.attachments : undefined}></aster-conversation-markdown>`
             : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
-          <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>Read discussion →</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
+          <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>${CONVERSATION_TEXT.text(this, "readDiscussion")}</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
         </article></li>`)}</ol>
-        ${!entries.length && !busy && !session.error.value ? html`<p class="ac-empty">No messages in this conversation.</p>` : nothing}
-        ${session.hasNewer.value ? html`<div class="ac-edge"><button type="button" ?disabled=${!!busy} @click=${() => this.#newer()}>Load newer messages</button></div>` : nothing}
+        ${!entries.length && !busy && !session.error.value ? html`<p class="ac-empty">${CONVERSATION_TEXT.text(this, "empty")}</p>` : nothing}
+        ${session.hasNewer.value ? html`<div class="ac-edge"><button type="button" ?disabled=${!!busy} @click=${() => this.#newer()}>${CONVERSATION_TEXT.text(this, "loadNewer")}</button></div>` : nothing}
       </div>
-      <div class="ac-feedback"><aster-progress-status .busy=${!!busy} .error=${session.error.value} .pendingText=${busy === "older" ? "Loading earlier history…" : "Loading conversation…"} .completeText=${"History updated"} .reserveSpace=${true}></aster-progress-status>${session.error.value ? html`<button type="button" @click=${() => session.retry(this.#protectedIds())}>Retry history</button>` : nothing}${this.#arrivals.value ? html`<button type="button" @click=${() => this.#latest()}>${this.#arrivals.value} new ${this.#arrivals.value === 1 ? "message" : "messages"} · View latest ↓</button>` : nothing}${this.#selection.value && this.#passages.value ? html`<div class="ac-selection"><span>Text selected</span><button type="button" aria-haspopup="menu" @click=${(event: MouseEvent) => this.#showSelectionMenu(event.currentTarget as HTMLElement)}>Selection actions</button><button type="button" aria-label="Dismiss passage action" @click=${() => { this.#selection.value = undefined; }}>×</button></div>` : nothing}</div>
+      <div class="ac-feedback"><aster-progress-status .busy=${!!busy} .error=${session.error.value} .pendingText=${CONVERSATION_TEXT.text(this, busy === "older" ? "loadingEarlier" : "loadingConversation")} .completeText=${CONVERSATION_TEXT.text(this, "historyUpdated")} .reserveSpace=${true}></aster-progress-status>${session.error.value ? html`<button type="button" @click=${() => session.retry(this.#protectedIds())}>${CONVERSATION_TEXT.text(this, "retryHistory")}</button>` : nothing}${this.#arrivals.value ? html`<button type="button" @click=${() => this.#latest()}>${CONVERSATION_TEXT.text(this, this.#arrivals.value === 1 ? "newOne" : "newMany", { count: this.#arrivals.value })}</button>` : nothing}${this.#selection.value && this.#passages.value ? html`<div class="ac-selection"><span>${CONVERSATION_TEXT.text(this, "textSelected")}</span><button type="button" aria-haspopup="menu" @click=${(event: MouseEvent) => this.#showSelectionMenu(event.currentTarget as HTMLElement)}>${CONVERSATION_TEXT.text(this, "selectionActions")}</button><button type="button" aria-label=${CONVERSATION_TEXT.text(this, "dismissPassage")} @click=${() => { this.#selection.value = undefined; }}>×</button></div>` : nothing}</div>
       ${this.#readingOnly.value || this.composer === false ? nothing : this.#compose(session, this.composer)}
       <span class="ac-sr" role="status" aria-live="polite">${this.#status.value}</span><aster-menu class="ac-selection-menu"></aster-menu>`;
   }
@@ -160,7 +160,7 @@ export class ConversationPane extends AsterElement {
     const markdown = session.draftFormat === "markdown";
     const secondary = options?.secondaryAction;
     const actionError = secondary?.error.value;
-    const label = options?.draftLabel ?? `Reply to ${session.title}`;
+    const label = options?.draftLabel ?? CONVERSATION_TEXT.text(this, "replyTo", { title: session.title });
     const shortcuts = {
       capture: true,
       handleEvent: (event: KeyboardEvent) => {
@@ -173,7 +173,7 @@ export class ConversationPane extends AsterElement {
     };
     const actions = html`
       ${expanded ? html`<aster-button class="ac-compose-expand" .size=${"sm"} .labelled=${false}
-        .label=${"Open focused composer"} .popup=${"dialog"} .icon=${expandComposerIcon}
+        .label=${CONVERSATION_TEXT.text(this, "openComposer")} .popup=${"dialog"} .icon=${expandComposerIcon}
         @click=${(event: MouseEvent) => this.emit("conversation-focus", {
           pane: this, opener: event.currentTarget as HTMLElement, composing: true,
         })}></aster-button>` : nothing}
@@ -181,7 +181,7 @@ export class ConversationPane extends AsterElement {
         .reason=${secondary.reason.value} .disabled=${session.sending.value}
         @click=${() => void secondary.execute().catch(() => {})}></aster-button>` : nothing}
       <aster-button .type=${"submit"} .tone=${"primary"} .size=${"sm"}
-        .label=${session.sending.value ? "Sending…" : options?.sendLabel ?? "Send reply ↗"}
+        .label=${session.sending.value ? CONVERSATION_TEXT.text(this, "sending") : options?.sendLabel ?? CONVERSATION_TEXT.text(this, "send")}
         .disabled=${!session.adapter.send || session.sending.value || !session.draft.value.trim()}></aster-button>`;
     return html`<form class="ac-composer" data-tone=${options?.tone ?? nothing} @submit=${(event: Event) => { event.preventDefault(); void this.#send(); }}
       @keydown=${options || markdown ? shortcuts : nothing}>
@@ -189,8 +189,8 @@ export class ConversationPane extends AsterElement {
         : html`${keyed(session, keyed(label, html`<label><span class="ac-compose-label">${label}</span><span class="ac-compose-editor"><textarea aria-label=${label} rows="2"
           .value=${session.draft.value} @input=${(event: Event) => { session.draft.value = (event.target as HTMLTextAreaElement).value; }}></textarea></span></label>`))}
           <footer><div class="ac-compose-actions">${actions}</div></footer>`}
-      ${actionError !== undefined ? html`<p role="alert" class="ac-error">${actionError instanceof Error ? actionError.message : "The action could not be completed."}</p>` : nothing}
-      ${session.sendError.value ? html`<p role="alert" class="ac-error">${session.sendError.value} Your draft is retained.</p>` : nothing}
+      ${actionError !== undefined ? html`<p role="alert" class="ac-error">${actionError instanceof Error ? actionError.message : CONVERSATION_TEXT.text(this, "actionFailed")}</p>` : nothing}
+      ${session.sendError.value ? html`<p role="alert" class="ac-error">${CONVERSATION_TEXT.text(this, "draftRetained", { error: session.sendError.value })}</p>` : nothing}
     </form>`;
   }
 
@@ -207,7 +207,7 @@ export class ConversationPane extends AsterElement {
       const lastOrder = this.#previous.at(-1)?.order;
       const arrivals = lastOrder === undefined ? 0 : entries.filter(entry => !previousIds.has(entry.id) && entry.order > lastOrder).length;
       if (arrivals && !this.#following.peek() && session.updateKind === "receive") {
-        this.#arrivals.value += arrivals; this.#status.value = "New activity is available. Your reading position is unchanged.";
+        this.#arrivals.value += arrivals; this.#status.value = CONVERSATION_TEXT.text(this, "arrivalKept");
       }
       this.#previous = entries;
     }
@@ -232,7 +232,7 @@ export class ConversationPane extends AsterElement {
       if (!article) {
         const lostFocus = this.#focusedId === this.#anchor.id;
         article = this.#article(this.#ids[Math.min(this.#anchor.index, this.#ids.length - 1)] ?? "");
-        if (article) { this.#anchor = { ...this.#anchor, id: article.dataset["entry"]! }; this.#status.value = "The previous message is unavailable. Showing a nearby message."; if (lostFocus) article.focus({ preventScroll: true }); }
+        if (article) { this.#anchor = { ...this.#anchor, id: article.dataset["entry"]! }; this.#status.value = CONVERSATION_TEXT.text(this, "previousGone"); if (lostFocus) article.focus({ preventScroll: true }); }
       }
       if (article) this.#setScroll(scroller.scrollTop + article.getBoundingClientRect().top - scroller.getBoundingClientRect().top - this.#anchor.offset);
     }
@@ -283,7 +283,7 @@ export class ConversationPane extends AsterElement {
   }
   async #send(): Promise<void> {
     const session = this.#session.peek();
-    if (session && await session.send(() => this.#protectedIds())) { this.#status.value = "Reply sent."; if (session.hasNewer.peek()) this.#arrivals.value++; }
+    if (session && await session.send(() => this.#protectedIds())) { this.#status.value = CONVERSATION_TEXT.text(this, "replySent"); if (session.hasNewer.peek()) this.#arrivals.value++; }
   }
   #step(direction: number): void {
     const active = document.activeElement?.closest<HTMLElement>("article[data-entry]")?.dataset["entry"] ?? this.#selectedTarget ?? this.#anchor?.id;
@@ -330,18 +330,18 @@ export class ConversationPane extends AsterElement {
     if (!passage || !menu) return;
     const restore = () => { if (range?.startContainer.isConnected) { const selection = getSelection(); selection?.removeAllRanges(); selection?.addRange(range); } };
     const items = [
-      { label: "Copy", run: () => { restore(); void this.#copyText(passage.exact, "Selected text copied."); } },
-      { label: "Discuss passage…", run: () => { restore(); this.#requestPassage(passage); } },
+      { label: CONVERSATION_TEXT.text(this, "copy"), run: () => { restore(); void this.#copyText(passage.exact, CONVERSATION_TEXT.text(this, "selectedCopied")); } },
+      { label: CONVERSATION_TEXT.text(this, "discussPassage"), run: () => { restore(); this.#requestPassage(passage); } },
     ];
     const opener = this.#article(passage.entry.id) ?? this.#scroller ?? null;
-    if (anchor instanceof HTMLElement) menu.openFrom(anchor, items, "Selected text", opener ?? anchor);
-    else menu.openAt(anchor, items, "Selected text", opener);
+    if (anchor instanceof HTMLElement) menu.openFrom(anchor, items, CONVERSATION_TEXT.text(this, "selectedText"), opener ?? anchor);
+    else menu.openAt(anchor, items, CONVERSATION_TEXT.text(this, "selectedText"), opener);
   }
   async #copyText(text: string, confirmation: string): Promise<void> {
     try {
       if (!navigator.clipboard) throw new Error("Clipboard unavailable");
       await navigator.clipboard.writeText(text); this.#status.value = confirmation;
-    } catch { this.#status.value = "Copy unavailable. Select the message text and use your browser’s copy shortcut."; }
+    } catch { this.#status.value = CONVERSATION_TEXT.text(this, "copyUnavailable"); }
   }
 }
 define("aster-conversation-pane", ConversationPane);
@@ -506,10 +506,10 @@ export class ConversationReader extends AsterElement {
       .readingOnly=${composing && focused === value} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>`;
     return html`<div class="ac-reader" ?data-context=${!!active}>
       ${session ? pane(session, true) : nothing}
-      <section class="ac-context" ?hidden=${!active} aria-label="Focused discussion"><div class="ac-return"><button type="button" @click=${() => this.returnToSource()}>← ${trail.length > 1 ? "Return to source discussion" : "Return to reading position"}</button><button type="button" aria-label="Return from discussion" @click=${() => this.returnToSource()}>×</button></div>${each(this.#contexts.value, item => item.key, item => pane(item.session, false))}</section>
-    </div><div class="ac-reader-feedback"><aster-progress-status .busy=${this.#busy.value} .error=${this.#error.value} .pendingText=${"Opening discussion…"} .completeText=${"Discussion opened"} .reserveSpace=${false}></aster-progress-status></div>
-    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()} @keydown=${this.#focusKeys}><header class="ac-focus-toolbar"><div><p class="ac-kicker">${composing ? "Focused reply" : "Focused reading"}</p><h2 id=${this.#readerTitleId}>${focused?.title ?? "Conversation"}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${"Reader actions"}></aster-command-bar><button type="button" class="ac-reader-close" aria-label="Close focused reader" title="Close focused reader (Escape)" @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value}
-      .readingOnly=${!composing} .focusEnabled=${false} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">Escape to return</footer></dialog>`;
+      <section class="ac-context" ?hidden=${!active} aria-label=${CONVERSATION_TEXT.text(this, "focusedDiscussion")}><div class="ac-return"><button type="button" @click=${() => this.returnToSource()}>← ${CONVERSATION_TEXT.text(this, trail.length > 1 ? "returnSource" : "returnReading")}</button><button type="button" aria-label=${CONVERSATION_TEXT.text(this, "returnFromDiscussion")} @click=${() => this.returnToSource()}>×</button></div>${each(this.#contexts.value, item => item.key, item => pane(item.session, false))}</section>
+    </div><div class="ac-reader-feedback"><aster-progress-status .busy=${this.#busy.value} .error=${this.#error.value} .pendingText=${CONVERSATION_TEXT.text(this, "opening")} .completeText=${CONVERSATION_TEXT.text(this, "opened")} .reserveSpace=${false}></aster-progress-status></div>
+    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()} @keydown=${this.#focusKeys}><header class="ac-focus-toolbar"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, composing ? "focusedReply" : "focusedReading")}</p><h2 id=${this.#readerTitleId}>${focused?.title ?? CONVERSATION_TEXT.text(this, "conversation")}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${CONVERSATION_TEXT.text(this, "readerActions")}></aster-command-bar><button type="button" class="ac-reader-close" aria-label=${CONVERSATION_TEXT.text(this, "closeReader")} title=${CONVERSATION_TEXT.text(this, "closeReaderEscape")} @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value}
+      .readingOnly=${!composing} .focusEnabled=${false} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">${CONVERSATION_TEXT.text(this, "escapeReturn")}</footer></dialog>`;
   }
   protected override updated(): void {
     if (this.#root !== this.#session.peek()) this.#root = this.#session.peek();
@@ -526,13 +526,13 @@ export class ConversationReader extends AsterElement {
     const request = new AbortController(), generation = ++this.#generation;
     this.#request = request; this.#busy.value = true; this.#error.value = undefined;
     try {
-      if (creates && this.#contexts.peek().length >= 8) throw new Error("Eight discussions are retained. Leave this workspace before creating another discussion.");
+      if (creates && this.#contexts.peek().length >= 8) throw new Error(CONVERSATION_TEXT.text(this, "limitCreate"));
       const options = await provider(request.signal);
       if (!options || request.signal.aborted || generation !== this.#generation || !this.isConnected) return;
-      if (options.scope === this.#session.peek()?.scope || this.#trail.peek().includes(options.scope)) throw new Error("This discussion is already open. Use Return to go back to it.");
+      if (options.scope === this.#session.peek()?.scope || this.#trail.peek().includes(options.scope)) throw new Error(CONVERSATION_TEXT.text(this, "alreadyOpen"));
       let context = this.#contexts.peek().find(item => item.key === options.scope);
       if (!context) {
-        if (this.#contexts.peek().length >= 8) throw new Error("Eight discussions are retained. Reuse an open discussion or leave this workspace before opening more.");
+        if (this.#contexts.peek().length >= 8) throw new Error(CONVERSATION_TEXT.text(this, "limitOpen"));
         context = { key: options.scope, session: new ConversationSession(options) };
         this.#contexts.value = [...this.#contexts.peek(), context];
       }
@@ -540,7 +540,7 @@ export class ConversationReader extends AsterElement {
       if (!context.session.entries.peek().length) void context.session.open();
       requestAnimationFrame(() => { if (generation === this.#generation) this.#activePane()?.focusReading(); });
     } catch (error) {
-      if (!request.signal.aborted && generation === this.#generation) this.#error.value = error instanceof Error ? error.message : "The discussion could not be opened.";
+      if (!request.signal.aborted && generation === this.#generation) this.#error.value = error instanceof Error ? error.message : CONVERSATION_TEXT.text(this, "openFailed");
     } finally { if (generation === this.#generation) { this.#busy.value = false; this.#request = undefined; } }
   }
   #activePane(): ConversationPane | undefined { return [...this.querySelectorAll<ConversationPane>("aster-conversation-pane")].find(pane => pane.session?.scope === this.#trail.peek().at(-1)); }

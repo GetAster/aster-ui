@@ -1,14 +1,17 @@
 import "../select/choice-element.ts";
 import { styles } from "../base/styles.ts";
 import { holds, pressDrag } from "../base/drag.ts";
+import { inlineStep } from "../base/direction.ts";
 import { validateFieldSelectionChrome, type FieldSelectionChrome } from "./config.ts";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
+import { FIELD_SELECTION_TEXT } from "./text.ts";
+import { messagesOf } from "../messages/messages.ts";
 import { FieldSelectionModel, type FieldSelectionFilter, type FieldSelectionOffered, type FieldSelectionPolicy, type FieldSelectionRelationships, type FieldSelectionRow, type FieldSelectionSource } from "./model.ts";
 
 const GRIP = html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3h.01M11 3h.01M5 8h.01M11 8h.01M5 13h.01M11 13h.01"/></svg>`;
-const CHEVRON = html`<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.8 2 6.8 5l-3 3"/></svg>`;
+const CHEVRON = html`<svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M3.8 2 6.8 5l-3 3"/></svg>`;
 
 /**
  * A searchable tree of fields. Ticking a field keeps it where it is in its
@@ -19,7 +22,7 @@ export class FieldSelection extends AsterElement {
   readonly #model = this.prop(new FieldSelectionModel());
   readonly #chrome = this.prop<Readonly<FieldSelectionChrome>>({});
   readonly #active = this.prop<string | undefined>(undefined);
-  readonly #label = this.prop("Fields");
+  readonly #label = this.prop<string | undefined>(undefined);
   readonly #drop = this.prop<{ path: string; before: string | undefined } | undefined>(undefined);
   readonly #said = this.prop("");
   readonly #id = uid("aster-field-selection");
@@ -45,7 +48,7 @@ export class FieldSelection extends AsterElement {
   /** `{ search?, filter? }`: hide the search box or the All / Direct / Related choice. */
   get chrome(): Readonly<FieldSelectionChrome> { return this.#chrome.value; }
   set chrome(value: Readonly<FieldSelectionChrome>) { this.#chrome.value = validateFieldSelectionChrome(value); }
-  get label(): string { return this.#label.value; }
+  get label(): string { return this.#label.value ?? FIELD_SELECTION_TEXT.text(this, "label"); }
   set label(value: string) { this.#label.value = value; }
 
   /** Focuses the search box, or the tree when search is hidden. */
@@ -55,6 +58,8 @@ export class FieldSelection extends AsterElement {
 
   protected render(): View {
     const model = this.model;
+    model.messages = messagesOf(this);
+    const text = (key: Parameters<typeof FIELD_SELECTION_TEXT.text>[1], params?: Parameters<typeof FIELD_SELECTION_TEXT.text>[2]) => FIELD_SELECTION_TEXT.text(this, key, params);
     const label = this.label;
     const chrome = this.chrome;
     const selected = model.value;
@@ -100,7 +105,7 @@ export class FieldSelection extends AsterElement {
     };
     const said = (path: string) => {
       const group = model.group(path);
-      this.#said.value = `${model.selected.find(field => field.path === path)?.label ?? path}, ${group.indexOf(path) + 1} of ${group.length}`;
+      this.#said.value = text("position", { label: model.selected.find(field => field.path === path)?.label ?? path, position: group.indexOf(path) + 1, total: group.length });
     };
     const move = (row: FieldSelectionRow, direction: -1 | 1) => {
       const changed = model.move(row.path, direction);
@@ -121,7 +126,7 @@ export class FieldSelection extends AsterElement {
       let after: string | undefined;
       let outside = false;
       pressDrag(event, { distance: 4, vertical: true, capture: event.currentTarget as HTMLElement, escape: true }, {
-        lift: () => { this.#active.value = row.path; this.#said.value = `Picked up ${row.label}`; },
+        lift: () => { this.#active.value = row.path; this.#said.value = text("pickedUp", { label: row.label }); },
         move: (x, y) => {
           // Only shown neighbours count; the drop lands next to one of them by identity.
           const shown = others.filter(path => line(path));
@@ -136,7 +141,7 @@ export class FieldSelection extends AsterElement {
           this.#drop.value = undefined;
           const index = before !== undefined ? others.indexOf(before) : after !== undefined ? others.indexOf(after) + 1 : -1;
           if (dropped && !outside && index >= 0 && model.moveTo(row.path, index)) { said(row.path); notify(true); }
-          else this.#said.value = `${row.label} not moved`;
+          else this.#said.value = text("notMoved", { label: row.label });
         },
       });
     };
@@ -146,7 +151,7 @@ export class FieldSelection extends AsterElement {
       const chosen = !row.branch && selected.includes(row.path);
       const moveRefusal = chosen ? model.policy[row.path]?.move : undefined;
       // While a search or filter hides rows, moves wait; the handle says why without adding text to every row.
-      const waiting = chosen && moveRefusal === undefined && (model.search.trim() !== "" || model.filter !== "all") ? "Clear the search and show all fields to reorder." : undefined;
+      const waiting = chosen && moveRefusal === undefined && (model.search.trim() !== "" || model.filter !== "all") ? text("clearSearchToReorder") : undefined;
       const position = positions.get(row.path)!;
       const count = row.branch ? row.selectedCount : row.attached?.selectedCount ?? 0;
       const children = expanded(row) ? groups.get(row.path) ?? [] : [];
@@ -159,7 +164,7 @@ export class FieldSelection extends AsterElement {
         aria-checked=${row.branch ? nothing : String(chosen)}
         aria-disabled=${inert ? "true" : nothing}
         aria-keyshortcuts=${chosen ? "Alt+ArrowUp Alt+ArrowDown" : nothing}
-        aria-label=${count ? `${row.label}, ${count} selected` : row.label} title=${row.label} ?data-active=${active?.path === row.path}
+        aria-label=${count ? text("labelSelected", { label: row.label, count }) : row.label} title=${row.label} ?data-active=${active?.path === row.path}
         ?data-dragging=${drop?.path === row.path} ?data-drop-before=${drop?.before === row.path}
         aria-describedby=${describedBy || nothing}>
         <div class="aster-field-selection-row" ${styles({ "--aster-field-depth": row.depth })}
@@ -171,18 +176,18 @@ export class FieldSelection extends AsterElement {
           }}>
           ${row.branch ? html`<span class="aster-field-selection-handle-space" aria-hidden="true"></span>` : chosen
             ? html`<span class="aster-field-selection-handle" aria-hidden="true" ?data-disabled=${moveRefusal !== undefined || waiting !== undefined}
-                title=${moveRefusal ?? waiting ?? "Drag to move; Alt+Up or Alt+Down to reorder"}
+                title=${moveRefusal ?? waiting ?? text("dragHint")}
                 @pointerdown=${(event: PointerEvent) => { tree()?.focus({ preventScroll: true }); if (moveRefusal === undefined && waiting === undefined) drag(event, row); }}>${GRIP}</span>`
             : html`<span class="aster-field-selection-handle-space" aria-hidden="true"></span>`}
           ${row.branch ? html`<span class="aster-field-selection-chevron" aria-hidden="true">${CHEVRON}</span>`
             : row.attached ? html`<span class="aster-field-selection-chevron aster-field-selection-expand" aria-hidden="true"
-                title=${`${row.attached.expanded ? "Hide" : "Show"} related fields`}
+                title=${text(row.attached.expanded ? "hideRelated" : "showRelated")}
                 @click=${() => { this.#active.value = row.path; toggle(row); }}>${CHEVRON}</span>`
             : html`<span class="aster-field-selection-chevron" aria-hidden="true"></span>`}
           ${row.branch ? html`<span class="aster-field-selection-branch">
             <span class="aster-field-selection-name">${row.localLabel}</span>
-            <span class="aster-field-selection-hint">${row.collection ? "To many" : "To one"}</span>
-            ${row.selectedCount ? html`<span class="aster-field-selection-count">${row.selectedCount} selected</span>` : nothing}
+            <span class="aster-field-selection-hint">${text(row.collection ? "toMany" : "toOne")}</span>
+            ${row.selectedCount ? html`<span class="aster-field-selection-count">${text("selectedCount", { count: row.selectedCount })}</span>` : nothing}
           </span>` : html`<label><input type="checkbox" tabindex="-1" aria-hidden="true" aria-label=${row.label}
               .checked=${chosen} ?disabled=${reason !== undefined}
               @focus=${() => tree()?.focus({ preventScroll: true })}
@@ -195,7 +200,7 @@ export class FieldSelection extends AsterElement {
                 notify(changed);
               }}>
             <span class="aster-field-selection-name">${row.localLabel}</span></label>
-            ${row.attached?.selectedCount ? html`<span class="aster-field-selection-count">${row.attached.selectedCount} selected</span>` : nothing}`}
+            ${row.attached?.selectedCount ? html`<span class="aster-field-selection-count">${text("selectedCount", { count: row.attached.selectedCount })}</span>` : nothing}`}
           ${reason !== undefined ? html`<small id=${reasonId(row.path, "available")}>${reason}</small>` : nothing}
           ${moveRefusal !== undefined ? html`<small id=${reasonId(row.path, "move")}>${moveRefusal}</small>` : nothing}
         </div>
@@ -206,13 +211,13 @@ export class FieldSelection extends AsterElement {
     return html`<section class="aster-field-selection" aria-labelledby=${`${this.#id}-title`}>
       <h3 id=${`${this.#id}-title`}>${label}</h3>
       ${search || chrome.filter !== false ? html`<div class="aster-field-selection-tools">
-        ${search ? html`<label>Search fields<input type="search" .value=${live(model.search)}
+        ${search ? html`<label>${text("searchFields")}<input type="search" .value=${live(model.search)}
           @input=${(event: Event) => { model.search = (event.target as HTMLInputElement).value; }}></label>` : nothing}
-        ${chrome.filter !== false ? html`<div class="aster-field-selection-filter"><span>Show</span><aster-choice .label=${"Show"} .value=${model.filter}
-          .options=${[{ value: "all", label: "All fields" }, { value: "direct", label: "Direct fields" }, { value: "related", label: "Related fields" }]}
+        ${chrome.filter !== false ? html`<div class="aster-field-selection-filter"><span>${text("show")}</span><aster-choice .label=${text("show")} .value=${model.filter}
+          .options=${[{ value: "all", label: text("allFields") }, { value: "direct", label: text("directFields") }, { value: "related", label: text("relatedFields") }]}
           @change=${(event: CustomEvent<FieldSelectionFilter>) => { event.stopPropagation(); model.filter = event.detail; }}></aster-choice></div>` : nothing}
       </div>` : nothing}
-      ${search ? html`<p class="aster-field-selection-hint">Expand relationships to find their fields. Search includes expanded relationships.</p>` : nothing}
+      ${search ? html`<p class="aster-field-selection-hint">${text("expandHint")}</p>` : nothing}
       <ul class="aster-field-selection-available" role="tree" tabindex=${rows.length ? 0 : -1} aria-labelledby=${`${this.#id}-title`}
         aria-multiselectable="true" aria-activedescendant=${active ? rowId(active.path) : nothing} ?data-drop-end=${drop !== undefined && drop.before === undefined}
         @keydown=${(event: KeyboardEvent) => {
@@ -229,18 +234,15 @@ export class FieldSelection extends AsterElement {
             case "Home": event.preventDefault(); moveTo(0); break;
             case "End": event.preventDefault(); moveTo(rows.length - 1); break;
             case "ArrowRight":
+            case "ArrowLeft":
               event.preventDefault();
-              if (expandable(active)) {
+              if (inlineStep(event.key, event.currentTarget as Element) === 1) {
+                if (!expandable(active)) break;
                 if (!expanded(active)) toggle(active);
                 else if (parent(rows[index + 1])?.path === active.path) moveTo(index + 1);
-              }
-              break;
-            case "ArrowLeft": {
-              event.preventDefault();
-              if (expandable(active) && expanded(active)) toggle(active);
+              } else if (expandable(active) && expanded(active)) toggle(active);
               else { const ancestor = parent(active); if (ancestor) moveTo(rows.indexOf(ancestor)); }
               break;
-            }
             case " ":
               event.preventDefault();
               if (!active.branch) notify(model.select(active.path, !selected.includes(active.path)));
@@ -252,7 +254,7 @@ export class FieldSelection extends AsterElement {
         }}>
         ${each(groups.get("") ?? [], (row) => row.path, (row) => item(row))}
       </ul>
-      ${rows.length ? nothing : html`<p class="aster-field-selection-hint">No available fields match.</p>`}
+      ${rows.length ? nothing : html`<p class="aster-field-selection-hint">${text("noMatch")}</p>`}
       <span class="aster-sr-only" role="status">${this.#said.value}</span>
     </section>`;
   }

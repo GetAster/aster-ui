@@ -8,3 +8,12 @@ are supplied in packages/mock/wasm/; packages include those notices when shipped
 
 Geist and IBM Plex Mono fonts retain their SIL Open Font License notices.
 ECharts is an optional separately loaded third-party runtime.
+
+The Mail showcase contains a curated adaptation of Sinabis GmbH's
+Sinabis Oil – Synthetic Email Dataset (1k Emails), licensed under CC BY 4.0.
+Source: https://huggingface.co/datasets/sinabis-group/sinabis-1k-synthetic-emails/tree/cb5225000e9afc08dbca839f7ecd768178be4ba8
+License: https://creativecommons.org/licenses/by/4.0/
+The adaptation selects conversations, changes the mailbox owner's identity
+and address domains, shortens quotations, and assigns folders and read state.
+The North Dock opening conversation and the Arabic and Hebrew threads were
+written for the showcase.

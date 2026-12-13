@@ -34,6 +34,12 @@ stop to the normal Tab order.
 form state. Call `focus()` to move focus to the editor. Editing is available
 once the engine has loaded.
 
+Set `settings.direction` to `"auto"` to follow the first strong directional
+character in the editable text, or to `"ltr"` or `"rtl"` when the document
+direction is known. Leaving it unset inherits direction from the page.
+This setting applies to the editable content. The formatting toolbar
+and dialogs follow the surrounding interface, and the saved HTML is unchanged.
+
 For a Form field, use its `control` callback. The Form keeps the label, hint,
 validation and save behavior.
 

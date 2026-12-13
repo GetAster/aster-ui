@@ -1,3 +1,5 @@
+@import "../shared/navigation/appearance.css";
+
 @layer app {
   body { overflow: hidden; }
   aster-demo { display: contents; }
@@ -23,15 +25,6 @@
   /* The name gets its own line, so it shows in full; the switches sit under it. */
   .sidebar footer { flex-wrap: wrap; row-gap: 4px; }
   .sidebar footer > span { flex: 1 0 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 6px; }
-  /* The lamp: the one theatrical control. */
-  .bulb { position: relative; width: 16px; height: 16px; }
-  .bulb svg { position: relative; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
-  .bulb::before {
-    content: ""; position: absolute; inset: -5px; border-radius: 50%;
-    background: radial-gradient(circle, var(--aster-lamp-bulb), transparent 65%);
-    opacity: var(--aster-glow); transition: opacity 400ms;
-  }
-  :root[data-scheme="dark"] .bulb::before { opacity: 0; }
 
   /* ── main ── */
   main { display: grid; grid-template-rows: auto auto 1fr; min-width: 0; min-height: 0; }

@@ -2,6 +2,14 @@ import type { DataContext, KeyText } from "@getaster/data";
 import { ODataError } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SWITCH_TEXT = defineMessages("aster.switch", {
+  on: "On",
+  off: "Off",
+  failedOn: "Couldn’t turn this on: {detail} It’s back as it was.",
+  failedOff: "Couldn’t turn this off: {detail} It’s back as it was.",
+});
 
 export interface SwitchBinding {
   readonly ctx: DataContext;
@@ -27,7 +35,7 @@ export class Switch extends AsterElement {
   readonly #binding = this.prop<SwitchBinding | undefined>(undefined);
   readonly #label = this.prop("");
   readonly #pending = this.prop<boolean | undefined>(undefined);
-  readonly #error = this.prop<string | undefined>(undefined);
+  readonly #error = this.prop<{ readonly on: boolean; readonly detail: string } | undefined>(undefined);
   readonly #disabled = this.prop(false);
   readonly #readOnly = this.prop(false);
   readonly #onLabel = this.prop<string | undefined>(undefined);
@@ -91,7 +99,7 @@ export class Switch extends AsterElement {
     const label = this.#label.value || (b ? b.ctx.schema.set(b.set).type.field(b.field)?.title || b.field : "");
     const error = this.#error.value;
     const labelled = this.#onLabel.value !== undefined || this.#offLabel.value !== undefined;
-    const stateText = labelled ? (on ? this.#onLabel.value ?? "On" : this.#offLabel.value ?? "Off") : undefined;
+    const stateText = labelled ? (on ? this.#onLabel.value ?? SWITCH_TEXT.text(this, "on") : this.#offLabel.value ?? SWITCH_TEXT.text(this, "off")) : undefined;
     const stateId = stateText === undefined ? undefined : `${this.#id}-state`;
     const describedBy = [stateId ?? "", error ? `${this.#id}-error` : ""].filter(Boolean).join(" ") || undefined;
     return html`<div class="aster-switch-row" data-click
@@ -109,7 +117,7 @@ export class Switch extends AsterElement {
             @click=${() => this.#toggle(!on)}></button>
         </span>
       </div>
-      ${error ? html`<p class="aster-error" id=${`${this.#id}-error`} role="alert">${error}</p>` : nothing}`;
+      ${error ? html`<p class="aster-error" id=${`${this.#id}-error`} role="alert">${SWITCH_TEXT.text(this, error.on ? "failedOn" : "failedOff", { detail: error.detail })}</p>` : nothing}`;
   }
 
   #rowClick(e: MouseEvent): void {
@@ -131,8 +139,7 @@ export class Switch extends AsterElement {
     try {
       await b.ctx.update(b.set, b.key, { [b.field]: to }, this);
     } catch (e) {
-      const what = to ? "turn this on" : "turn this off";
-      this.#error.value = `Couldn’t ${what}: ${e instanceof ODataError ? e.message : String(e)} It’s back as it was.`;
+      this.#error.value = { on: to, detail: e instanceof ODataError ? e.message : String(e) };
     } finally {
       this.#pending.value = undefined;
     }

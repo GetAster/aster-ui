@@ -1,11 +1,17 @@
 import { signal, untracked, type Signal } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
 import { Preferences } from "@getaster/data";
+import { inlineStep } from "../base/direction.ts";
 import { each, uid, type View } from "../base/element.ts";
 import { preferencesOf } from "../preferences/scope.ts";
 import "../caret/caret-group.ts";
 import { defineElement, elementProperty } from "../composition/element.ts";
 import { compositeTypes as t } from "../composition/contracts.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const SIDEBAR_TEXT = defineMessages("aster.sidebar", {
+  name: "Navigation",
+});
 
 export interface SidebarItem {
   readonly id: string;
@@ -128,7 +134,8 @@ export const Sidebar = defineElement({
     persist: elementProperty(t.string, () => "", "Name under which this viewer's folded groups are kept in the preferences"),
     preferences: elementProperty(t.optional(t.instance(Preferences)), () => undefined, "Where `persist` keeps folded groups; default: the nearest provided preferences, else this browser's storage"),
   },
-  render: ({ label, items, value, compact, orientation: requested, renderIcon, persist, preferences: own }, element) => {
+  render: ({ label: named, items, value, compact, orientation: requested, renderIcon, persist, preferences: own }, element) => {
+    const label = named === "Navigation" ? SIDEBAR_TEXT.text(element, "name") : named;
     const horizontal = requested === "horizontal" || requested === "auto" && phone.value;
     // Only a persisting sidebar touches storage.
     const preferences = persist ? own ?? preferencesOf(element) : undefined;
@@ -189,16 +196,16 @@ export const Sidebar = defineElement({
       })}</ul>`;
     // Bring the current item of a scrolling row into view after this render has landed.
     if (horizontal) requestAnimationFrame(() => { if (element.isConnected) revealCurrent(element); });
-    const rtl = () => getComputedStyle(element).direction === "rtl";
     return html`<nav class="aster-sidebar" aria-label=${label} ?data-compact=${compact} data-orientation=${horizontal ? "horizontal" : "vertical"}
       @keydown=${(event: KeyboardEvent) => {
         if (!(event.target instanceof HTMLElement) || !event.target.matches("a, button, summary")) return;
         const controls = [...element.querySelectorAll<HTMLElement>("a[href],button:not(:disabled),summary")].filter(node => node.getClientRects().length > 0);
         const index = controls.indexOf(event.target);
         let next: number;
-        switch (event.key) {
-          case horizontal ? (rtl() ? "ArrowLeft" : "ArrowRight") : "ArrowDown": next = Math.min(index + 1, controls.length - 1); break;
-          case horizontal ? (rtl() ? "ArrowRight" : "ArrowLeft") : "ArrowUp": next = Math.max(0, index - 1); break;
+        const step = horizontal ? inlineStep(event.key, element) : event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+        switch (step === 1 ? "forward" : step === -1 ? "back" : event.key) {
+          case "forward": next = Math.min(index + 1, controls.length - 1); break;
+          case "back": next = Math.max(0, index - 1); break;
           case "Home": next = 0; break;
           case "End": next = controls.length - 1; break;
           default: return;

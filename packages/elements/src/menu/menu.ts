@@ -1,8 +1,10 @@
 import type { ReadonlySignal } from "@preact/signals-core";
 import { html, nothing, type TemplateResult } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { isRtl } from "../base/direction.ts";
 import { anchorName, anchorPlace, openWhen } from "../overlay/anchor.ts";
 import { styles } from "../base/styles.ts";
+import { inlineStep } from "../base/direction.ts";
 import { ariaKeyshortcuts, hasMenuIcons } from "./config.ts";
 
 /** An entry of a menu. Without a `kind` it's an action. */
@@ -20,8 +22,8 @@ type Direction = "auto" | "start" | "end";
 /**
  * A menu in the top layer (Popover API), following the APG menu pattern: it
  * opens at a point (a context menu) or against an element, focuses its
- * first item, and moves with the arrows, Home, End and type-ahead. → opens a
- * submenu and ← closes it; check and radio items toggle in place. Escape
+ * first item, and moves with the arrows, Home, End and type-ahead. the arrow toward the inline end (→ in left-to-right text) opens a
+ * submenu and the opposite arrow closes it; check and radio items toggle in place. Escape
  * closes one level, a press outside or focus leaving closes all, and focus
  * returns to the opener. Disabled items stay focusable and say why.
  *
@@ -187,7 +189,7 @@ export class Menu extends AsterElement {
       const shortcut = shortcuts && item.shortcut
         ? html`<span class="aster-menu-shortcut" aria-hidden="true">${item.shortcut}</span>`
         : nothing;
-      const keys = shortcuts ? ariaKeyshortcuts(item.shortcut) : undefined;
+      const keys = shortcuts ? ariaKeyshortcuts(item.shortcut, isRtl(this)) : undefined;
       switch (item.kind) {
         case "link":
           return html`<a role="menuitem" tabindex="-1" id=${id} href=${item.href} aria-keyshortcuts=${keys ?? nothing} @pointerenter=${enter}
@@ -300,20 +302,23 @@ export class Menu extends AsterElement {
       case "End":
         return focus(items.length - 1);
       case "ArrowRight":
-      case "Enter":
-      case " ": {
-        const current = items[i];
-        if (current?.getAttribute("aria-haspopup") === "menu") {
-          e.preventDefault();
-          this.#openSub(depth, i, true);
-        } else if (e.key !== "ArrowRight") {
-          e.preventDefault();
-          current?.click();
-        }
-        return;
-      }
       case "ArrowLeft":
-      case "Escape":
+      case "Enter":
+      case " ":
+      case "Escape": {
+        // Toward the inline end opens a submenu; toward the inline start (or Escape) closes one level.
+        const step = inlineStep(e.key, this);
+        if (step !== -1 && e.key !== "Escape") {
+          const current = items[i];
+          if (current?.getAttribute("aria-haspopup") === "menu") {
+            e.preventDefault();
+            this.#openSub(depth, i, true);
+          } else if (step === 0) {
+            e.preventDefault();
+            current?.click();
+          }
+          return;
+        }
         e.preventDefault();
         if (depth === 0) {
           if (e.key === "Escape") this.close();
@@ -325,6 +330,7 @@ export class Menu extends AsterElement {
           this.#focusNext = { depth: depth - 1, index: parent };
         }
         return;
+      }
       case "Tab":
         this.close();
         return;

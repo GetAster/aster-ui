@@ -28,9 +28,9 @@ The supplied OData mock engine is a WebAssembly binary. Rust source and a Rust
 compiler are not needed to build or test this checkout. Its checksum and
 third-party notices are in [packages/mock/wasm](packages/mock/wasm/NOTICE).
 
-For browser tests, install Playwright browsers with `bunx playwright install`,
-then run `bun run test:e2e`. Visual baselines were captured on macOS; on another
-platform, `bun run test:e2e --ignore-snapshots` runs behavioural assertions.
+To check the built website in a browser, install Playwright browsers with
+`bunx playwright install`, build it with `bun run site:release`, then run
+`bun run test:site`.
 
 ## Packages
 
@@ -38,6 +38,7 @@ platform, `bun run test:e2e --ignore-snapshots` runs behavioural assertions.
 - `@getaster/elements`: stable controls and application composition.
 - `@getaster/elements-preview`: experimental controls with evolving APIs.
 - `@getaster/mock`: the optional OData mock wrapper and engine binary.
+- `@getaster/react`: React 19 data hooks, JSX controls and workspace embedding.
 
 Install the current release:
 
@@ -47,6 +48,8 @@ npm install @getaster/data @getaster/elements
 
 Add the mock or preview controls separately when needed. The preview package
 has intentionally experimental APIs.
+For React, see the [integration guide](packages/react/README.md),
+[Vite starter](apps/react-starter/README.md), and [Next.js starter](apps/react-next/README.md).
 To produce compiled ESM packages, declarations, styles and local tarballs:
 
 ```sh
@@ -59,7 +62,7 @@ Public source snapshots include `BUILD_NUMBER` from the originating repository,
 so a shallow checkout or downloaded archive derives the same version. Local
 source checkouts without `BUILD_NUMBER` need full Git history. CI adds
 `-preview.<run-number>` for preview releases; stable releases use the base version.
-The release workflow derives one version for all four packages and the website.
+The release workflow derives one version for the packages and the website.
 
 Outputs go to `dist-release/`; this command does not publish anything. See the
 [package guide](docs/guide/library.md) for browser usage and component setup.
@@ -67,7 +70,7 @@ Outputs go to `dist-release/`; this command does not publish anything. See the
 ## Releases
 
 The repository's package manifests stay `0.0.0` and private; npm versions are
-derived and shared by all four packages:
+derived and shared by the release packages:
 
 - `VERSION` holds the `<major.minor>` line and a commit-count offset.
   `bun run version:build` prints `<major.minor>.<commit count - offset>`. The

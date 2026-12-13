@@ -14,7 +14,7 @@
 <body>
   <h1>Projects</h1>
   <div id="out" aria-live="polite">Loading the local OData service…</div>
-  <script>try{const s=localStorage.getItem('aster-docs-scheme')||'system';document.documentElement.dataset.scheme=s==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):s}catch{}</script>
+  <script>{let s;try{s=sessionStorage.getItem('aster-ui-scheme')}catch{}document.documentElement.dataset.scheme=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light' }</script>
   <script type="module" src="./first-grid.js"></script>
 </body>
 </html>

@@ -1,5 +1,8 @@
+import type { Messages } from "@getaster/data";
+import { RICH_TEXT_TEXT } from "./text.ts";
+
 /** Presents a preview without adding its URL or loading state to the document value. */
-export function imagePreview(container: HTMLElement, alt: string, failed: (state: boolean) => void, draggable = true) {
+export function imagePreview(container: HTMLElement, alt: string, failed: (state: boolean) => void, draggable = true, messages?: Messages) {
   const labelledState = (message: string): string => alt ? `${alt} · ${message}` : message;
   let image: HTMLImageElement | undefined;
   container.classList.add("aster-rich-image-preview");
@@ -10,18 +13,18 @@ export function imagePreview(container: HTMLElement, alt: string, failed: (state
   };
   const fail = (): void => {
     image = undefined;
-    text("unavailable", labelledState("Image unavailable"));
+    text("unavailable", labelledState(RICH_TEXT_TEXT.in(messages, "imageUnavailable")));
     failed(true);
   };
   const reset = (): void => {
     image = undefined;
-    text("label", alt || "Image");
+    text("label", alt || RICH_TEXT_TEXT.in(messages, "image"));
     failed(false);
   };
 
   reset();
   return {
-    loading(): void { text("loading", labelledState("Loading image…")); },
+    loading(): void { text("loading", labelledState(RICH_TEXT_TEXT.in(messages, "loadingImage"))); },
     show(url: string): void {
       const next = container.ownerDocument.createElement("img");
       image = next;
@@ -64,7 +67,7 @@ export class ImagePreviewFailures {
   }
 }
 
-export function imageFailureMessage(count: number): string {
+export function imageFailureMessage(count: number, messages?: Messages): string {
   if (!count) return "";
-  return count === 1 ? "1 image could not be loaded." : `${count} images could not be loaded.`;
+  return RICH_TEXT_TEXT.in(messages, count === 1 ? "imageFailedOne" : "imageFailedMany", { count });
 }

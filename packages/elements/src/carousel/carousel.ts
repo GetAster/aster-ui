@@ -1,5 +1,13 @@
 import { html, nothing } from "lit-html";
+import { inlineSpan, isRtl, scrollToStart } from "../base/direction.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const CAROUSEL_TEXT = defineMessages("aster.carousel", {
+  slide: "{index} of {count}: {label}",
+  previous: "Previous",
+  next: "Next",
+});
 
 export interface Slide {
   readonly id?: string;
@@ -60,10 +68,12 @@ export class Carousel extends AsterElement {
     const rail = this.querySelector<HTMLElement>(".aster-carousel-rail");
     if (!target || !rail) return;
     const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
-    const rtl = getComputedStyle(this).direction === "rtl";
-    const first = slides[0];
-    const left = first ? rtl ? target.offsetLeft + target.offsetWidth - first.offsetLeft - first.offsetWidth : target.offsetLeft - first.offsetLeft : 0;
-    rail.scrollTo({ left, behavior: behavior as ScrollBehavior });
+    scrollToStart(rail, this.#offsetOf(target, slides[0]), behavior as ScrollBehavior);
+  }
+
+  /** How far `slide` starts from the first slide along the reading direction. */
+  #offsetOf(slide: HTMLElement, first: HTMLElement | undefined): number {
+    return first ? inlineSpan(slide.getBoundingClientRect(), first.getBoundingClientRect(), isRtl(this)).start : 0;
   }
 
   override disconnectedCallback(): void {
@@ -78,17 +88,17 @@ export class Carousel extends AsterElement {
   protected render(): View {
     const slides = this.#slides.value;
     const index = Math.min(this.#index.value, Math.max(0, slides.length - 1));
-    const arrow = (back: boolean) => html`<svg viewBox="0 0 16 16" aria-hidden="true"><path d=${back ? "m10 3-5 5 5 5" : "m6 3 5 5-5 5"}/></svg>`;
+    const arrow = (back: boolean) => html`<svg viewBox="0 0 16 16" aria-hidden="true" data-mirror><path d=${back ? "m10 3-5 5 5 5" : "m6 3 5 5-5 5"}/></svg>`;
     return html`<section class="aster-carousel" aria-roledescription="carousel" aria-label=${this.#label.value}>
       <div class="aster-carousel-rail" id=${`${this.#id}-rail`}>
         ${each(slides.map((slide, index) => ({ slide, index })), x => x.slide.id === undefined ? `index:${x.index}` : `id:${x.slide.id}`, ({ slide: s, index: i }) => html`<div class="aster-carousel-slide" role="group" aria-roledescription="slide"
-            aria-label=${`${i + 1} of ${slides.length}: ${s.label}`} data-index=${i}>${s.view}</div>`)}
+            aria-label=${CAROUSEL_TEXT.text(this, "slide", { index: i + 1, count: slides.length, label: s.label })} data-index=${i}>${s.view}</div>`)}
       </div>
       ${slides.length > 1 && this.#overflows.value
         ? html`<div class="aster-carousel-nav">
             <span aria-live="polite" aria-atomic="true">${index + 1} of ${slides.length}</span>
-            <button type="button" aria-controls=${`${this.#id}-rail`} aria-label="Previous" title="Previous" ?disabled=${index === 0} @click=${() => this.show(index - 1)}>${arrow(true)}</button>
-            <button type="button" aria-controls=${`${this.#id}-rail`} aria-label="Next" title="Next" ?disabled=${index === slides.length - 1} @click=${() => this.show(index + 1)}>${arrow(false)}</button>
+            <button type="button" aria-controls=${`${this.#id}-rail`} aria-label=${CAROUSEL_TEXT.text(this, "previous")} title=${CAROUSEL_TEXT.text(this, "previous")} ?disabled=${index === 0} @click=${() => this.show(index - 1)}>${arrow(true)}</button>
+            <button type="button" aria-controls=${`${this.#id}-rail`} aria-label=${CAROUSEL_TEXT.text(this, "next")} title=${CAROUSEL_TEXT.text(this, "next")} ?disabled=${index === slides.length - 1} @click=${() => this.show(index + 1)}>${arrow(false)}</button>
           </div>`
         : nothing}
     </section>`;
@@ -103,7 +113,7 @@ export class Carousel extends AsterElement {
         if (index >= 0) {
           this.#index.value = index;
           const rail = this.querySelector<HTMLElement>(".aster-carousel-rail"), slide = this.#slideEls()[index], first = this.#slideEls()[0];
-          if (rail && slide && first) rail.scrollLeft = getComputedStyle(this).direction === "rtl" ? slide.offsetLeft + slide.offsetWidth - first.offsetLeft - first.offsetWidth : slide.offsetLeft - first.offsetLeft;
+          if (rail && slide && first) scrollToStart(rail, this.#offsetOf(slide, first));
         }
       }
     }

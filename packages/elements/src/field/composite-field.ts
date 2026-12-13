@@ -2,6 +2,12 @@ import { batch } from "@preact/signals-core";
 import type { EditModel } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { defineMessages } from "../messages/messages.ts";
+
+const COMPOSITE_TEXT = defineMessages("aster.compositeField", {
+  revert: "Revert {label}",
+  revertGroup: "Revert group",
+});
 
 export interface CompositeFieldContext<T = unknown> {
   readonly value: T;
@@ -86,7 +92,7 @@ export class CompositeField<T = unknown> extends AsterElement {
         this.#value.value = value;
         this.emit("value-change", { value });
       } }) : this.#content.value}</div>
-      ${pending && !disabled && !readOnly ? html`<button type="button" class="aster-revert" aria-label=${`Revert ${this.#label.value}`} @click=${() => this.revert()}>Revert group</button>` : nothing}
+      ${pending && !disabled && !readOnly ? html`<button type="button" class="aster-revert" aria-label=${COMPOSITE_TEXT.text(this, "revert", { label: this.#label.value })} @click=${() => this.revert()}>${COMPOSITE_TEXT.text(this, "revertGroup")}</button>` : nothing}
       ${error ? html`<p class="aster-error" role="alert" id=${`${this.#id}-error`}>${error}</p>` : nothing}
     </fieldset>`;
   }

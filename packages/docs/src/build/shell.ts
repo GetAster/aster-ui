@@ -12,6 +12,8 @@ export function renderNavigation(groups: readonly NavigationGroup[], overview?: 
 
 export interface ShellConfig {
   readonly siteName: string;
+  /** Session storage key for the colour scheme. Defaults to aster-docs-scheme. */
+  readonly schemeStorageKey?: string;
   readonly description?: string;
   readonly wordmark: string;
   readonly section: string;
@@ -37,12 +39,12 @@ export interface ShellPage {
 export function renderShell(title: string, body: string, config: ShellConfig, page: ShellPage = {}): string {
   const assets = config.assetsHref.replace(/\/?$/, "/");
   const styles = config.stylesheets ?? [`${assets}theme.css`, `${assets}docs.css`];
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  return `<!doctype html><html lang="en" data-scheme-key="${esc(config.schemeStorageKey || "aster-docs-scheme")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
  <meta name="description" content="${esc(config.description ?? "")}">
  <meta name="aster-docs-root" content="${esc(config.rootHref)}"><meta name="aster-docs-search" content="${esc(config.searchHref)}">
  ${config.llmsHref ? `<link rel="describedby" href="${esc(config.llmsHref)}" type="text/plain">` : ""}
  <title>${esc(title)} · ${esc(config.siteName)}</title>
- <script>try{const s=localStorage.getItem('aster-docs-scheme')||'system';document.documentElement.dataset.scheme=s==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):s}catch{}</script>
+ <script>{let s;try{s=sessionStorage.getItem(document.documentElement.dataset.schemeKey)}catch{}document.documentElement.dataset.scheme=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light' }</script>
  <link rel="preload" href="${esc(assets)}brand/geist/Geist-VariableFont_wght.ttf" as="font" type="font/ttf" crossorigin>
  <link rel="icon" href="${esc(assets)}aster-logo.svg" type="image/svg+xml">${styles.map(href => `<link rel="stylesheet" href="${esc(href)}">`).join("")}${page.headHtml ?? ""}</head>
  <body class="doc ref"${page.routed ? " data-docs-routed" : ""}><a class="skip" href="#content">Skip to content</a>

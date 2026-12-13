@@ -18,7 +18,7 @@ import {
   define,
   provideScope,
   relativeTime,
-  setScheme,
+  followScheme,
   type Dialog,
   type Listbox,
   type Menu,
@@ -31,7 +31,8 @@ import {
 } from "@getaster/elements";
 import { html, nothing } from "lit-html";
 import { debugPanel } from "./debug.ts";
-import { chooseTheme, currentTheme, LISTED, THEMES, type Theme } from "./themes.ts";
+import { chooseTheme, currentTheme, type Theme } from "./themes.ts";
+import { lampSwitch, themeSwitch } from "../shared/navigation/appearance.ts";
 import { asterMark, icons } from "./icons.ts";
 import { isPage, isState, ME, type Page, type Route, type State } from "./model.ts";
 import type { AppSetup } from "./setup.ts";
@@ -83,7 +84,8 @@ const NAV_LABELS: Record<(typeof NAV_PAGES)[number], string> = {
 export class AsterDemo extends AsterElement {
   #setup!: AppSetup;
   #share!: Share;
-  readonly #scheme = signal<"light" | "dark">(storedScheme());
+  readonly #scheme = signal<"light" | "dark">("light");
+  #appearance?: ReturnType<typeof followScheme>;
   readonly #density = signal<Density | undefined>(stored<Density>("aster-demo-density", DENSITIES));
   readonly #theme = signal<Theme>(currentTheme());
   readonly #creating = signal(false);
@@ -103,10 +105,20 @@ export class AsterDemo extends AsterElement {
     this.listen(window, "popstate", () => this.#readRoute());
     // In-app links ask before leaving unsaved changes, without a history entry.
     this.listen(document, "click", (e) => this.#guardLink(e), { capture: true });
-    setScheme(this.#scheme.peek(), false);
+    const requested = new URLSearchParams(location.search).get("scheme");
+    this.#appearance = followScheme({
+      storageKey: "aster-ui-scheme",
+      onChange: scheme => { this.#scheme.value = scheme; },
+      ...(requested === "light" || requested === "dark" ? { preview: requested } : {}),
+    });
     applyDensity(this.#density.peek());
     super.connectedCallback();
     void this.#setup.model.load();
+  }
+
+  override disconnectedCallback(): void {
+    this.#appearance?.dispose();
+    super.disconnectedCallback();
   }
 
   protected render(): View {
@@ -236,37 +248,18 @@ export class AsterDemo extends AsterElement {
 
   /** The theme menu's button: an icon in the sidebar, an icon over its name in the phone's tab bar. */
   #themeSwitch(kind = "theme-switch"): View {
-    const current = this.#theme.value;
-    const label = THEMES.find((t) => t.id === current)!.label;
-    const open = (e: MouseEvent) => {
-      const items: MenuItem[] = LISTED.map((t) => ({
-        kind: "radio",
-        label: t.label,
-        checked: t.id === this.#theme.peek(),
-        run: () => {
-          chooseTheme(t.id);
-          this.#theme.value = t.id;
-          this.querySelector<Menu>("aster-menu")?.close();
-        },
-      }));
-      this.querySelector<Menu>("aster-menu")?.openFrom(e.currentTarget as HTMLElement, items, "Theme");
-    };
-    const tab = kind === "tabbar-lamp";
-    return html`<aster-button class=${kind} .tone=${"quiet"} .size=${"sm"} .popup=${"menu"} .labelled=${tab} .layout=${tab ? "stacked" : "inline"}
-      .label=${tab ? "Theme" : `Theme: ${label}`} .icon=${icons.theme} @click=${open}></aster-button>`;
+    return themeSwitch({
+      theme: this.#theme.value, tab: kind === "tabbar-lamp",
+      menu: () => this.querySelector<Menu>("aster-menu"),
+      select: theme => { chooseTheme(theme); this.#theme.value = theme; },
+    });
   }
 
   #lampSwitch(kind = "lamp-switch"): View {
-    const dim = this.#scheme.value === "dark";
-    const toggle = () => {
-      const next = dim ? "light" : "dark";
-      setScheme(next);
-      storeScheme(next);
-      this.#scheme.value = next;
-    };
-    const tab = kind === "tabbar-lamp";
-    return html`<aster-button class=${kind} .tone=${"quiet"} .size=${"sm"} .icon=${html`<span class="bulb">${icons.bulb}</span>`}
-      .layout=${tab ? "stacked" : "inline"} .label=${tab && dim ? "Light" : "Dim"} .pressed=${dim} @click=${toggle}></aster-button>`;
+    return lampSwitch({
+      scheme: this.#scheme.value, tab: kind === "tabbar-lamp",
+      select: scheme => this.#appearance?.choose(scheme),
+    });
   }
 
   #projectsPage(tab: State): View {
@@ -744,25 +737,5 @@ function store(key: string, value: string): void {
     localStorage.setItem(key, value);
   } catch {
     // Not remembered; it still applies now.
-  }
-}
-
-function storedScheme(): "light" | "dark" {
-  const requested = new URLSearchParams(location.search).get("scheme");
-  if (requested === "light" || requested === "dark") return requested;
-  try {
-    const v = localStorage.getItem("aster-demo-scheme");
-    if (v === "light" || v === "dark") return v;
-  } catch {
-    // Storage can be unavailable; fall back to the system preference.
-  }
-  return matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-}
-
-function storeScheme(scheme: "light" | "dark"): void {
-  try {
-    localStorage.setItem("aster-demo-scheme", scheme);
-  } catch {
-    // Not remembered; the lamp still switches.
   }
 }

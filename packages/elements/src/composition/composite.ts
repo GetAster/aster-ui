@@ -2,7 +2,7 @@ import { planCommands } from "./commands.ts";
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import { render, nothing, type TemplateResult } from "lit-html";
 import { Command, Lifetime, PageScope, SessionActivity, command, type DataContext, type Publication } from "@getaster/data";
-import { provideScope } from "../base/element.ts";
+import { provideScope, scopeOf } from "../base/element.ts";
 import { CompositeError, defineComposite, deriveComposite, located, record, type CompositeChild, type CompositeDefinition, type CompositeLayout, type CompositeSources, type CompositeValue, type CompositeOverrides } from "./definition.ts";
 import { checkContract, type CompositeResolver, type CompositeValues, type CompositeComponentType, type CompositeSession, type CompositeContract } from "./registry.ts";
 
@@ -49,12 +49,18 @@ export class Composite<I extends CompositeContract = CompositeContract> {
   readonly #sources: CompositeSources;
   /** Set when a placement must be checked for containment at mount. */
   #placed: Readonly<Record<string, Child>> | undefined;
+  /** The scope around where it mounted, whose regional formats and messages it follows without a parent scope. */
+  readonly #host = signal<PageScope | undefined>(undefined);
 
   constructor(definition: CompositeDefinition, readonly registry: CompositeResolver<I>, ...args: CompositeArguments<NoInfer<I>>) {
     const options: CompositeOptions = args[0] ?? {};
     this.#sources = options.sources ?? {};
     this.activity = this.lifetime.own(new SessionActivity(options.activity ? { parent: options.activity, inactive: "continue" } : {}));
-    this.scope = new PageScope(options.parentScope, options.ctx ? { ctx: options.ctx } : {});
+    const regional = options.parentScope ? {} : {
+      regional: computed(() => this.#host.value?.regional?.value),
+      messages: computed(() => this.#host.value?.messages?.value),
+    };
+    this.scope = new PageScope(options.parentScope, { ...(options.ctx ? { ctx: options.ctx } : {}), ...regional });
     this.element.className = "aster-composite";
     this.element.tabIndex = -1;
     provideScope(this.element, this.scope);
@@ -158,6 +164,7 @@ export class Composite<I extends CompositeContract = CompositeContract> {
       throw located(new CompositeError("placement",
         "a placed composite must mount into the document, so call mount after the containing render connects the target"), this.#sources);
     }
+    this.#host.value = scopeOf(target);
     target.append(this.element);
     if (this.#placed) {
       const lost = Object.entries(this.#placed).find(([, child]) => !this.element.contains(child.element));

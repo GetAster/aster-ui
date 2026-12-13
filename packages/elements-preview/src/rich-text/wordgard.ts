@@ -6,6 +6,8 @@ import { blockDoc, blockquote, bulletList, code, codeBlock, emphasis, heading, l
 import { GardSelection, GardState, Transaction } from "wordgard/state";
 import { Heading, Image, Paragraph } from "wordgard/types";
 import { editorHtml } from "./html.ts";
+import type { Messages } from "@getaster/data";
+import { RICH_TEXT_TEXT } from "./text.ts";
 import { richMedia, type AttachmentStatus } from "./media.ts";
 import type { RichTextAttachments, RichTextReferenceKind } from "./references.ts";
 import { isRichTextToggle } from "./settings.ts";
@@ -48,6 +50,7 @@ function fieldState(settings: RichTextSettings): GardState.Extension {
     Wordgard.editable.of(!(settings.disabled || settings.readOnly)),
     Wordgard.contentAttributes.of({
       ...(settings.id ? { id: settings.id } : {}),
+      ...(settings.direction ? { dir: settings.direction } : {}),
       "aria-label": settings.label,
       "aria-describedby": settings.describedBy ?? "",
       "aria-invalid": String(!!settings.invalid),
@@ -84,10 +87,10 @@ function leaveTrailingCaret(event: KeyboardEvent, editor: Wordgard): boolean {
 
 export function mountWordgard(host: HTMLElement, value: string, settings: RichTextSettings, enabled: readonly RichTextFormat[],
   change: (value: string) => void, updateToolbar: (toolbar: RichTextToolbar) => void,
-  policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void) {
+  policy: RichTextAttachments | undefined, report: (status: AttachmentStatus) => void, reportFailures: (count: number) => void, messages: () => Messages | undefined) {
   const field = GardState.Compartment.define("aster-field");
   const enabledToggles = enabled.filter(isRichTextToggle);
-  const media = richMedia(enabled, policy, report, reportFailures);
+  const media = richMedia(enabled, policy, report, reportFailures, messages);
   let projection: ReturnType<typeof captureText> | undefined;
   const update = (state: GardState) => {
     const block = state.sel.head.parent.node;
@@ -112,7 +115,7 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
       }),
       Wordgard.domEventHandler("keydown", leaveTrailingCaret),
       Wordgard.clipboardInputHTMLFilter.of(value => editorHtml(value, enabled, policy, () =>
-        report({ message: "Embedded images were skipped. Paste an image file or use the file picker.", busy: false }))),
+        report({ message: RICH_TEXT_TEXT.in(messages(), "embeddedSkipped"), busy: false }))),
       Wordgard.domEventHandler("beforeinput", (event, view) => {
         if (view.editable) return false;
         event.preventDefault();

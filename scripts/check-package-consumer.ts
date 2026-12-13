@@ -19,7 +19,12 @@ try {
     const url = fromRegistry ? `https://registry.npmjs.org/@getaster/${name}/-/${name}-${version}.tgz` : `file:${join(root, "dist-release", file)}`;
     return [`@getaster/${name}`, url];
   })));
-  writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
+  const reactManifest = JSON.parse(readFileSync(join(root, "packages/react/package.json"), "utf8"));
+  const reactDependencies = Object.fromEntries(["react", "react-dom", "@types/react", "@types/react-dom"]
+    .map(name => [name, reactManifest.devDependencies[name]]));
+  writeFileSync(join(directory, "package.json"), JSON.stringify({
+    private: true, type: "module", dependencies: { ...dependencies, ...reactDependencies },
+  }));
   run(["npm", "install", "--ignore-scripts", "--no-audit", "--no-fund"]);
   const readmeExamples: string[] = [];
   for (const name of PUBLIC_PACKAGES) {
@@ -40,10 +45,14 @@ try {
 import { Grid } from '@getaster/elements';
 import { ConversationSession } from '@getaster/elements-preview/conversation';
 import { createMockService } from '@getaster/mock';
+import { Grid as ReactGrid, registerAsterElements } from '@getaster/react';
+import { useCollection } from '@getaster/react/data';
 const selection = new Lifetime();
 void [selection, Grid, ConversationSession, createMockService];
 const query: Query = {set:'Lines', compute:[{alias:'LineTotal', expression:'Quantity mul UnitPrice', type:'Edm.Decimal'}]};
 void [query, queryType];
+const bindings: typeof ReactGrid = ReactGrid;
+void [bindings, registerAsterElements, useCollection];
 `);
   const bundled = await Bun.build({ entrypoints: [join(directory, "consumer.ts")], target: "browser" });
   if (!bundled.success) throw new AggregateError(bundled.logs, "Packaged browser modules did not bundle");
@@ -70,6 +79,13 @@ void [query, queryType];
   writeFileSync(join(directory, "runtime.mjs"), `import { readFileSync } from 'node:fs';
 import { Lifetime, DataContext } from '@getaster/data';
 import { createMockService } from '@getaster/mock';
+import { useAsterSignal } from '@getaster/react/data';
+import { signal } from '@preact/signals-core';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+const readiness = signal('ready');
+const Headless = () => createElement('span', null, useAsterSignal(readiness));
+if (renderToStaticMarkup(createElement(Headless)) !== '<span>ready</span>') throw new Error('Packaged React data hook failed during server rendering');
 const selection = new Lifetime();
 if (!selection) throw new Error('Data import failed');
 const metadata = JSON.parse(readFileSync(new URL('./metadata.json', import.meta.url)));
