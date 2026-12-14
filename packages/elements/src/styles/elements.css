@@ -386,8 +386,15 @@
   .aster-dialog:modal:not([data-presentation="sheet"]) {
     inset: var(--aster-inset-top) var(--aster-inset-right) var(--aster-inset-bottom) var(--aster-inset-left);
   }
-  /* The backdrop blocks interaction, but the viewport can still overscroll. */
-  :root:has(.aster-dialog:modal) { overscroll-behavior: none; }
+  /* Nothing behind a modal scrolls. The dialog pads the side a lost scrollbar
+     occupied (base/scroll-lock.ts), so the page does not shift. The padding
+     already includes the author's own, so it may override inline styles.
+     The lock outranks unlayered page rules such as `html { overflow-y: scroll }`. */
+  :root:has(.aster-dialog:modal) { overflow: hidden !important; overscroll-behavior: none; }
+  /* physical: the viewport scrollbar sits on a measured physical side */
+  :root:has(.aster-dialog:modal)[data-aster-scrollbar="right"] { padding-right: var(--dialog-lock-padding) !important; }
+  /* physical: the viewport scrollbar sits on a measured physical side */
+  :root:has(.aster-dialog:modal)[data-aster-scrollbar="left"] { padding-left: var(--dialog-lock-padding) !important; }
   .aster-dialog[open] { opacity: 1; transform: none; }
   @starting-style { .aster-dialog[open] { opacity: 0; transform: translate(-3px, 6px); } }
   .aster-dialog::backdrop {

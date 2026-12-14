@@ -2,6 +2,7 @@ import { html, nothing } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import { watchKeyboard } from "../base/keyboard.ts";
 import { TOAST_HOST_CLASS, dialogClosed, dialogOpened, toastHostChanged } from "../base/toast-host.ts";
+import { lockPageScroll, releasePageScroll } from "../base/scroll-lock.ts";
 import { morph } from "../motion.ts";
 import { dialogCloseShown, dialogHeaderShown } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
@@ -190,7 +191,7 @@ export class Dialog extends AsterElement {
     this.#stopLeaving();
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.#opener = opener;
-    if (this.#modal.value) dialog.showModal();
+    if (this.#modal.value) lockPageScroll(this.ownerDocument, () => dialog.showModal());
     else dialog.show();
     this.#stopKeyboard?.();
     this.#stopKeyboard = watchKeyboard(dialog);
@@ -364,6 +365,7 @@ export class Dialog extends AsterElement {
     const dialog = this.#dialog();
     this.#unwatchSize();
     if (dialog) dialogClosed(dialog);
+    releasePageScroll(this.ownerDocument);
   }
 
   /** A sheet can be dismissed when Escape or a backdrop press can dismiss its dialog. */
@@ -586,6 +588,7 @@ export class Dialog extends AsterElement {
     this.#unwatchSize();
     const dialog = this.#dialog();
     if (dialog) dialogClosed(dialog);
+    releasePageScroll(this.ownerDocument);
     if (opener?.isConnected) opener.focus();
     this.emit("close");
   }

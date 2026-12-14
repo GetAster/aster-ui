@@ -5,7 +5,9 @@ import { AsterElement, define, provideScope, uid, type View } from "../base/elem
 import { inlineStep } from "../base/direction.ts";
 import { layoutControl, windowBar, type LayoutAction } from "../window/chrome.ts";
 import { openWhen } from "../overlay/anchor.ts";
-import { Menu, type MenuItem } from "../menu/menu.ts";
+// Registers aster-menu, which the template renders; the class is only used as a type.
+import "../menu/menu.ts";
+import type { Menu, MenuItem } from "../menu/menu.ts";
 import type { DashboardConfig, DashboardWidget } from "./layout.ts";
 import { defineMessages } from "../messages/messages.ts";
 

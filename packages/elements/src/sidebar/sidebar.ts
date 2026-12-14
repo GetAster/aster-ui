@@ -8,6 +8,7 @@ import "../caret/caret-group.ts";
 import { defineElement, elementProperty } from "../composition/element.ts";
 import { compositeTypes as t } from "../composition/contracts.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { webHref } from "../base/href.ts";
 
 const SIDEBAR_TEXT = defineMessages("aster.sidebar", {
   name: "Navigation",
@@ -29,11 +30,6 @@ export interface SidebarItem {
   readonly collapsible?: boolean;
 }
 
-/** Navigation URLs are limited to web, relative and fragment destinations. */
-export function sidebarHref(value: string): boolean {
-  try { return ["http:", "https:"].includes(new URL(value, "https://aster.invalid/").protocol); }
-  catch { return false; }
-}
 
 function itemsValid(value: unknown): value is readonly SidebarItem[] {
   const ids = new Set<string>();
@@ -45,7 +41,7 @@ function itemsValid(value: unknown): value is readonly SidebarItem[] {
       && ["badge", "icon", "reason", "description"].every(key => item[key] === undefined || typeof item[key] === "string")
       && ["hidden", "disabled", "collapsible"].every(key => item[key] === undefined || typeof item[key] === "boolean")
       && (item.collapsible === undefined || item.children !== undefined)
-      && (item.href === undefined || typeof item.href === "string" && sidebarHref(item.href))
+      && (item.href === undefined || typeof item.href === "string" && webHref(item.href))
       && (item.children === undefined || item.href === undefined && visit(item.children, depth + 1));
   });
   return visit(value, 0);

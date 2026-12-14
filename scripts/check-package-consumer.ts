@@ -1,5 +1,6 @@
 import { PUBLIC_PACKAGES } from "./package-policy.mjs";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
+import { brotliCompressSync, constants } from "node:zlib";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync, cpSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
@@ -57,6 +58,39 @@ void [bindings, registerAsterElements, useCollection];
   const bundled = await Bun.build({ entrypoints: [join(directory, "consumer.ts")], target: "browser" });
   if (!bundled.success) throw new AggregateError(bundled.logs, "Packaged browser modules did not bundle");
   const typecheck = [join(root, "node_modules/.bin/tsc"), "--noEmit", "--strict", "--skipLibCheck", "--module", "nodenext", "--target", "es2023"];
+  const elements = join(directory, "node_modules/@getaster/elements");
+  const manifest = JSON.parse(readFileSync(join(elements, "package.json"), "utf8"));
+  // Every control subpath, resolved from the installed tarball: exports, types, registration and size.
+  const entries: Record<string, { tags: string[]; budget: number }> =
+    JSON.parse(readFileSync(join(root, "packages/elements/test/fixtures/entries.json"), "utf8"));
+  const pattern = manifest.exports["./*"];
+  if (pattern?.types !== "./dist/entries/*.d.ts" || pattern?.import !== "./dist/entries/*.js") throw new Error("Missing control subpath pattern");
+  const entryFiles: string[] = [];
+  for (const name of Object.keys(entries)) {
+    for (const file of [`dist/entries/${name}.js`, `dist/entries/${name}.d.ts`]) {
+      if (!existsSync(join(elements, file))) throw new Error(`Missing package entry ${file}`);
+    }
+    const file = join(directory, `entry-${name}.ts`);
+    writeFileSync(file, `export * from "@getaster/elements/${name}";`);
+    entryFiles.push(file);
+    const build = await Bun.build({ entrypoints: [file], target: "browser", minify: true });
+    if (!build.success) throw new AggregateError(build.logs, name);
+    const js = await build.outputs[0]!.text();
+    const bytes = brotliCompressSync(js, { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } }).length;
+    const tags = [...new Set([...js.matchAll(/[\w$]\("(aster-[a-z-]+)",[\w$]/g)].map(m => m[1]!))].sort();
+    if (bytes > entries[name]!.budget) throw new Error(`${name}: ${bytes} bytes Brotli exceeds ${entries[name]!.budget}`);
+    // The recorded tags come from define calls in Chrome; text matching sees a subset of them.
+    const rendered = [...js.matchAll(/<(aster-[a-z-]+)[\s>/]|createElement\("(aster-[a-z-]+)"\)/g)].map(m => (m[1] ?? m[2])!);
+    const unexpected = [...new Set([...tags, ...rendered])].filter(tag => !entries[name]!.tags.includes(tag));
+    if (unexpected.length) throw new Error(`${name} uses ${unexpected.join(", ")}, which it is not recorded to register`);
+    if (process.argv.includes("--browser")) {
+      const defined = await recordDefines(js);
+      if (defined.join() !== entries[name]!.tags.join()) throw new Error(`${name} defines ${defined.join(", ") || "nothing"} in Chrome, expected ${entries[name]!.tags.join(", ")}`);
+      if (name === "dialog" || name === "toaster") await checkOverlay(name, js);
+    }
+  }
+  console.log(`${entryFiles.length} control subpaths resolved, typed and within budget`);
+  run([...typecheck, ...entryFiles]);
   run([...typecheck, "consumer.ts"]);
   if (readmeExamples.length) run([...typecheck, "--typeRoots", join(root, "node_modules/@types"), "--types", "node", ...readmeExamples]);
   const mockExample = join(directory, "readme-mock-0.ts");
@@ -112,4 +146,74 @@ console.log('Installed package declarations, data runtime and WASM verified');
   console.log(`Fresh ${fromRegistry ? "registry" : "tarball"} consumer: declarations, module resolution and packaged WASM passed`);
 } finally {
   rmSync(directory, { recursive: true, force: true });
+}
+
+// Every tag one packed entry registers in a fresh Chrome document, from the platform's own define.
+async function recordDefines(js: string): Promise<string[]> {
+  const { chromium } = await import("@playwright/test");
+  const browser = await chromium.connectOverCDP(process.env.ASTER_CDP_URL ?? "http://127.0.0.1:9333", { noDefaults: true });
+  const page = await browser.contexts()[0]!.newPage();
+  try {
+    await page.setContent("<!doctype html><title>Entry</title>");
+    return await page.evaluate(async (js) => {
+      const defined: string[] = [];
+      const native = CustomElementRegistry.prototype.define;
+      CustomElementRegistry.prototype.define = function (name, ...rest) { native.call(this, name, ...rest); defined.push(name); };
+      const url = URL.createObjectURL(new Blob([js], { type: "text/javascript" }));
+      try { await import(url); } finally { URL.revokeObjectURL(url); CustomElementRegistry.prototype.define = native; }
+      return defined.sort();
+    }, js);
+  } finally {
+    await page.close();
+    await browser.close();
+  }
+}
+
+// Optional local check against the installed tarballs. Each control gets a fresh registry.
+async function checkOverlay(name: "dialog" | "toaster", js: string) {
+  const { chromium, expect } = await import("@playwright/test");
+  const browser = await chromium.connectOverCDP(process.env.ASTER_CDP_URL ?? "http://127.0.0.1:9333", { noDefaults: true });
+  const page = await browser.contexts()[0]!.newPage();
+  try {
+    await page.setContent('<button id="opener">Open</button>');
+    const styles = join(directory, "node_modules/@getaster/elements/styles");
+    for (const file of ["base.css", "elements.css", "harbour.css"]) await page.addStyleTag({ path: join(styles, file) });
+    await page.evaluate(async ({ name, js }) => {
+      const url = URL.createObjectURL(new Blob([js], { type: "text/javascript" }));
+      const module = await import(url);
+      URL.revokeObjectURL(url);
+      if (customElements.get("aster-grid") || customElements.get(name === "dialog" ? "aster-toaster" : "aster-dialog")) {
+        throw new Error("An unrelated element was registered");
+      }
+      const opener = document.querySelector("button")!;
+      if (name === "dialog") {
+        const dialog = new module.Dialog();
+        dialog.title = "Details";
+        dialog.showCloseButton = true;
+        document.body.append(dialog);
+        opener.onclick = () => dialog.show(opener);
+      } else {
+        const toast = new module.Toaster();
+        document.body.append(toast);
+        toast.show("Archived", { action: { label: "Undo", run: () => { opener.textContent = "Restored"; } } });
+      }
+    }, { name, js });
+    const opener = page.locator("#opener");
+    if (name === "dialog") {
+      const dialog = page.getByRole("dialog", { name: "Details" });
+      for (const dismiss of [() => page.keyboard.press("Escape"), () => page.mouse.click(4, 4)]) {
+        await opener.click();
+        await expect(dialog).toBeVisible();
+        await dismiss();
+        await expect(dialog).toBeHidden();
+        await expect(opener).toBeFocused();
+      }
+    } else {
+      await page.getByRole("button", { name: "Undo" }).click({ timeout: 5000 });
+      await expect(opener).toHaveText("Restored");
+    }
+  } finally {
+    await page.close();
+    await browser.close();
+  }
 }

@@ -55,6 +55,10 @@ const openingThread = [
       { name: "north-dock-access.pdf", ref: "attachment:north-dock-access.pdf" },
       { name: "survey-crew-briefing.docx", ref: "attachment:survey-crew-briefing.docx" },
       { name: "saturday-arrivals.xlsx", ref: "attachment:saturday-arrivals.xlsx" },
+      { name: "north-dock-briefing.pptx", ref: "attachment:north-dock-briefing.pptx" },
+      { name: "north-dock-map.png", ref: "attachment:north-dock-map.png" },
+      { name: "arrival-checklist.csv", ref: "attachment:arrival-checklist.csv" },
+      { name: "crew-notes.txt", ref: "attachment:crew-notes.txt" },
     ],
   },
 ].map(message => ({ to: [{ address }], ...message, thread: "north-dock-access", locale: "en" }));

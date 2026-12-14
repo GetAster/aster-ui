@@ -216,7 +216,9 @@ function lintHtml(text: string, base: number, report: Report, options: LintOptio
     const attrs = attributes(attrsText, base + lt + 1 + name.length);
     // A dynamic type (`type=${…}`, blanked) counts as text.
     const type = tag === "input" ? attrs.get("type")?.value.trim().toLowerCase() || undefined : undefined;
-    const rule = elementRule(tag, type);
+    // The loading screen's retry runs when no module loaded, so no Aster element can stand in for it.
+    const loadingRetry = tag === "button" && /(?:^|\s)aster-app-loading-retry(?:\s|$)/.test(attrs.get("class")?.value ?? "");
+    const rule = loadingRetry ? undefined : elementRule(tag, type);
     if (rule) report(base + lt, rule.id, advice(`<${tag}${type ? ` type="${type}"` : ""}>`, rule));
     const role = attrs.get("role")?.value.trim().split(/\s+/)[0]?.toLowerCase();
     if (role && Object.hasOwn(ROLE_RULES, role) && !tag.startsWith("aster-")) report(base + lt, ROLE_RULES[role]!.id, advice(`role="${role}"`, ROLE_RULES[role]!));

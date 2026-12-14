@@ -1,0 +1,360 @@
+{
+  "accordion": {
+    "tags": [
+      "aster-accordion",
+      "aster-section"
+    ],
+    "budget": 14000
+  },
+  "bound-field": {
+    "tags": [],
+    "budget": 17500
+  },
+  "breadcrumbs": {
+    "tags": [
+      "aster-breadcrumbs",
+      "aster-menu"
+    ],
+    "budget": 18000
+  },
+  "button": {
+    "tags": [
+      "aster-button",
+      "aster-tooltip"
+    ],
+    "budget": 13500
+  },
+  "caret-group": {
+    "tags": [
+      "aster-caret-group"
+    ],
+    "budget": 8000
+  },
+  "carousel": {
+    "tags": [
+      "aster-carousel"
+    ],
+    "budget": 12000
+  },
+  "check": {
+    "tags": [
+      "aster-check"
+    ],
+    "budget": 18000
+  },
+  "choice": {
+    "tags": [
+      "aster-choice"
+    ],
+    "budget": 14000
+  },
+  "command-bar": {
+    "tags": [
+      "aster-button",
+      "aster-command-bar",
+      "aster-tooltip"
+    ],
+    "budget": 14500
+  },
+  "component-host": {
+    "tags": [
+      "aster-component",
+      "aster-progress-status"
+    ],
+    "budget": 14000
+  },
+  "composite-field": {
+    "tags": [
+      "aster-composite-field"
+    ],
+    "budget": 11500
+  },
+  "dashboard": {
+    "tags": [
+      "aster-dashboard",
+      "aster-dashboard-widget",
+      "aster-menu"
+    ],
+    "budget": 29000
+  },
+  "date-field": {
+    "tags": [
+      "aster-date"
+    ],
+    "budget": 24500
+  },
+  "dialog": {
+    "tags": [
+      "aster-dialog"
+    ],
+    "budget": 15000
+  },
+  "disclosure": {
+    "tags": [
+      "aster-disclosure"
+    ],
+    "budget": 10000
+  },
+  "field": {
+    "tags": [
+      "aster-field"
+    ],
+    "budget": 29500
+  },
+  "field-selection": {
+    "tags": [
+      "aster-choice",
+      "aster-field-selection"
+    ],
+    "budget": 22500
+  },
+  "filter-builder": {
+    "tags": [
+      "aster-filter-builder"
+    ],
+    "budget": 20500
+  },
+  "form": {
+    "tags": [
+      "aster-check",
+      "aster-custom-field",
+      "aster-date",
+      "aster-field",
+      "aster-form",
+      "aster-number-field",
+      "aster-picker",
+      "aster-radio-group",
+      "aster-section",
+      "aster-select",
+      "aster-slider",
+      "aster-status-icon",
+      "aster-tooltip",
+      "aster-tree-picker"
+    ],
+    "budget": 66500
+  },
+  "grid": {
+    "tags": [
+      "aster-button",
+      "aster-check",
+      "aster-choice",
+      "aster-custom-field",
+      "aster-date",
+      "aster-dialog",
+      "aster-field",
+      "aster-field-selection",
+      "aster-filter-builder",
+      "aster-grid",
+      "aster-menu",
+      "aster-number-field",
+      "aster-picker",
+      "aster-progress-status",
+      "aster-radio-group",
+      "aster-select",
+      "aster-slider",
+      "aster-status-icon",
+      "aster-toaster",
+      "aster-tooltip",
+      "aster-tree-navigator",
+      "aster-tree-picker"
+    ],
+    "budget": 136000
+  },
+  "list-editor": {
+    "tags": [
+      "aster-check",
+      "aster-custom-field",
+      "aster-date",
+      "aster-field",
+      "aster-list-editor",
+      "aster-number-field",
+      "aster-picker",
+      "aster-radio-group",
+      "aster-select",
+      "aster-slider",
+      "aster-status-icon",
+      "aster-tooltip",
+      "aster-tree-picker"
+    ],
+    "budget": 68000
+  },
+  "listbox": {
+    "tags": [
+      "aster-caret-group",
+      "aster-listbox"
+    ],
+    "budget": 12000
+  },
+  "menu": {
+    "tags": [
+      "aster-menu"
+    ],
+    "budget": 15000
+  },
+  "meter": {
+    "tags": [
+      "aster-meter"
+    ],
+    "budget": 15000
+  },
+  "number-field": {
+    "tags": [
+      "aster-number-field"
+    ],
+    "budget": 21500
+  },
+  "picker": {
+    "tags": [
+      "aster-field",
+      "aster-picker",
+      "aster-select",
+      "aster-status-icon",
+      "aster-tooltip"
+    ],
+    "budget": 43000
+  },
+  "progress-status": {
+    "tags": [
+      "aster-progress-status"
+    ],
+    "budget": 11500
+  },
+  "radio-group": {
+    "tags": [
+      "aster-radio-group"
+    ],
+    "budget": 19500
+  },
+  "rule-editor": {
+    "tags": [
+      "aster-check",
+      "aster-custom-field",
+      "aster-date",
+      "aster-field",
+      "aster-number-field",
+      "aster-picker",
+      "aster-radio-group",
+      "aster-rule-editor",
+      "aster-select",
+      "aster-slider",
+      "aster-status-icon",
+      "aster-tooltip",
+      "aster-tree-picker"
+    ],
+    "budget": 65500
+  },
+  "section": {
+    "tags": [
+      "aster-section"
+    ],
+    "budget": 12500
+  },
+  "select": {
+    "tags": [
+      "aster-select"
+    ],
+    "budget": 21500
+  },
+  "sidebar": {
+    "tags": [
+      "aster-caret-group",
+      "aster-sidebar"
+    ],
+    "budget": 16500
+  },
+  "slicer": {
+    "tags": [
+      "aster-slicer"
+    ],
+    "budget": 12000
+  },
+  "slider": {
+    "tags": [
+      "aster-number-field",
+      "aster-slider"
+    ],
+    "budget": 26500
+  },
+  "sparkline": {
+    "tags": [
+      "aster-sparkline"
+    ],
+    "budget": 15000
+  },
+  "split": {
+    "tags": [
+      "aster-split"
+    ],
+    "budget": 14500
+  },
+  "stack": {
+    "tags": [
+      "aster-horizontal-layout",
+      "aster-stack",
+      "aster-vertical-layout"
+    ],
+    "budget": 12000
+  },
+  "status-icon": {
+    "tags": [
+      "aster-status-icon",
+      "aster-tooltip"
+    ],
+    "budget": 14500
+  },
+  "switch": {
+    "tags": [
+      "aster-switch"
+    ],
+    "budget": 11500
+  },
+  "tabs": {
+    "tags": [
+      "aster-caret-group",
+      "aster-tabs"
+    ],
+    "budget": 13000
+  },
+  "tile-grid": {
+    "tags": [
+      "aster-menu",
+      "aster-tile-grid"
+    ],
+    "budget": 22500
+  },
+  "toaster": {
+    "tags": [
+      "aster-toaster"
+    ],
+    "budget": 16000
+  },
+  "tooltip": {
+    "tags": [
+      "aster-tooltip"
+    ],
+    "budget": 12500
+  },
+  "tree-navigator": {
+    "tags": [
+      "aster-tooltip",
+      "aster-tree-navigator"
+    ],
+    "budget": 15500
+  },
+  "tree-picker": {
+    "tags": [
+      "aster-tree-picker"
+    ],
+    "budget": 27000
+  },
+  "window": {
+    "tags": [
+      "aster-window"
+    ],
+    "budget": 18500
+  },
+  "workspace": {
+    "tags": [],
+    "budget": 3000
+  }
+}

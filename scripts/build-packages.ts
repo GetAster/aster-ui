@@ -64,6 +64,8 @@ for (const name of packages) {
       manifest.customElements = "custom-elements.json";
       manifest.files.push("styles", "bin", "skill", "custom-elements.json");
       manifest.exports["./styles/*"] = "./styles/*";
+      // One subpath per control, defined by the files in src/entries.
+      manifest.exports["./*"] = { types: "./dist/entries/*.d.ts", import: "./dist/entries/*.js", default: "./dist/entries/*.js" };
       manifest.exports["./grid-state"] = { types: "./dist/grid-state.d.ts", import: "./dist/grid-state.js", default: "./dist/grid-state.js" };
       manifest.exports["./format"] = { types: "./dist/format.d.ts", import: "./dist/format.js", default: "./dist/format.js" };
       manifest.exports["./yaml"] = { types: "./dist/yaml.d.ts", import: "./dist/yaml.js", default: "./dist/yaml.js" };

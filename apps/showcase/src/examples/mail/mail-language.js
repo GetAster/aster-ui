@@ -1,12 +1,24 @@
 import { createMessages, createRegionalFormats } from "@getaster/elements";
 import { signal } from "@preact/signals-core";
+import { eastAsianMessages } from "./mail-east-asian-messages.js";
 
 export const languages = [
   { value: "en", label: "English" }, { value: "fr", label: "Français" },
   { value: "de", label: "Deutsch" }, { value: "it", label: "Italiano" },
   { value: "es", label: "Español" }, { value: "ar", label: "العربية" },
+  { value: "zh-Hans", label: "简体中文" }, { value: "ja", label: "日本語" },
 ];
-const regions = { en: "en-GB", fr: "fr-FR", de: "de-DE", it: "it-IT", es: "es-ES", ar: "ar-EG" };
+export function languageOptions(current) {
+  const names = new Intl.DisplayNames(current, { type: "language" });
+  return languages.map(({ value, label }) => {
+    const translated = names.of(value);
+    return { value, label: value === current || !translated || translated === label ? label : `${label} (${translated})` };
+  });
+}
+
+const regions = { en: "en-GB", fr: "fr-FR", de: "de-DE", it: "it-IT", es: "es-ES", ar: "ar-EG", "zh-Hans": "zh-CN", ja: "ja-JP" };
+const baseLanguages = ["fr", "de", "it", "es", "ar"];
+const eastAsianLanguages = ["zh-Hans", "ja"];
 const params = new URLSearchParams(globalThis.location?.search);
 const requested = params.get("language") ?? "en";
 export const language = signal(Object.hasOwn(regions, requested) ? requested : "en");
@@ -52,6 +64,40 @@ const strings = {
   "Attachments": ["Pièces jointes", "Anhänge", "Allegati", "Archivos adjuntos", "المرفقات"],
   "Attach a file": ["Joindre un fichier", "Datei anhängen", "Allega un file", "Adjuntar un archivo", "إرفاق ملف"],
   "Preview {name}": ["Aperçu de {name}", "Vorschau für {name}", "Anteprima di {name}", "Vista previa de {name}", "معاينة {name}"],
+  "Preview": ["Aperçu", "Vorschau", "Anteprima", "Vista previa", "معاينة"],
+  "Quick preview": ["Aperçu rapide", "Schnellvorschau", "Anteprima rapida", "Vista rápida", "معاينة سريعة"],
+  "More actions for {name}": ["Plus d’actions pour {name}", "Weitere Aktionen für {name}", "Altre azioni per {name}", "Más acciones para {name}", "مزيد من الإجراءات لملف {name}"],
+  "Download": ["Télécharger", "Herunterladen", "Scarica", "Descargar", "تنزيل"],
+  "Download {name}": ["Télécharger {name}", "{name} herunterladen", "Scarica {name}", "Descargar {name}", "تنزيل {name}"],
+  "Render PDF here": ["Afficher le PDF ici", "PDF hier anzeigen", "Mostra PDF qui", "Mostrar PDF aquí", "عرض PDF هنا"],
+  "Sheet": ["Feuille", "Tabellenblatt", "Foglio", "Hoja", "ورقة"],
+  "Loading preview…": ["Chargement de l’aperçu…", "Vorschau wird geladen…", "Caricamento anteprima…", "Cargando vista previa…", "جارٍ تحميل المعاينة…"],
+  "No cells to display.": ["Aucune cellule à afficher.", "Keine Zellen zur Anzeige.", "Nessuna cella da visualizzare.", "No hay celdas para mostrar.", "لا توجد خلايا لعرضها."],
+  "Workbook chart": ["Graphique du classeur", "Diagramm der Arbeitsmappe", "Grafico della cartella di lavoro", "Gráfico del libro", "مخطط المصنف"],
+  "Chart data": ["Données du graphique", "Diagrammdaten", "Dati del grafico", "Datos del gráfico", "بيانات المخطط"],
+  "Category": ["Catégorie", "Kategorie", "Categoria", "Categoría", "الفئة"],
+  "Source values are available in Chart data.": ["Les valeurs sources sont disponibles dans les données du graphique.", "Die Quellwerte stehen in den Diagrammdaten.", "I valori di origine sono disponibili nei dati del grafico.", "Los valores de origen están disponibles en los datos del gráfico.", "القيم المصدرية متاحة في بيانات المخطط."],
+  "Previous slide": ["Diapositive précédente", "Vorherige Folie", "Diapositiva precedente", "Diapositiva anterior", "الشريحة السابقة"],
+  "Next slide": ["Diapositive suivante", "Nächste Folie", "Diapositiva successiva", "Diapositiva siguiente", "الشريحة التالية"],
+  "Choose slide": ["Choisir une diapositive", "Folie auswählen", "Scegli diapositiva", "Elegir diapositiva", "اختر الشريحة"],
+  "Choose page": ["Choisir une page", "Seite auswählen", "Scegli pagina", "Elegir página", "اختر الصفحة"],
+  "No matching pages": ["Aucune page correspondante", "Keine passenden Seiten", "Nessuna pagina corrispondente", "No hay páginas coincidentes", "لا توجد صفحات مطابقة"],
+  "Page {page}": ["Page {page}", "Seite {page}", "Pagina {page}", "Página {page}", "الصفحة {page}"],
+  "Page {page} of {count}": ["Page {page} sur {count}", "Seite {page} von {count}", "Pagina {page} di {count}", "Página {page} de {count}", "الصفحة {page} من {count}"],
+  "Previous page": ["Page précédente", "Vorherige Seite", "Pagina precedente", "Página anterior", "الصفحة السابقة"],
+  "Next page": ["Page suivante", "Nächste Seite", "Pagina successiva", "Página siguiente", "الصفحة التالية"],
+  "This page could not be previewed. You can still download the document.": ["Impossible d’afficher l’aperçu de cette page. Vous pouvez toujours télécharger le document.", "Für diese Seite ist keine Vorschau möglich. Sie können das Dokument weiterhin herunterladen.", "Impossibile visualizzare l’anteprima di questa pagina. Puoi comunque scaricare il documento.", "No se puede previsualizar esta página. Aún puedes descargar el documento.", "تعذّرت معاينة هذه الصفحة. لا يزال بإمكانك تنزيل المستند."],
+  "This document needs fonts that are not available. You can still download it.": ["Ce document nécessite des polices indisponibles. Vous pouvez toujours le télécharger.", "Dieses Dokument benötigt Schriftarten, die nicht verfügbar sind. Sie können es weiterhin herunterladen.", "Questo documento richiede caratteri non disponibili. Puoi comunque scaricarlo.", "Este documento necesita fuentes que no están disponibles. Aún puedes descargarlo.", "يحتاج هذا المستند إلى خطوط غير متوفرة. لا يزال بإمكانك تنزيله."],
+  "No matching slides": ["Aucune diapositive correspondante", "Keine passenden Folien", "Nessuna diapositiva corrispondente", "No hay diapositivas coincidentes", "لا توجد شرائح مطابقة"],
+  "Slide {page}": ["Diapositive {page}", "Folie {page}", "Diapositiva {page}", "Diapositiva {page}", "الشريحة {page}"],
+  "{page} · {title}": ["{page} · {title}", "{page} · {title}", "{page} · {title}", "{page} · {title}", "{page} · {title}"],
+  "This slide could not be previewed. You can still download the presentation.": ["Impossible de prévisualiser cette diapositive. Vous pouvez toujours télécharger la présentation.", "Diese Folie konnte nicht angezeigt werden. Sie können die Präsentation weiterhin herunterladen.", "Impossibile visualizzare questa diapositiva. Puoi comunque scaricare la presentazione.", "No se pudo previsualizar esta diapositiva. Puedes descargar la presentación.", "تعذرت معاينة هذه الشريحة. لا يزال بإمكانك تنزيل العرض التقديمي."],
+  "This presentation needs fonts that are not available. You can still download it.": ["Cette présentation nécessite des polices indisponibles. Vous pouvez toujours la télécharger.", "Diese Präsentation benötigt nicht verfügbare Schriftarten. Sie können sie weiterhin herunterladen.", "Questa presentazione richiede caratteri non disponibili. Puoi comunque scaricarla.", "Esta presentación requiere fuentes que no están disponibles. Puedes descargarla.", "يتطلب هذا العرض خطوطًا غير متاحة. لا يزال بإمكانك تنزيله."],
+  "Slide {page} of {count}": ["Diapositive {page} sur {count}", "Folie {page} von {count}", "Diapositiva {page} di {count}", "Diapositiva {page} de {count}", "الشريحة {page} من {count}"],
+  "Slide {page} of {count}: {title}": ["Diapositive {page} sur {count} : {title}", "Folie {page} von {count}: {title}", "Diapositiva {page} di {count}: {title}", "Diapositiva {page} de {count}: {title}", "الشريحة {page} من {count}: {title}"],
+  "Some charts exceed the preview limits.": ["Certains graphiques dépassent les limites de l’aperçu.", "Einige Diagramme überschreiten die Vorschaugrenzen.", "Alcuni grafici superano i limiti dell’anteprima.", "Algunos gráficos exceden los límites de la vista previa.", "تتجاوز بعض المخططات حدود المعاينة."],
+  "This attachment could not be previewed. You can still download it.": ["Impossible d’afficher cet aperçu. Vous pouvez télécharger le fichier.", "Diese Anlage kann nicht angezeigt werden. Sie können sie herunterladen.", "Impossibile mostrare l’anteprima. Puoi scaricare il file.", "No se pudo mostrar la vista previa. Puedes descargar el archivo.", "تعذّرت معاينة المرفق. يمكنك تنزيله."],
+  "Showing a limited range of rows and columns.": ["Affichage d’une partie des lignes et colonnes.", "Ein Teil der Zeilen und Spalten wird angezeigt.", "È visualizzata una parte delle righe e colonne.", "Se muestra una parte de las filas y columnas.", "يتم عرض نطاق محدود من الصفوف والأعمدة."],
   "Show quoted history ({count})": ["Afficher les messages cités ({count})", "Zitierte Nachrichten anzeigen ({count})", "Mostra messaggi citati ({count})", "Mostrar mensajes citados ({count})", "عرض الرسائل المقتبسة ({count})"],
   "Reply": ["Répondre", "Antworten", "Rispondi", "Responder", "رد"],
   "Reply all": ["Répondre à tous", "Allen antworten", "Rispondi a tutti", "Responder a todos", "رد على الكل"],
@@ -141,28 +187,31 @@ const strings = {
 };
 
 const keyFor = english => `mail.${english}`;
-function buildLanguage(framework) {
+function buildLanguage(framework, onMissing) {
   return createMessages({
-    language, defaultLanguage: "en",
+    language, defaultLanguage: "en", onMissing,
     load(lang) {
-      const index = languages.findIndex(option => option.value === lang) - 1;
-      if (index < 0) return undefined;
+      const eastAsianIndex = eastAsianLanguages.indexOf(lang);
+      const messages = eastAsianIndex >= 0 ? eastAsianMessages : strings;
+      const index = eastAsianIndex >= 0 ? eastAsianIndex : baseLanguages.indexOf(lang);
+      if (index === -1) return undefined;
       return {
         ...Object.fromEntries(Object.entries(framework)
-          .filter(([, english]) => typeof english === "string" && Object.hasOwn(strings, english))
-          .map(([key, english]) => [key, strings[english][index]])),
-        ...Object.fromEntries(Object.entries(strings).map(([english, entries]) => [keyFor(english), entries[index]])),
+          .filter(([, english]) => typeof english === "string" && Object.hasOwn(messages, english))
+          .map(([key, english]) => [key, messages[english][index]])),
+        ...Object.fromEntries(Object.entries(messages).map(([english, entries]) => [keyFor(english), entries[index]])),
       };
     },
   });
 }
 
 let activeCatalog;
-export function installLanguage(framework) {
-  activeCatalog = buildLanguage(framework);
+export function installLanguage(framework, onMissing) {
+  activeCatalog = buildLanguage(framework, onMissing);
   return activeCatalog;
 }
 export function text(english, params = {}) {
+  if (english === "") return "";
   return activeCatalog?.messages.value?.lookup(keyFor(english), params) ??
     english.replace(/\{(\w+)\}/g, (match, name) => params[name] ?? match);
 }

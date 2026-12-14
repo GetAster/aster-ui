@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": ["./bin/*.js", "./tools/*.ts"],
   "bin": {
     "aster-model": "./tools/aster-model.ts"
   },

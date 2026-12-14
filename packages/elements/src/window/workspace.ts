@@ -1,5 +1,5 @@
 import { signal, type ReadonlySignal } from "@preact/signals-core";
-import { Window, type WindowPlacement } from "./window.ts";
+import type { Window, WindowPlacement } from "./window.ts";
 
 export interface WorkspaceEntry { readonly id: string; readonly window: Window }
 export interface WorkspaceSnapshot {

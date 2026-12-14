@@ -2,8 +2,10 @@ import { html, nothing } from "lit-html";
 import { each } from "../base/element.ts";
 import { defineElement, elementProperty } from "../composition/element.ts";
 import { compositeTypes as t } from "../composition/contracts.ts";
-import { sidebarHref } from "../sidebar/sidebar.ts";
-import { Menu, type MenuItem } from "../menu/menu.ts";
+import { webHref } from "../base/href.ts";
+// Registers aster-menu, which the template renders; the class is only used as a type.
+import "../menu/menu.ts";
+import type { Menu, MenuItem } from "../menu/menu.ts";
 import { defineMessages } from "../messages/messages.ts";
 
 const BREADCRUMBS_TEXT = defineMessages("aster.breadcrumbs", {
@@ -24,7 +26,7 @@ const items = t.custom("breadcrumbs with unique IDs, labels and safe links", (v)
   return v.every(i => {
     if (!i || typeof i.id !== "string" || !i.id || ids.has(i.id) || typeof i.label !== "string" || !i.label.trim()) return false;
     ids.add(i.id);
-    return (i.href === undefined || typeof i.href === "string" && sidebarHref(i.href)) && (i.activate === undefined || typeof i.activate === "function") && !(i.href && i.activate);
+    return (i.href === undefined || typeof i.href === "string" && webHref(i.href)) && (i.activate === undefined || typeof i.activate === "function") && !(i.href && i.activate);
   });
 }, { type: "array", items: { type: "object", required: ["id", "label"], properties: { id: { type: "string" }, label: { type: "string" }, href: { type: "string" }, activate: { asterType: "function" } }, additionalProperties: false } });
 

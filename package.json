@@ -30,11 +30,13 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
+    "@getaster/office": "1.0.0",
     "@playwright/test": "^1.64.0",
     "@types/bun": "^1.2.15",
     "echarts": "6.1.0",
     "highlight.js": "11.12.0",
     "marked": "15.0.12",
+    "pdfjs-dist": "6.5.438",
     "typescript": "^5.9.3",
     "yaml": "^2.9.1"
   },

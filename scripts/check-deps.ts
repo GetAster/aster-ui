@@ -13,7 +13,7 @@ const ALLOWED: Record<string, readonly string[]> = {
   "data-navigator": ["data", "elements"],
   react: ["data", "elements"],
   "app:docs": ["docs"],
-  "app:showcase": ["data", "elements", "elements-preview", "data-navigator", "mock"],
+  "app:showcase": ["data", "elements", "elements-preview", "data-navigator", "mock", "office"],
   "app:react-starter": ["data", "elements", "react", "mock"],
   "app:react-next": ["data", "elements", "react"],
 };

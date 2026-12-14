@@ -55,7 +55,10 @@ import { holds, pressDrag } from "../base/drag.ts";
 import { inlineSign, inlineSpan, inlineStep, isRtl, scrollFromStart, scrollToStart } from "../base/direction.ts";
 import { formatValue } from "../field/values.ts";
 import { controlFor } from "../form/controls.ts";
-import { announce, type Toaster } from "../toast/toast.ts";
+import { announce } from "../base/announce.ts";
+// Registers aster-toaster, which the grid creates for tree-move messages.
+import "../toast/toast.ts";
+import type { Toaster } from "../toast/toast.ts";
 import { PickerOptions } from "../picker/picker.ts";
 import { CalendarState, calendarView, closeOutside } from "../date/calendar.ts";
 import { formatDate, today } from "../date/dates.ts";

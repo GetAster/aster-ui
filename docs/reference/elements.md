@@ -197,6 +197,83 @@ plain getters and setters, return a template from `render()`, and register
 the class with [[staticMethod:define]]. Use [[staticMethod:each]] for keyed
 lists. The example under [[class:AsterElement]] shows all of it.
 
+### Import a control on its own
+
+`@getaster/elements` registers every control. A page that needs only a few can
+import each from its own subpath, named after the control's class in kebab
+case. A subpath exports the class, its public types and its own helpers, and
+registers that control's tag with the tags it renders. Shared utilities such
+as `formatFigure`, `createMessages` and `followScheme` stay on the main entry.
+
+```ts
+const { Dialog } = await import("@getaster/elements/dialog");
+```
+
+- Every subpath works alone. Stylesheets are separate: load a theme as
+  usual, since a subpath imports no CSS.
+- A subpath registers the tags its own control renders, nothing more. If your
+  markup uses other Aster tags, such as an `aster-button` beside a dialog,
+  import their subpaths too, or they stay unknown elements.
+- Let one build bundle every Aster import on a page. Your bundler then shares
+  the base runtime and any common control between subpaths and with the main
+  entry, so each tag has one constructor. Two independently built bundles
+  that each include a control register the first constructor, and the second
+  bundle's `new` then fails with `Illegal constructor`.
+- Pages share a control by URL only when they come from one build with code
+  splitting enabled. The bundler then puts the common control in a chunk both
+  pages load, so the browser caches it once. Separate builds per page each
+  carry their own copy.
+
+| Subpath | Exports |
+| --- | --- |
+| `@getaster/elements/accordion` | `Accordion` |
+| `@getaster/elements/bound-field` | `BoundField` |
+| `@getaster/elements/breadcrumbs` | `Breadcrumbs` |
+| `@getaster/elements/button` | `Button` |
+| `@getaster/elements/caret-group` | `CaretGroup` |
+| `@getaster/elements/carousel` | `Carousel` |
+| `@getaster/elements/check` | `Check` |
+| `@getaster/elements/choice` | `ChoiceState`, `Choice`, `choiceView` |
+| `@getaster/elements/command-bar` | `CommandBar` |
+| `@getaster/elements/component-host` | `ComponentHost`, `echartsAdapter`, `echartsColors` |
+| `@getaster/elements/composite-field` | `CompositeField` |
+| `@getaster/elements/dashboard` | `Dashboard` |
+| `@getaster/elements/date-field` | `DateField`, `formatDate`, `parseDate`, `setClock` |
+| `@getaster/elements/dialog` | `Dialog` |
+| `@getaster/elements/disclosure` | `Disclosure` |
+| `@getaster/elements/field` | `Field`, `formatValue`, `parseInput` |
+| `@getaster/elements/field-selection` | `FieldSelectionModel`, `FieldSelection`, `fieldPathReachable`, `foreignKeyRelationship`, `validateFieldSelectionChrome`, `validateFieldSelectionDepth`, `validateFieldSelectionFields`, `validateFieldSelectionFilter`, `validateFieldSelectionPolicy`, `validateFieldSelectionRelationships`, `validateFieldSelectionSource`, `validateFieldSelectionValue` |
+| `@getaster/elements/filter-builder` | `FilterBuilder` |
+| `@getaster/elements/form` | `Form`, `controlFor` |
+| `@getaster/elements/grid` | `GRID_LABEL_DEFAULTS`, `Grid`, `RowHeights`, `defaultView`, `gridHeaderControls`, `gridSortMenu`, `policyPermits`, `sortBy`, `viewQuery` |
+| `@getaster/elements/list-editor` | `ListEditor` |
+| `@getaster/elements/listbox` | `Listbox` |
+| `@getaster/elements/menu` | `Menu` |
+| `@getaster/elements/meter` | `Meter` |
+| `@getaster/elements/number-field` | `NumberField` |
+| `@getaster/elements/picker` | `PickerOptions`, `Picker` |
+| `@getaster/elements/progress-status` | `ProgressStatus`, `progressPolicyOf`, `provideProgressPolicy` |
+| `@getaster/elements/radio-group` | `RadioGroup` |
+| `@getaster/elements/rule-editor` | `RuleEditor` |
+| `@getaster/elements/section` | `Section` |
+| `@getaster/elements/select` | `Select` |
+| `@getaster/elements/sidebar` | `Sidebar`, `sidebarItems` |
+| `@getaster/elements/slicer` | `Slicer` |
+| `@getaster/elements/slider` | `Slider` |
+| `@getaster/elements/sparkline` | `Sparkline` |
+| `@getaster/elements/split` | `Split` |
+| `@getaster/elements/stack` | `HorizontalLayout`, `Stack`, `VerticalLayout` |
+| `@getaster/elements/status-icon` | `StatusIcon` |
+| `@getaster/elements/switch` | `Switch` |
+| `@getaster/elements/tabs` | `Tabs` |
+| `@getaster/elements/tile-grid` | `TileGrid` |
+| `@getaster/elements/toaster` | `Toaster`, `announce` |
+| `@getaster/elements/tooltip` | `Tooltip` |
+| `@getaster/elements/tree-navigator` | `TreeNavigator` |
+| `@getaster/elements/tree-picker` | `TreeChoices`, `TreePicker` |
+| `@getaster/elements/window` | `Window` |
+| `@getaster/elements/workspace` | `Workspace` |
+
 ### Limits
 
 - Text, dates and numbers are formatted for `en-GB` and the calendar starts

@@ -114,6 +114,26 @@ framework is in that layer, so every screen goes through it.
 6. Dispose what you create when its screen goes away: edit models, scopes,
    effects, and collections obtained with `ctx.collection` (`ctx.release`).
 
+## Make a second pass through the working screen
+
+The first pass gets the parts working. Before handoff, try a person's task in
+the rendered app without giving yourself the clicks. Predict where they will
+look, what will change and what should still be there when they come back.
+Take a wrong turn, recover, fix the friction and try again. If you cannot run
+the screen, identify the unverified interaction.
+
+- Compare the same task elsewhere in the app and showcase. Reuse the controls,
+  placement, keyboard behaviour and feedback. Put Preview and Download icons
+  beside each attachment, with names that identify the file. Keep batch
+  actions with the selection and application preferences out of record tools.
+- Put field errors with the field and persistent failures with the affected
+  work and a way to recover. Open any new disclosure and see what it displaces.
+- Try adding and removing a useful column in Grid. Choose the starting view,
+  optional columns (including `hidden: true`) and any essential ones. Check
+  `policy.discoverable` and `policy.hideable`. Use `grid.labels` for counts
+  such as “1 email” and “12 emails”, including estimates, lower bounds and
+  translations. Keep “rows” when rows really are what the person counts.
+
 ## Check the work
 
 Run these before you hand the work back, and fix what they report:

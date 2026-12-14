@@ -6,28 +6,43 @@ import { effect, signal } from "@preact/signals-core";
 import { html, render } from "lit-html";
 import { createMockService } from "@getaster/mock";
 import { attachmentList, mailWorkspaceType, friendlyError, validRecipients } from "./mail-model.js";
-import { installLanguage, language, languages, regional, regionFor, text } from "./mail-language.js";
+import { installLanguage, language, languageOptions, regional, regionFor, text } from "./mail-language.js";
 import { lampSwitch, themeSwitch } from "./showcase-appearance.js";
 
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
 const initialRTL = signal(params.get("dir") === "rtl" || params.get("locale") === "ar-EG");
-const catalog = installLanguage(asterMessages());
+const missingTranslations = new Set();
+const catalog = installLanguage(asterMessages(), (key, locale) => {
+  if (locale === "zh-Hans" || locale === "ja") missingTranslations.add(key);
+});
 const pageScope = new PageScope(undefined, { regional: regional.resolved, messages: catalog.messages });
 const receivedText = (value, dateOnly = false) => value ? absoluteTime(value, undefined, { dateOnly, formats: pageScope.regional?.value }) : "";
 const formats = ["bold", "italic", "strikethrough", "bulletList", "orderedList", "blockquote", "link", "image"];
-const sampleFiles = new Set(["north-dock-access.pdf", "survey-crew-briefing.docx", "saturday-arrivals.xlsx"]);
+const sampleFiles = new Map([
+  ["north-dock-access.pdf", { kind: "pdf", size: 1748 }],
+  ["survey-crew-briefing.docx", { kind: "document", size: 36715 }],
+  ["saturday-arrivals.xlsx", { kind: "sheet", size: 7617 }],
+  ["north-dock-briefing.pptx", { kind: "slides", size: 30529 }],
+  ["north-dock-map.png", { kind: "image", size: 20297 }],
+  ["arrival-checklist.csv", { kind: "csv", size: 176 }],
+  ["crew-notes.txt", { kind: "text", size: 117 }],
+]);
+const loadWorkbook = () => import("@getaster/office/xlsx");
+const loadPdfRenderer = () => import("./mail-pdf-renderer.js");
+const loadPresentation = () => import("@getaster/office/pptx");
+const loadDocument = () => import("@getaster/office/docx");
 const storedFiles = new Map();
 const draftPolicies = new WeakMap();
 let nextFile = 1, failUpload = false;
 const attachments = {
   referenceSchemes: ["attachment"],
   async upload(file, { signal, progress }) {
-    if (file.size > 5 * 1024 * 1024) throw new Error(text("Choose a file smaller than 5 MB."));
+    if (file.size > 5 * 1024 * 1024) throw new Error("Choose a file smaller than 5 MB.");
     progress(30);
     await file.slice(0, 32).arrayBuffer();
     signal.throwIfAborted();
-    if (failUpload) { failUpload = false; throw new Error(text("Upload interrupted. Try again.")); }
+    if (failUpload) { failUpload = false; throw new Error("Upload interrupted. Try again."); }
     const reference = `attachment:mail-${nextFile++}`;
     storedFiles.set(reference, file);
     progress(100);
@@ -53,7 +68,6 @@ function draftPolicy(draft) {
   });
   return draftPolicies.get(draft);
 }
-const markdownFiles = files => files.map(file => `- [${file.name.replace(/[\[\]\\]/g, "")}](${file.ref})`).join("\n");
 function plainMarkup(text) {
   const paragraph = document.createElement("p");
   const lines = text.split("\n");
@@ -133,15 +147,100 @@ const auth = new Authentication({
   replay: ({ response }) => response.status === 401,
 });
 let instance;
+const attachmentIcons = {
+  document: "M7 3h7l4 4v14H6V3h1m7 0v5h4M9 12h6m-6 4h6",
+  pdf: "M7 3h7l4 4v14H6V3h1m7 0v5h4M9 16l3-5 3 5m-5-2h4",
+  sheet: "M7 3h7l4 4v14H6V3h1m7 0v5h4M9 11h6v7H9zm0 3h6m-3-3v7",
+  slides: "M7 3h7l4 4v14H6V3h1m7 0v5h4M8 11h8v6H8zm2 3 2 2 2-3",
+  image: "M7 3h7l4 4v14H6V3h1m7 0v5h4M8 17l3-4 2 2 2-3 2 5",
+  csv: "M7 3h7l4 4v14H6V3h1m7 0v5h4M9 11h6v7H9zm0 3h6m-3-3v7",
+  text: "M7 3h7l4 4v14H6V3h1m7 0v5h4M9 12h6m-6 4h6",
+  file: "M7 3h7l4 4v14H6V3h1m7 0v5h4",
+};
+const previewIcon = icon("M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6ZM14.5 12a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z");
+const downloadIcon = icon("M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4");
+const previewTypes = new Map([
+  ["application/pdf", "pdf"], ["text/plain", "text"], ["text/csv", "csv"],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "sheet"],
+  ["application/vnd.openxmlformats-officedocument.presentationml.presentation", "slides"],
+  ...["png", "jpeg", "gif", "webp", "avif"].map(format => ["image/" + format, "image"]),
+]);
+const previewExtensions = new Map([
+  ["pdf", "pdf"], ["txt", "text"], ["csv", "csv"], ["xlsx", "sheet"],
+  ["pptx", "slides"],
+  ...["png", "jpg", "jpeg", "gif", "webp", "avif"].map(format => [format, "image"]),
+]);
+function previewDownload(file, blob) {
+  return html`<aster-button .size=${"sm"} .icon=${downloadIcon} .labelled=${false}
+      .label=${text("Download {name}", { name: file.name })} @click=${() => downloadAttachment(file, blob)}></aster-button>`;
+}
+
+function attachmentPreview(file, sample) {
+  const type = storedFiles.get(file.ref)?.type;
+  const extension = file.name.split(".").at(-1)?.toLowerCase();
+  const kind = sample?.kind === "document" ? "document"
+    : (!type || type === "application/octet-stream" ? previewExtensions.get(extension) : previewTypes.get(type));
+  if (!kind || kind === "sheet" && !loadWorkbook || kind === "slides" && !loadPresentation) return "";
+  const label = text("Preview {name}", { name: file.name });
+  return html`<aster-button .size=${"sm"} .label=${text("Preview")} .icon=${previewIcon} .labelled=${false} .accessibleLabel=${label}
+    @click=${async event => {
+      const opener = event.currentTarget;
+      const { openAttachmentPreview } = await import("./mail-attachment-preview.js");
+      if (!opener.isConnected) return;
+      openAttachmentPreview({ file, kind, opener, loadWorkbook, loadPdfRenderer, loadPresentation, loadDocument,
+        resolve: signal => attachments.resolve(file.ref, { signal }),
+        downloadControl: blob => previewDownload(file, blob),
+      });
+    }}></aster-button>`;
+}
+
+async function downloadAttachment(file, resolved) {
+  try {
+    const blob = resolved ?? await attachments.resolve(file.ref, { signal: new AbortController().signal });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = file.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch {
+    instance.model.notice.value = "This attachment is unavailable.";
+  }
+}
+
+function attachmentRow(file) {
+  const name = file.ref.slice("attachment:".length);
+  const sample = file.ref === `attachment:${name}` && sampleFiles.get(name);
+  const size = sample?.size ?? storedFiles.get(file.ref)?.size;
+  const extension = /\.([a-z\d]{1,8})$/i.exec(file.name)?.[1]?.toUpperCase();
+  const displaySize = size === undefined ? "" : new Intl.NumberFormat(language.value, {
+    style: "unit", unit: size < 1000 ? "byte" : "kilobyte", maximumFractionDigits: 1,
+  }).format(size < 1000 ? size : size / 1000);
+  const label = text("Download {name}", { name: file.name });
+  const kind = sample?.kind ?? "file";
+  return html`<li class="mail-attachment" data-file-kind=${kind}>
+    <span class="mail-attachment-icon">${icon(attachmentIcons[kind])}</span>
+    <div class="mail-attachment-info"><bdi class="mail-attachment-name">${file.name}</bdi>
+      ${extension || displaySize ? html`<span class="mail-attachment-meta">
+        ${extension ? html`<bdi>${extension}</bdi>` : ""}
+        ${extension && displaySize ? html`<span aria-hidden="true"> · </span>` : ""}
+        ${displaySize ? html`<bdi>${displaySize}</bdi>` : ""}
+      </span>` : ""}</div>
+    <div class="mail-attachment-actions">${attachmentPreview(file, sample)}
+      <aster-button class="mail-attachment-download" .size=${"sm"} .label=${text("Download")}
+        .icon=${downloadIcon} .labelled=${false} .accessibleLabel=${label}
+        @click=${() => downloadAttachment(file)}></aster-button>
+    </div>
+  </li>`;
+}
+
 function displayMessage(record) {
   const files = attachmentList(record);
   return html`<div dir="auto" lang=${record.locale || "en"}>
     ${record.rich ? html`<aster-rich-markdown .value=${record.rich} .attachments=${attachments}></aster-rich-markdown>` : html`<p class="mail-body">${record.body}</p>`}
   </div>${files.length ? html`<section class="mail-attachments" aria-label=${text("Attachments")}>
     <h3>${text("Attachments")}</h3>
-    ${files.some(file => file.name === "north-dock-access.pdf" && file.ref === "attachment:north-dock-access.pdf")
-      ? html`<a href="./north-dock-access.pdf" target="_blank" rel="noopener">${text("Preview {name}", { name: "north-dock-access.pdf" })}</a>` : ""}
-    <aster-rich-markdown .value=${markdownFiles(files)} .attachments=${attachments}></aster-rich-markdown>
+    <ul class="mail-attachment-list">${files.map(attachmentRow)}</ul>
   </section>` : ""}`;
 }
 async function uploadFile(draft, file) {
@@ -177,7 +276,7 @@ const MailPanel = defineElement({ tag: "aster-mail-panel", properties: { session
             <div><h2 dir="auto" tabindex="-1">${record.subject}</h2><p class="mail-meta"><strong dir="auto">${record.sender}</strong>
               <time datetime=${record.date}>${receivedText(record.date)}</time><br>${text("To")}: <bdi>${record.recipient}</bdi>
               ${record.cc ? html`<br>${text("Cc")}: <bdi>${record.cc}</bdi>` : ""}</p></div></header>
-          ${session.error?.value ? html`<p role="status">${session.error.value} <aster-button .label=${text("Retry thread")} @click=${session.load}></aster-button></p>` : ""}
+          ${session.error?.value ? html`<p role="status">${text(session.error.value)} <aster-button .label=${text("Retry thread")} @click=${session.load}></aster-button></p>` : ""}
           ${older.length ? html`<aster-disclosure .label=${text("Show quoted history ({count})", { count: older.length })} .body=${html`<div class="mail-history">${older.map(historyEntry)}</div>`}></aster-disclosure>` : ""}
           ${displayMessage(record)}
           ${newer.map(historyEntry)}
@@ -191,7 +290,7 @@ const MailPanel = defineElement({ tag: "aster-mail-panel", properties: { session
       case "draft": {
         const update = (field, value) => { session[field].value = value; session.dirty.value = true; };
         return html`<section class="mail-draft" aria-label=${text("Compose message")} aria-busy=${String(session.busy.value)}><h2>${text("New message")}</h2>
-          ${session.error.value ? html`<section class="mail-draft-error"><div role="status" aria-atomic="true"><h3 tabindex="-1">${text("Message wasn’t sent")}</h3><p>${session.error.value}</p></div><div class="mail-feedback-actions"><aster-button .label=${text("Try sending again")} .disabled=${!instance.commands.send.enabled.value} @click=${() => { void instance.commands.send.execute().catch(() => {}); }}></aster-button><aster-button .label=${text("Dismiss")} @click=${event => { const panel = event.currentTarget.closest(".mail-draft"); session.error.value = ""; queueMicrotask(() => panel.querySelector("textarea")?.focus()); }}></aster-button></div></section>` : ""}
+          ${session.error.value ? html`<section class="mail-draft-error"><div role="status" aria-atomic="true"><h3 tabindex="-1">${text("Message wasn’t sent")}</h3><p>${text(session.error.value)}</p></div><div class="mail-feedback-actions"><aster-button .label=${text("Try sending again")} .disabled=${!instance.commands.send.enabled.value} @click=${() => { void instance.commands.send.execute().catch(() => {}); }}></aster-button><aster-button .label=${text("Dismiss")} @click=${event => { const panel = event.currentTarget.closest(".mail-draft"); session.error.value = ""; queueMicrotask(() => panel.querySelector("textarea")?.focus()); }}></aster-button></div></section>` : ""}
           <aster-field .label=${text("To")} .labelled=${true} .keyboard=${"email"} .inputDirection=${"ltr"} .value=${session.to.value} .hostDisabled=${session.busy.value} .hint=${session.to.value && !validRecipients(session.to.value) ? text("Enter email addresses separated by commas.") : ""} @input=${e => update("to", e.currentTarget.value)}></aster-field>
           <aster-field .label=${text("Subject")} .labelled=${true} .inputDirection=${"auto"} .value=${session.subject.value} .hostDisabled=${session.busy.value} @input=${e => update("subject", e.currentTarget.value)}></aster-field>
           <aster-rich-text .formats=${formats} .attachments=${draftPolicy(session)}
@@ -218,7 +317,7 @@ const MailPanel = defineElement({ tag: "aster-mail-panel", properties: { session
               <bdi>${file.name}</bdi><aster-button .label=${text("Remove {name}", { name: file.name })} .disabled=${session.busy.value}
                 @click=${() => update("files", session.files.peek().filter(entry => entry.ref !== file.ref))}>${text("Remove")}</aster-button>
             </li>`)}</ul>` : ""}
-            ${session.uploadError.value ? html`<p role="status">${session.uploadError.value}
+            ${session.uploadError.value ? html`<p role="status">${text(session.uploadError.value)}
               <aster-button .label=${text("Retry upload")} @click=${() => void uploadFile(session, session.pendingFile)}></aster-button></p>` : ""}
             <aster-progress-status .busy=${session.uploading.value} .pendingText=${text("Uploading attachment…")} .completeText=${""}></aster-progress-status>
           </div>
@@ -341,7 +440,6 @@ try {
   const settings = $("#mail-appearance");
   host.querySelector(".mail-folders").append(settings);
   const languageChoice = $("#mail-language");
-  languageChoice.options = languages;
   languageChoice.value = language.peek();
   languageChoice.addEventListener("change", event => {
     language.value = event.detail;
@@ -392,6 +490,7 @@ try {
     document.documentElement.dir = language.value === "ar" || initialRTL.value ? "rtl" : "ltr";
     document.querySelector(".showcase-nav")?.setAttribute("lang", "en");
     $("#theme").label = text("Theme");
+    languageChoice.options = languageOptions(language.value);
     languageChoice.label = text("Language");
     back.label = text("Back to messages");
     split.label = text("Resize message list");
@@ -411,6 +510,8 @@ try {
     const items = folders.peek();
     folders.value = items.map(item => ({ ...item, label: text(item.id) }));
     lab.heading = text("Demo controls");
+    lab.querySelector(".mail-demo-controls > span").textContent = text("Local simulation · No real mail or sign-in requests");
+    $("#feedback").setAttribute("aria-label", text("Mail notification"));
     for (const [id, label] of Object.entries({
       expire: "Expire session & refresh", "expire-only": "Expire session", arrival: "Receive sample mail",
       "fail-upload": "Interrupt next upload", background: "Refresh every 30 seconds", retry: "Try again", dismiss: "Dismiss",
@@ -568,7 +669,11 @@ try {
     const original = session?.dirty.peek() ? undefined : originalDrafts.get(session);
     if (await model.close(event.detail) && original) savedDrafts.value = [...savedDrafts.peek(), original];
   });
-  $("#search").addEventListener("input", event => { model.search.value = event.currentTarget.value; });
+  const search = $("#search");
+  search.addEventListener("input", event => {
+    if (!event.isComposing) model.search.value = search.value;
+  });
+  search.addEventListener("compositionend", () => { model.search.value = search.value; });
   function report(error, title, retry) {
     if (error instanceof AuthenticationError) $("#background").checked = false;
     model.notice.value = "";
@@ -590,8 +695,8 @@ try {
   const stopFeedback = effect(() => {
     const item = feedback.value;
     $("#feedback").hidden = !item;
-    $("#feedback-title").textContent = item?.title ?? "";
-    $("#feedback-detail").textContent = item?.detail ?? "";
+    $("#feedback-title").textContent = text(item?.title ?? "");
+    $("#feedback-detail").textContent = text(item?.detail ?? "");
   });
   $("#dismiss").addEventListener("click", () => { feedback.value = undefined; host.querySelector("aster-grid")?.focus(); });
   $("#retry").addEventListener("click", () => { void feedback.peek()?.retry(); });
@@ -620,6 +725,6 @@ try {
   $("#background").addEventListener("change", () => background.invalidate());
   visibility();
   await refreshCounts();
-  globalThis.mailDemo = { auth, ctx, mock, instance, calls, background, get loginCount() { return loginCount; } };
+  globalThis.mailDemo = { auth, ctx, mock, instance, calls, background, missingTranslations, get loginCount() { return loginCount; } };
   addEventListener("pagehide", event => { if (!event.persisted) { stop(); stopFeedback(); commandStops.forEach(dispose => dispose()); auth.dispose(); instance.dispose(); } });
 } catch (error) { $("#mail").setAttribute("role", "alert"); $("#mail").textContent = error.message; auth.dispose(); }

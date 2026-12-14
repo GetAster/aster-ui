@@ -45,6 +45,7 @@
     --aster-app-loading-size: 72px;
     --aster-app-loading-step: 0;
     --aster-app-loading-from: scale(.85);
+    --aster-app-loading-min-size: 100dvh;
   }
 
   /* Viewport insets: the distance from each viewport edge to the usable

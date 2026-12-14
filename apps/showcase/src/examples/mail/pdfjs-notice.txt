@@ -1,0 +1,4 @@
+The optional Mail PDF renderer uses Mozilla PDF.js 6.5.438 (Apache 2.0).
+Source and release: https://github.com/mozilla/pdf.js/tree/v6.5.438
+The corresponding license is distributed beside this notice in LICENSE, with
+third-party notices shipped in the pinned PDF.js resource directories.

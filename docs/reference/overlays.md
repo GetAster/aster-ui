@@ -927,6 +927,8 @@ open and visible.
 
 ## class:Dialog
 
+Load this control on demand with `const { Dialog } = await import("@getaster/elements/dialog")`. If the page also uses the main package, bundle both imports together so they share one custom element registration.
+
 Tag: `aster-dialog`. Put one in the page with `content`, and call
 [[method:Dialog.show]] to open it. By default it is a native modal `<dialog>`:
 the rest of the page is inert and focus is kept inside. With
@@ -947,8 +949,11 @@ or needs to reach the panel edges.
 A modal dialog is centred in the usable rectangle: the viewport minus the
 [viewport insets](elements.md), so it stays clear of a title bar and the
 on-screen keyboard. A dialog taller than that rectangle keeps its header and
-footer in view and scrolls its body. A centred modal suppresses elastic
-overscroll in the body and behind its backdrop.
+footer in view and scrolls its body. While any modal dialog is open, the page
+behind it does not scroll, and elastic overscroll is suppressed in the body and
+behind the backdrop. The dialog reserves the space previously occupied by the
+page scrollbar and removes that adjustment when the last modal closes or is
+removed.
 
 The contents are drawn whether the dialog is open or not; the browser just hides
 them while it is closed. So `content` is usually a template that reads the page's
@@ -1325,6 +1330,8 @@ tab during keyboard navigation. If the selected tab becomes disabled, the first
 enabled item is displayed. With no enabled items, no panel is shown.
 
 ## class:Toaster
+
+Load this control on demand with `const { Toaster } = await import("@getaster/elements/toaster")`. If the page also uses the main package, bundle both imports together so they share one custom element registration.
 
 Tag: `aster-toaster`. Put one in the page and call [[method:Toaster.show]] on it.
 Toasts stack at a logical edge of the viewport, drawn above the page's content,

@@ -24,6 +24,24 @@ Bricolage Grotesque and Fraunces Latin faces, with metric-matched local
 fallbacks, from `@getaster/elements/styles/fonts.css`. Import one composed
 entry, not the parts.
 
+## Load a control on demand
+
+Every control has its own subpath, named after its class: `@getaster/elements/dialog`, `@getaster/elements/toaster`, `@getaster/elements/date-field`, `@getaster/elements/grid` and so on. A subpath registers only that control and the controls it renders. For a page that only uses a dialog, import it when the person first needs it. Include a theme as above. The elements page of the [API reference](https://ui.getaster.now/docs/reference/#group:elements) lists every subpath under "Import a control on its own".
+
+```ts
+async function showDetails(opener: HTMLButtonElement) {
+  const { Dialog } = await import('@getaster/elements/dialog');
+  const dialog = new Dialog();
+  dialog.title = 'Order details';
+  dialog.showCloseButton = true;
+  dialog.addEventListener('close', () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.show(opener);
+}
+```
+
+Use one build per page. Let your bundler share modules between lazy imports and the main package. If two independent bundles each include the same custom element, the browser registers the first constructor and can reject the second with `Illegal constructor`.
+
 ## Connect a grid
 
 With an OData service exposing a `Projects` entity set and JSON CSDL metadata:

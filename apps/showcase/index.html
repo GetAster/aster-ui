@@ -7,7 +7,7 @@
 <title>Aster</title>
 <!-- Before the first paint, so the loading screen opens in the tab's scheme and the chosen theme. -->
 <script>{const q=new URLSearchParams(location.search),r=document.documentElement;let s=q.get("scheme");if(s!=="light"&&s!=="dark"){try{s=sessionStorage.getItem("aster-ui-scheme")}catch{}}r.dataset.scheme=s==="light"||s==="dark"?s:matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";let i=q.get("identity");if(!i){try{i=localStorage.getItem("aster-demo-identity")}catch{}}if(i==="harbour")r.dataset.identity=i}</script>
-<!-- A startup that definitely failed (the entry module or the mock could not load) says so and offers a retry.
+<!-- A startup that definitely failed (the entry module or the mock could not load) shows the screen's failure markup.
      A slow start keeps waiting. Once the app replaces the screen, later errors leave it alone. -->
 <script>
 {
@@ -15,14 +15,7 @@
     const screen = document.querySelector("body > .aster-app-loading");
     if (!screen || screen.hasAttribute("data-failed")) return;
     screen.setAttribute("data-failed", "");
-    const message = screen.querySelector("p");
-    message.textContent = "The workspace couldn’t start.";
-    const retry = document.createElement("button");
-    retry.type = "button";
-    retry.className = "aster-button";
-    retry.textContent = "Try again";
-    retry.addEventListener("click", () => location.reload());
-    message.after(retry);
+    screen.querySelector(".aster-app-loading-retry").addEventListener("click", () => location.reload());
   };
   addEventListener("error", event => {
     const entry = document.querySelector('script[type="module"][src]');
@@ -46,6 +39,8 @@
     <circle class="aster-app-loading-part" style="--aster-app-loading-step:5;--aster-app-loading-from:scale(0)" cx="256" cy="256" r="14" fill="#E6C06B"/>
   </svg>
   <p>Loading the Aster workspace…</p>
+  <p class="aster-app-loading-failure">The workspace couldn’t start.</p>
+  <button type="button" class="aster-app-loading-retry">Try again</button>
 </div>
 </body>
 </html>

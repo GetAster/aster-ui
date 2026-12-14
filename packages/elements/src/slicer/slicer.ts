@@ -2,7 +2,7 @@ import type { Contribution, SharedFilters } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { inlineStep } from "../base/direction.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
-import { announce } from "../toast/toast.ts";
+import { announce } from "../base/announce.ts";
 import { defineMessages } from "../messages/messages.ts";
 
 const SLICER_TEXT = defineMessages("aster.slicer", {

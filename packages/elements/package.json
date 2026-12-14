@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./*": "./src/entries/*.ts",
     "./yaml": "./src/yaml.ts",
     "./styles/*": "./src/styles/*",
     "./grid-state": "./src/grid-state.ts",

@@ -19,5 +19,9 @@ changing a screen; `bun install` places it in `.claude/skills/aster-ui` and
   controls, and style with theme tokens.
 - Look up the API in `node_modules/@getaster/elements/custom-elements.json` and
   the packages' `.d.ts` files rather than guessing.
+- Give every working screen a second pass
+  from a person's goal. Try the task, a detour and recovery. Check action placement,
+  familiar icons, feedback, optional grid columns and counts in the user's words.
+  Fix friction and repeat the task before handoff.
 - Before handing work back, run `bun run typecheck`, `bun run lint` and
   `bun run build`, and try the screen in the browser.

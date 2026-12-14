@@ -89,6 +89,9 @@ The text for `key` from `messages`, else `fallback` with its placeholders filled
 Use this for your own text so it follows the same language switch. As with `lookup`, you can pass the original number after `params` to choose a plural form.
 
 ```ts
+import { messageText } from "@getaster/data";
+import { scopeOf } from "@getaster/elements";
+
 messageText(scopeOf(element)?.messages?.value, "app.files", "{count} files", { count });
 ```
 

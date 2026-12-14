@@ -4,6 +4,47 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.6.63
+
+Each Aster control can now be loaded on its own, so a page that needs one
+dialog no longer downloads the whole library. Modal dialogs keep the page
+behind them still, and the app loading screen fits inside any mount point
+and can show a retry when the app fails to start. The Mail example in the
+showcase now previews attachments and is available in Chinese and Japanese.
+
+### Added
+
+- Every control can be imported on its own from a subpath named after its
+  class, such as `@getaster/elements/dialog`, `@getaster/elements/toaster`,
+  `@getaster/elements/date-field` and `@getaster/elements/grid`. A subpath
+  registers only its control and the controls it renders, so a page that
+  opens one dialog loads about 13 KB of compressed JavaScript instead of the
+  whole library. The main `@getaster/elements` entry is unchanged.
+- The app loading screen can show a failure message and a retry button. Put
+  an element with the `aster-app-loading-failure` class and a native button
+  with the `aster-app-loading-retry` class in the screen's markup, and set
+  the `data-failed` attribute when the app cannot start. aster-lint accepts
+  the button.
+- `--aster-app-loading-min-size` sets the loading screen's minimum height
+  (default `100dvh`). Use `100%` when the mount point already fills the page
+  inside a frame or padding.
+
+### Changed
+
+- While a modal dialog is open, the page behind it no longer scrolls and
+  elastic overscroll is suppressed. The dialog keeps the space of the page
+  scrollbar so the layout does not shift, and releases it when the last
+  modal closes.
+
+### Showcase
+
+- Mail previews PDF, image, text, CSV, Excel and PowerPoint attachments and
+  the sample Word document, and keeps Download for every attachment. Office
+  files open with `@getaster/office`, loaded only when that format is
+  previewed. Browsers without a built-in PDF viewer render PDFs locally.
+- Mail is available in Simplified Chinese and Japanese, and its language
+  menu shows each language in its own name and in English.
+
 ## 0.6.0
 
 Aster UI apps can now show and accept dates and numbers the way each

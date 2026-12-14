@@ -120,7 +120,6 @@ The message alone is enough. To animate a logo, add an inline SVG and give each 
 
 When the workspace is ready, replace the contents of the mount point. For example, if `workspace` is your application element, use `document.getElementById("app").replaceChildren(workspace)`. If you use Lit’s `render()`, call `replaceChildren()` with no arguments immediately before the first render. Lit keeps existing children by default.
 
-If startup fails, replace the loading message with an explanation and a way to retry. The stylesheet cannot detect a failed download. Add the `data-failed` attribute to the screen as well; it stops the animation so the mark stays still beside the explanation.
 
 The screen fills the viewport and waits 250 ms before fading in. A fast start skips it entirely. Keep the message visible throughout the animation and hide the decorative mark from screen readers with `aria-hidden="true"`. With reduced motion, the parts stay still and the whole mark pulses gently.
 
@@ -132,8 +131,44 @@ The screen fills the viewport and waits 250 ms before fading in. A fast start sk
 | `--aster-app-loading-size` | `72px` | Width of the mark. |
 | `--aster-app-loading-step` | `0` | A part's position in the sequence. Set it on the part. |
 | `--aster-app-loading-from` | `scale(.85)` | The transform a part enters from. Set it on the part. |
+| `--aster-app-loading-min-size` | `100dvh` | Minimum height of the screen. Use `100%` when the mount point already fills the page inside a frame or padding. |
 
-Set the delay, cycle, stagger and size on `:root` or on the screen itself.
+Set the delay, cycle, stagger, size and minimum size on `:root` or on the screen itself.
+
+### Report a failed start
+
+The stylesheet cannot detect a failed download, so put the failure in the markup and switch to it from a small inline script. Add an explanation with the `aster-app-loading-failure` class and a native button with the `aster-app-loading-retry` class after the loading message. Both stay hidden until the screen has the `data-failed` attribute. The loading message is then hidden and the mark stops. A screen without this markup keeps its message, so a host that rewrites the message itself still shows it. The button is native because a failed start may have defined no Aster elements. aster-lint accepts it with this class.
+
+```html
+<div class="aster-app-loading" role="status">
+  <p>Loading invoices…</p>
+  <p class="aster-app-loading-failure">Invoices couldn’t start.</p>
+  <button type="button" class="aster-app-loading-retry">Try again</button>
+</div>
+```
+
+Put the script in the head before your application module. Report only failures that stop the app: your entry module, and your own startup code. Don't listen for every script error or unhandled rejection. A blocked analytics or other optional script would then fail a start that is working. A slow start keeps waiting.
+
+```html
+<script>
+  {
+    const fail = () => {
+      const screen = document.querySelector(".aster-app-loading");
+      if (!screen || screen.hasAttribute("data-failed")) return;
+      screen.setAttribute("data-failed", "");
+      screen.querySelector(".aster-app-loading-retry").addEventListener("click", () => location.reload());
+    };
+    addEventListener("error", (event) => {
+      const entry = document.querySelector('script[type="module"][src]');
+      if (entry && (event.target === entry || event.filename === entry.src)) fail();
+    }, true);
+    // Your startup code dispatches this when it cannot finish, for example when the first data request fails.
+    addEventListener("app-startup-failed", fail, { once: true });
+  }
+</script>
+```
+
+The example treats the first `<script type="module">` with a `src` as your entry module. If another module script comes first, select the entry by an attribute your build keeps, since some bundlers rewrite the entry tag and drop attributes such as `id`.
 
 ### Match the application’s colour scheme
 

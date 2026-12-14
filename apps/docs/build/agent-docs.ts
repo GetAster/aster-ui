@@ -110,6 +110,8 @@ row expansion for a compact record editor. Use a resizable Split for stacked
 or side-by-side details, and Tabs within a detail with several sections. See
 [Choose the detail layout](${docs}guide/connected-views.md#choose-the-detail-layout).
 
+Give the working screen a second pass. Start with the user's goal, predict where they will look for each action, then try the task and a detour. Check where feedback appears and whether the grid offers useful optional columns and names the records it counts. Fix the rough spots and repeat the task.
+
 ## 5. Check the work
 
 Run these after each change, and fix what they report before handing the work back:

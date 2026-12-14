@@ -4,7 +4,7 @@
    file also works on its own, before or without a theme. */
 @layer aster.elements {
   .aster-app-loading {
-    box-sizing: border-box; min-block-size: 100dvh; display: grid; place-content: center; justify-items: center;
+    box-sizing: border-box; min-block-size: var(--aster-app-loading-min-size, 100dvh); display: grid; place-content: center; justify-items: center;
     gap: 20px; padding: var(--aster-pad, 16px); color: var(--aster-text-2); text-align: center;
     animation: aster-app-loading-in 300ms ease-out var(--aster-app-loading-delay, 250ms) both;
   }
@@ -27,8 +27,25 @@
     .aster-app-loading-part { animation: none; }
     .aster-app-loading-mark { animation: aster-app-loading-pulse 2s ease-in-out infinite; }
   }
-  /* A host that cannot start marks the screen failed: the mark stops and its message changes. */
+  /* A host that cannot start sets data-failed: the mark stops, the waiting text gives way to
+     .aster-app-loading-failure, and the .aster-app-loading-retry button appears. Both are page
+     markup, so a failure needs no module, and the button is styled here for the same reason. */
   .aster-app-loading[data-failed] .aster-app-loading-part,
   .aster-app-loading[data-failed] .aster-app-loading-mark { animation: none; }
-  @media (forced-colors: active) { .aster-app-loading { color: CanvasText; } }
+  .aster-app-loading:not([data-failed]) :is(.aster-app-loading-failure, .aster-app-loading-retry),
+  /* A screen without failure markup keeps its own message, which the host rewrites on failure. */
+  .aster-app-loading[data-failed]:has(.aster-app-loading-failure) p:not(.aster-app-loading-failure) { display: none; }
+  .aster-app-loading-retry {
+    display: inline-flex; align-items: center; min-block-size: 32px; padding: 0 14px;
+    border: 0; border-radius: var(--aster-r-ctl, 8px); background: var(--aster-surface, Canvas);
+    box-shadow: var(--aster-e1, 0 0 0 1px color-mix(in oklab, currentColor 30%, transparent));
+    color: var(--aster-text, CanvasText); font: inherit; font-weight: var(--aster-weight-strong, 600); cursor: pointer;
+  }
+  .aster-app-loading-retry:hover { box-shadow: var(--aster-e2, 0 0 0 1px currentColor); }
+  .aster-app-loading-retry:focus-visible { outline: 2px solid var(--aster-accent, Highlight); outline-offset: 2px; }
+  @media (pointer: coarse) { .aster-app-loading-retry { min-block-size: 44px; } }
+  @media (forced-colors: active) {
+    .aster-app-loading { color: CanvasText; }
+    .aster-app-loading-retry { border: 1px solid ButtonText; color: ButtonText; background: ButtonFace; }
+  }
 }

@@ -45,6 +45,17 @@ describe("aster-lint templates and HTML", () => {
     ].join("\n");
     expect(rules("page.html", source)).toEqual(["1:native-form", "1:native-input", "2:css-colour", "3:css-restyle", "4:native-button"]);
   });
+
+  test("the loading screen's retry button is native by design, other native buttons are still found", () => {
+    const source = [
+      "<div class=\"aster-app-loading\" role=\"status\">",
+      "  <button type=\"button\" class=\"aster-app-loading-retry\">Try again</button>",
+      "  <button type=\"button\" class=\"aster-app-loading-retry-label\">Close</button>",
+      "</div>",
+      "<button class=\"aster-button\">Save</button>",
+    ].join("\n");
+    expect(rules("index.html", source)).toEqual(["3:native-button", "5:native-button"]);
+  });
 });
 
 describe("aster-lint CSS", () => {

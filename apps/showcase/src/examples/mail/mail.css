@@ -50,8 +50,87 @@ main { max-width:1600px; margin:auto; min-width:0; }
 .mail-message > header > div:last-child { min-inline-size:0; overflow-wrap:anywhere; }
 .mail-message time { margin-inline-start:8px; }
 .mail-history { display:grid; gap:4px; margin-block:8px; padding-inline-start:12px; border-inline-start:2px solid var(--aster-rule); }
-.mail-attachments { border-block-start:1px solid var(--aster-rule); margin-block:14px; padding-block-start:10px; }
+.mail-attachments { container-type:inline-size; border-block-start:1px solid var(--aster-rule); margin-block:14px; padding-block-start:10px; }
 .mail-attachments h3 { margin:0; font-size:.9rem; }
+.mail-attachment-list { list-style:none; margin:var(--aster-pad-y) 0 0; padding:0; display:grid; gap:var(--aster-pad-y); }
+.mail-attachment {
+  display:grid; grid-template-columns:auto minmax(0, 1fr) auto; align-items:center;
+  gap:var(--aster-pad); padding:var(--aster-pad-y) var(--aster-pad);
+  border:1px solid var(--aster-rule); border-radius:var(--aster-r-ctl); background:var(--aster-surface);
+}
+.mail-attachment-icon {
+  display:grid; place-items:center; inline-size:2.25rem; block-size:2.25rem;
+  border-radius:var(--aster-r-ctl); background:var(--aster-accent-soft); color:var(--aster-accent);
+}
+.mail-attachment-icon svg { inline-size:1.25rem; block-size:1.25rem; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.mail-attachment-info { display:grid; gap:2px; }
+.mail-attachment-name { font-weight:var(--aster-weight-strong); overflow-wrap:anywhere; }
+.mail-attachment-meta { color:var(--aster-text-2); font-size:.8rem; }
+.mail-attachment-actions { display:grid; grid-template-columns:repeat(3, var(--aster-ctl-tight)); align-items:center; gap:calc(var(--aster-pad-y) / 2); }
+.mail-attachment-download { grid-column:2; }
+.mail-attachment-more { grid-column:3; }
+.mail-attachment-preview > dialog { inline-size:min(38rem, calc(var(--aster-usable-width) - 32px)); }
+.mail-attachment-preview .aster-dialog-panel { inline-size:100%; }
+.mail-preview-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--aster-gap); }
+.mail-sheet-preview { min-inline-size:0; }
+.mail-sheet-scroll,.mail-chart-scroll { overflow:auto; }
+.mail-sheet-scroll { max-block-size:min(48dvh, 28rem); }
+.mail-sheet-preview [tabindex]:focus-visible { outline:2px solid var(--aster-focus); outline-offset:-2px; }
+/* aster-allow css-colour: the workbook preview displays the source on a paper surface */
+.mail-sheet-scroll table { --mail-sheet-heading:36px; inline-size:calc(var(--mail-sheet-tracks)); table-layout:fixed; border-collapse:collapse; color:#171717; background:white; }
+.mail-chart-values { inline-size:100%; border-collapse:collapse; }
+.mail-sheet-preview :is(th, td) { padding:0 .25rem; border:1px solid var(--aster-rule); vertical-align:bottom; }
+.mail-sheet-preview .mail-sheet-row-number { inline-size:var(--mail-sheet-heading); }
+.mail-sheet-preview th { background:var(--aster-sunk); color:var(--aster-text); text-align:center; }
+.mail-sheet-preview td > span { display:block; overflow:hidden; white-space:pre; text-overflow:ellipsis; }
+.mail-sheet-preview td.mail-sheet-wrap > span { white-space:pre-wrap; overflow-wrap:anywhere; }
+.mail-sheet-preview figure { margin:var(--aster-gap) 0 0; }
+.mail-sheet-preview figcaption { margin-block-end:var(--aster-pad-y); }
+.mail-sheet-preview canvas { display:block; inline-size:max(100%, 34rem); block-size:auto; }
+.mail-slide-toolbar {
+  --mail-slide-control:var(--aster-ctl);
+  display:grid;
+  grid-template-columns:var(--mail-slide-control) minmax(0, 1fr) var(--mail-slide-control);
+  gap:0 calc(var(--aster-pad-y) / 3);
+}
+.mail-slide-toolbar > :last-child { grid-column:3; justify-self:end; }
+.mail-slide-navigation {
+  grid-column:2; justify-self:center;
+  display:grid; grid-template-columns:auto minmax(0, 1fr) auto;
+  align-items:center; gap:calc(var(--aster-pad-y) / 2);
+  inline-size:min(24rem, 100%); min-inline-size:0;
+}
+.mail-slide-toolbar .aster-button { block-size:var(--mail-slide-control); }
+@media (pointer:coarse) { .mail-slide-toolbar { --mail-slide-control:44px; } }
+.mail-slide { display:block; max-inline-size:100%; block-size:auto; margin-block-start:var(--aster-gap); }
+/* The engine may return fewer pixels than requested; the page still fills the dialog at its own aspect ratio. */
+.mail-page { inline-size:100%; }
+.mail-preview-body :is(img, iframe) { display:block; inline-size:100%; block-size:auto; }
+.mail-preview-body img { object-fit:contain; max-block-size:60dvh; }
+.mail-preview-body iframe.mail-preview-pdf { block-size:58dvh; border:0; }
+.mail-preview-rendered-pdf { overflow:auto; max-block-size:58dvh; background:var(--aster-sunk); }
+.mail-preview-rendered-pdf canvas { display:block; max-inline-size:100%; block-size:auto; margin-inline:auto; }
+.mail-pdf-sheet { position:relative; inline-size:fit-content; max-inline-size:100%; margin-inline:auto; }
+.mail-pdf-text-layer {
+  position:absolute; inset:0; overflow:hidden; forced-color-adjust:none;
+  line-height:1; text-align:start; text-size-adjust:none; user-select:text;
+}
+.mail-pdf-text-layer :is(span, br) {
+  position:absolute; color:transparent; white-space:pre; transform-origin:0 0;
+  font-size:calc(var(--font-height, 0px) * var(--total-scale-factor, 1) * var(--min-font-size, 1));
+  transform:rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(calc(1 / var(--min-font-size, 1)));
+  cursor:text;
+}
+.mail-pdf-text-layer ::selection { background:Highlight; color:HighlightText; }
+.mail-preview-body pre { white-space:pre-wrap; overflow-wrap:anywhere; unicode-bidi:plaintext; }
+.mail-preview-grid { display:block; block-size:min(52dvh, 28rem); inline-size:100%; }
+@container (max-width:28rem) {
+  .mail-attachment { grid-template-columns:auto minmax(0, 1fr); }
+  .mail-attachment-actions { grid-column:2; justify-self:start; }
+}
+@media (forced-colors:active) {
+  .mail-attachment-icon { border:1px solid CanvasText; color:CanvasText; }
+}
 .mail-reply-actions { display:flex; gap:8px; flex-wrap:wrap; margin-block-start:16px; }
 .mail-star { color:var(--aster-accent); }
 .mail-grid .mail-current { box-shadow:inset 3px 0 var(--aster-accent); }
