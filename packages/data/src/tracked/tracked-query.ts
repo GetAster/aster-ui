@@ -270,7 +270,7 @@ export class TrackedQuery {
     let upserted = 0;
     for (const c of delta.changes) {
       if (c.kind === "upsert") {
-        next.set(c.row.key, this.#row(c.row));
+        next.set(c.row.key, this.#row(this.#merged(next.get(c.row.key), c.row)));
         upserted++;
       } else {
         next.delete(c.key);
@@ -284,6 +284,17 @@ export class TrackedQuery {
       this.#publish();
     });
     return { upserted, removed };
+  }
+
+  /** A changed entity carries at least its changed properties; the rest stay as they were. */
+  #merged(before: TrackedRow | undefined, data: TrackedRowData): TrackedRowData {
+    if (!before) return data;
+    const { record } = data;
+    const hidden = record.hidden ?? before.hidden;
+    return {
+      key: data.key,
+      record: { ...record, entity: { ...before.entity, ...record.entity }, ...(hidden ? { hidden } : {}) },
+    };
   }
 
   #row(data: TrackedRowData): TrackedRow {

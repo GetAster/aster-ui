@@ -43,7 +43,8 @@ offset. `Int64` also takes a safe-integer number and `Decimal` a finite
 number; each is converted to its text, so matching stays exact (`0.1` is the
 decimal `0.1`). A value that doesn't fit its field throws a
 [[class:CriteriaError]]: `Int64` rejects `1.5` and `2 ** 53`; `Edm.Binary` isn't
-allowed in criteria at all. On a collection the error rejects `ensure` and
+allowed in criteria at all (a key of that type is still written in its URL as
+`binary'<base64url>'`). On a collection the error rejects `ensure` and
 `view` and is reported through its `error` signal before any request. `any` and `all` range over a to-many navigation and `via`
 follows a single-valued one; in each, `where` names the properties of the
 related record. Lambdas can be nested (`x0`, `x1`, and so on).

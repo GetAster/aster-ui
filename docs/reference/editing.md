@@ -681,9 +681,17 @@ In order:
    raised a conflict, `conflict` says so.
 6. On success the saved record becomes the baseline, the new key (for a
    create) is set, and forced pending and errors are cleared. Values typed
-   while the save was in flight stay on top and remain pending.
-7. On an `ODataError`, the server's field errors go to `errors`; anything
-   else, unless a conflict or deletion explains it, goes to `formError`.
+   while the save was in flight stay on top and remain pending. If the
+   service accepted the write but the record could not be read back and its
+   new version is unknown, the save still resolves to a `Saved`, built from
+   the values sent, with `formError` saying the latest version couldn't be
+   loaded. The next save reads the record first. When that read fails, nothing
+   is sent: it resolves to `undefined`, `formError` says the version couldn't
+   be confirmed, and the changes stay pending. When the service holds other
+   values for fields being saved, `conflict` is raised and nothing is sent.
+7. On an `ODataError`, the server's field errors go to `errors`. An error
+   whose target is no property of the record, such as a header, goes to
+   `formError`, as does anything else a conflict or deletion doesn't explain.
 
 Errors other than `ODataError` (a transport failure that isn't an OData
 response, a bug) are rethrown. The store changes only after the server

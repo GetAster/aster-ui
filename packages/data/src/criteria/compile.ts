@@ -4,6 +4,13 @@ import { CriteriaError, literal, plain } from "./values.ts";
 
 export { CriteriaError };
 
+/** A key value as it stands in a key predicate; unlike a criteria value it may be `Edm.Binary` (`binary'<base64url>'`). */
+export function formatKeyLiteral(value: Value, field: Field): string {
+  if (field.type !== "Edm.Binary" || value === null) return formatLiteral(value, field);
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]*={0,2}$/.test(value)) throw new CriteriaError(`${field.name}: expected a base64url string (Edm.Binary), got ${JSON.stringify(value)}`);
+  return `binary'${value}'`;
+}
+
 /** The OData URL literal for `value` as a `field`-typed value. */
 export function formatLiteral(value: Value, field: Field): string {
   if (value === null) return "null";

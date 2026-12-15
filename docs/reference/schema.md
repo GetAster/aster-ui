@@ -153,7 +153,8 @@ How the document maps onto the model:
   its own, and the key declared nearest to it. Annotations are merged, the
   derived type's winning.
 - A navigation's [[attr:Navigation.target]] is the set named in the
-  `$NavigationPropertyBinding` of a set of the owning type; failing that, the
+  `$NavigationPropertyBinding` of a set of the owning type, or of a base type when
+  the navigation is inherited; failing that, the
   only set of the target type; failing that, the type's own name, for contained
   targets with no set. Its [[attr:Navigation.keys]] come from the navigation's
   `$ReferentialConstraint`, or, for a collection with a `$Partner`, from the

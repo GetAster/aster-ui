@@ -6,10 +6,11 @@ import { Groups } from "./collection/groups.ts";
 import { Grouping, type GroupingOptions } from "./collection/grouping.ts";
 import { sameQuery, type Aggregate } from "./criteria/compile.ts";
 import type { ComputeColumn, Query } from "./criteria/ast.ts";
-import { ODataError } from "./odata/errors.ts";
+import { ODataError, UnconfirmedWriteError, versionUnconfirmed } from "./odata/errors.ts";
+import { keyPredicate } from "./odata/tracking.ts";
 import { ODataSource, type ActionParameters, type ActionResult, type Deltas, type ODataSourceOptions } from "./odata/source.ts";
 import { TrackedQuery, type TrackedQueryDefinition, type TrackOptions } from "./tracked/tracked-query.ts";
-import type { Entity, Schema, Value } from "./schema/model.ts";
+import type { Entity, EntityType, Schema, Value } from "./schema/model.ts";
 import type { AsterEntitySets } from "./entity-sets.ts";
 import type { EntitySetName, Loaded, TypedQuery } from "./typed.ts";
 import { keyFromText, keyOf, keyText, keyValues, type KeyText } from "./store/keys.ts";
@@ -41,6 +42,12 @@ export interface Saved {
   readonly record: StoredRecord;
   /** What the save did, for undo and change logs. */
   readonly change: ChangeSet;
+  /**
+   * Set when the write was accepted but the record couldn't be read back and
+   * its new version is unknown: `record` is built from the values sent, and
+   * the next write to it first reads the record again.
+   */
+  readonly unconfirmed?: true;
 }
 
 /**
@@ -60,6 +67,8 @@ export class DataContext {
   readonly #reachability = signal<Reachability>("unknown");
   readonly #unsubscribe: (() => void)[] = [];
   readonly #actionLifetime = new AbortController();
+  /** Records whose last write was accepted but whose version is unknown (`set key`). */
+  readonly #unconfirmed = new Set<string>();
   #disposed = false;
 
   /**
@@ -249,9 +258,20 @@ export class DataContext {
   async create(set: string, values: Entity, by?: object): Promise<Saved> {
     const type = this.schema.set(set).type;
     const sent = creatable(type, values);
-    const record = await this.source.create(set, sent);
+    let record: StoredRecord;
+    let unconfirmed = false;
+    try {
+      record = await this.source.create(set, sent);
+    } catch (e) {
+      // Committed: the key is the one the service named, so a second save can't create it again.
+      const named = e instanceof UnconfirmedWriteError && e.location !== undefined ? keyFromLink(type, set, e.location) : undefined;
+      if (!(e instanceof UnconfirmedWriteError) || !named) throw e instanceof UnconfirmedWriteError ? (e.cause ?? e) : e;
+      record = { entity: { ...sent, ...named }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
+      unconfirmed = e.etag === undefined;
+    }
     const key = this.store.put(set, record, save(by));
-    return { key, record, change: { kind: "create", set, values: sent } };
+    if (unconfirmed) this.#unconfirmed.add(`${set} ${key}`);
+    return { key, record, change: { kind: "create", set, values: sent }, ...(unconfirmed ? { unconfirmed: true } : {}) };
   }
 
   /** Calls a bound action through this context's transport. Pass a key for an entity-bound action. */
@@ -262,9 +282,13 @@ export class DataContext {
     options: { key?: KeyText; ifMatch?: string; signal?: AbortSignal } = {},
   ): Promise<ActionResult | undefined> {
     const lifetime = this.#actionLifetime.signal;
+    const held = options.key === undefined || !this.#unconfirmed.has(`${set} ${options.key}`) ? undefined : this.store.get(set, options.key);
+    // Once confirmed, the fresh tag is the precondition unless the caller named one.
+    const confirmed = held ? (await this.#confirm(set, options.key!, held)).etag : undefined;
+    const ifMatch = options.ifMatch ?? confirmed;
     return this.source.action(set, name, parameters, {
       ...(options.key === undefined ? {} : { key: keyFromText(options.key) }),
-      ...(options.ifMatch === undefined ? {} : { ifMatch: options.ifMatch }),
+      ...(ifMatch === undefined ? {} : { ifMatch }),
       signal: options.signal === undefined ? lifetime : AbortSignal.any([lifetime, options.signal]),
     });
   }
@@ -274,19 +298,60 @@ export class DataContext {
    * `deltas` changes children or references in the same request (deep update).
    */
   async update(set: string, key: KeyText, changes: Entity, by?: object, ifMatch?: string, deltas?: Deltas): Promise<Saved> {
-    const before = this.#require(set, key);
-    const record = await this.#guard(set, key, () =>
-      this.source.update(set, keyFromText(key), changes, ifMatch ?? before.etag, deltas),
-    );
+    let before = this.#require(set, key);
+    const id = `${set} ${key}`;
+    if (this.#unconfirmed.has(id)) before = await this.#confirm(set, key, before, Object.keys(changes));
+    let record: StoredRecord;
+    let unconfirmed = false;
+    try {
+      record = await this.#guard(set, key, () =>
+        this.source.update(set, keyFromText(key), changes, ifMatch ?? before.etag, deltas),
+      );
+    } catch (e) {
+      if (!(e instanceof UnconfirmedWriteError)) throw e;
+      // Committed: the record now holds what was sent, at the version the answer named, if it did.
+      const { etag: _stale, ...rest } = before;
+      record = { ...rest, entity: { ...before.entity, ...changes }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
+      unconfirmed = e.etag === undefined;
+    }
     this.store.put(set, record, save(by));
+    if (unconfirmed) this.#unconfirmed.add(id);
     const fieldChanges: Record<string, FieldChange> = {};
     for (const [name, to] of Object.entries(changes)) fieldChanges[name] = { from: before.entity[name] ?? null, to };
-    return { key, record, change: { kind: "update", set, key: keyFromText(key), changes: fieldChanges } };
+    return { key, record, change: { kind: "update", set, key: keyFromText(key), changes: fieldChanges }, ...(unconfirmed ? { unconfirmed: true } : {}) };
+  }
+
+  /**
+   * Reads a record whose version is unknown before anything more is written
+   * to it, it is deleted, or it is sent an action. A read that fails sends
+   * nothing. A field in `fields` that the service holds differently from what
+   * was last known is a 412, so the usual conflict handling decides; a fresh
+   * ETag alone never authorises the overwrite or the delete. Without `fields`
+   * (a delete or an action takes the whole record) every user-editable field
+   * counts: not computed, not a key, not hidden from the caller.
+   */
+  async #confirm(set: string, key: KeyText, before: StoredRecord, fields?: readonly string[]): Promise<StoredRecord> {
+    let fresh: StoredRecord | undefined;
+    try {
+      fresh = await this.reload(set, key);
+    } catch (cause) {
+      throw versionUnconfirmed(cause);
+    }
+    this.#unconfirmed.delete(`${set} ${key}`);
+    if (!fresh) throw new ODataError(404, "NotFound", "This record no longer exists.");
+    const type = this.schema.set(set).type;
+    const compared = fields ?? type.fields.filter(f => !f.computed && !type.key.includes(f.name) && !before.hidden?.has(f.name) && !fresh.hidden?.has(f.name)).map(f => f.name);
+    if (compared.some(name => (fresh.entity[name] ?? null) !== (before.entity[name] ?? null))) {
+      throw new ODataError(412, "PreconditionFailed", "This record changed since it was saved.", [], undefined, fresh.etag);
+    }
+    return fresh;
   }
 
   async remove(set: string, key: KeyText, by?: object, ifMatch?: string): Promise<ChangeSet> {
-    const before = this.#require(set, key);
+    let before = this.#require(set, key);
+    if (this.#unconfirmed.has(`${set} ${key}`)) before = await this.#confirm(set, key, before);
     await this.#guard(set, key, () => this.source.delete(set, keyFromText(key), ifMatch ?? before.etag));
+    this.#unconfirmed.delete(`${set} ${key}`);
     this.store.remove(set, key, save(by));
     // A hidden field's `null` isn't what was stored, so an undo mustn't write it back.
     const values = before.hidden ? Object.fromEntries(Object.entries(before.entity).filter(([f]) => !before.hidden!.has(f))) : before.entity;
@@ -383,6 +448,20 @@ export class DataContext {
       throw e;
     }
   }
+}
+
+/** The key a `Location` or `OData-EntityId` names, as typed key values. */
+function keyFromLink(type: EntityType, set: string, link: string): Record<string, Value> | undefined {
+  const parts = keyPredicate(type, set, link);
+  if (!parts) return undefined;
+  return Object.fromEntries(type.key.map((name, i) => {
+    const text = parts[i]!;
+    switch (type.field(name)?.type) {
+      case "Edm.Byte": case "Edm.SByte": case "Edm.Int16": case "Edm.Int32": case "Edm.Single": case "Edm.Double": return [name, Number(text)];
+      case "Edm.Boolean": return [name, text === "true"];
+      default: return [name, text];
+    }
+  }));
 }
 
 function save(by: object | undefined) {

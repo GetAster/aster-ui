@@ -5,6 +5,15 @@ import type { StoredRecord } from "../store/store.ts";
 export const HIDDEN = ["@AsterData.Hidden", "@Aster.Data.V1.Hidden"];
 
 /**
+ * A control annotation of a payload by its short name (`count`, `nextLink`).
+ * OData 4.01 JSON drops the `odata.` prefix; a 4.0 service keeps it, and a
+ * reader accepts both.
+ */
+export function control(json: Record<string, unknown>, name: string): unknown {
+  return json[`@odata.${name}`] ?? json[`@${name}`];
+}
+
+/**
  * Splits control information (`@odata.*`) from the entity's properties.
  * `@AsterData.Hidden` lists the fields the caller may not see on this
  * record; they arrive as `null`.
@@ -16,7 +25,8 @@ export function toRecord(json: Record<string, unknown>, selected: readonly strin
   let hidden: ReadonlySet<string> | undefined;
   for (const [name, v] of Object.entries(json)) {
     if (name.endsWith("@odata.type") && !name.startsWith("@")) types[name.slice(0, -11)] = String(v);
-    else if (name === "@odata.etag") etag = String(v);
+    else if (name.endsWith("@type") && !name.startsWith("@")) types[name.slice(0, -5)] = String(v);
+    else if (name === "@odata.etag" || name === "@etag") etag = String(v);
     else if (HIDDEN.includes(name) && Array.isArray(v) && v.length > 0) hidden = new Set(v.map(String));
     else if (!name.includes("@")) entity[name] = v as Value;
   }

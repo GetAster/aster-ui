@@ -54,7 +54,11 @@ differential test checks against aster-odata's engine.
 
 Writes are pessimistic: the store changes only after the server accepts the
 write, and the answer, with its new ETag, is what's stored. There is no
-optimistic update and no rollback to manage.
+optimistic update and no rollback to manage. A PATCH is sent asking for the
+representation; if the service answers 204 or sends no entity, the client reads
+the record once to get its saved state and ETag. The write itself is never
+sent again. A create answered without an entity (204, or 201 with no body) is
+read from the `Location` or `OData-EntityId` the service names.
 
 ### Call a bound action
 
@@ -88,10 +92,11 @@ their collections as needed.
 | On the wire | What the data core does with it |
 |---|---|
 | `Accept: application/json;odata.metadata=minimal;IEEE754Compatible=true` | Sent on every request, so Int64 and Decimal values arrive as exact strings |
+| `OData-MaxVersion: 4.01` | Sent on every request; a request with a body also sends `OData-Version` (`4.0`, or `4.01` for a deep update) |
 | `$metadata` in CSDL JSON | Read once by [[classMethod:ODataSource.connect]] and parsed by [[staticMethod:parseCsdl]] |
 | `$filter`, `$orderby`, `$select`, `$expand`, `$skip`, `$top`, `$count=true` | Built from a [[object:Query]]; `$orderby` always ends with the key properties |
-| `@odata.count`, `@odata.nextLink` | The total for a collection; next links are followed until the requested `$top` is reached |
-| `@odata.etag`, or the `ETag` header | Kept with the record and sent back as `If-Match` on update and delete |
+| `@odata.count`, `@odata.nextLink` (or `@count`, `@nextLink`) | The total for a collection; next links are followed until the requested `$top` is reached |
+| `@odata.etag` (or `@etag`), or the `ETag` header | Kept with the record and sent back as `If-Match` on update and delete |
 | `@AsterData.CountEstimated` | Marks the count as an estimate ([[attr:Page.estimated]], [[attr:Collection.estimated]]) |
 | `Prefer: aster.count=exact` | Sent when a collection asks for an exact count ([[attr:CollectionOptions.exactCount]]) |
 | `@AsterData.Hidden` on a record | The fields the server hides from this caller on this record ([[attr:StoredRecord.hidden]]) |
@@ -150,7 +155,8 @@ ctx.release(active);         // stop syncing it
 - The client doesn't `$expand` navigations. Related records are read with
   their own queries or [[method:DataContext.lookup]].
 - Only OData 4.01 JSON is read. Atom, CSDL XML and `odata.metadata=full`
-  aren't.
+  aren't. Control information is read in both spellings, `@odata.etag` or
+  `@etag`, `@odata.count` or `@count`, `@odata.nextLink` or `@nextLink`.
 
 ## The aster-model command
 
@@ -282,7 +288,8 @@ Reads `$metadata` through the transport and returns a context over it.
 Resolves to the new context, whose [[attr:DataContext.reachability]] is
 `"reachable"`. Rejects with a [[class:NetworkError]] when the transport gets no
 response, with an [[class:ODataError]] when `$metadata` doesn't answer 200, and with a [[class:SchemaError]] when the
-document isn't CSDL JSON the parser can read. One request is sent.
+document isn't CSDL JSON the parser can read; an XML document is reported
+as unsupported. One request is sent.
 
 ```ts
 const ctx = await DataContext.connect(fetchTransport("https://example.com/odata"));
@@ -484,6 +491,8 @@ saved.record.entity.id;     // 201
   Omit it for an action bound to the collection.
 - `options.ifMatch`: the ETag to send as the `If-Match` precondition, when required
   by the service or when the action should run only against a particular version.
+  The action sends no precondition of its own, except for a record whose last
+  write left its version unconfirmed (see [[attr:Saved.unconfirmed]]).
 - `options.signal`: an optional `AbortSignal` for this request.
 
 Returns the response object or `undefined` for HTTP 204. The action uses the
@@ -510,6 +519,10 @@ an [[class:ODataError]] from the server. On a 412 (someone else saved first)
 or a 404 (it was deleted), the record is read again into the store with
 origin `external` before the error is rethrown, so open edit models see the
 server's version and can offer to rebase.
+
+If the service answers 204, or without an entity, the record is read once;
+should that read fail, the write still counts as done (see
+[[attr:Saved.unconfirmed]]).
 
 ```ts
 const saved = await ctx.update("Projects", keyText([2]), { health: "behind", behindDays: 3 });
@@ -668,6 +681,9 @@ changes since the last checkpoint, or to read a snapshot again. Make one with
 - The rows, the checkpoint (the service's delta link) and the mode change
   together, after a whole request sequence has been read. Page by page
   results are never visible.
+- A changed entity in a delta replaces only the properties it carries; the
+  row keeps the others. The ETag is the entry's own, and the row's hidden
+  fields stay unless the entry lists others.
 - Row order is the client's: the baseline honours the query's order, but
   deltas don't promise one, so [[attr:TrackedQuery.records]] is sorted by the
   definition's `sort`, then by key.
@@ -886,7 +902,22 @@ The record's [[type:KeyText]], including a key the server assigned on create.
 ## attr:Saved.record
 
 The record as the server returned it and as it is now stored, with its new
-ETag.
+ETag. When the service accepted the write but the record could not be read
+back and the answer gave no ETag, it is built from the values sent and
+[[attr:Saved.unconfirmed]] is `true`.
+
+## attr:Saved.unconfirmed
+
+`true` when the write was accepted and its new version is unknown. The record
+is then read again before anything more is written to it, deleted, or sent a
+bound action: if that read fails nothing is sent, and the failure is an
+[[class:ODataError]] with code `VersionUnconfirmed`; if the service holds a
+different value for a field the write would overwrite, the request is rejected
+as a 412 so the usual conflict handling applies. A delete or a bound action
+takes the whole record, so for them every user-editable field is compared with
+what was last known (not computed, not a key, not hidden from the caller); a
+change to any of them is a 412 and nothing is sent. A bound action then sends
+the fresh ETag as `If-Match` unless you passed your own. A write is never sent a second time.
 
 ## attr:Saved.change
 

@@ -85,3 +85,26 @@ export function errorFromResponse(status: number, body: string, etag?: string): 
   }
   return new ODataError(status, String(status), `Request failed with status ${status}`, [], undefined, etag);
 }
+
+/**
+ * The service accepted a write but the record could not be read back. The
+ * write is committed; `etag` is the new version when the answer named it.
+ */
+export class UnconfirmedWriteError extends Error {
+  readonly etag: string | undefined;
+  /** Where the service said the record is (`Location`, else `OData-EntityId`). */
+  readonly location: string | undefined;
+  constructor(cause: unknown, etag: string | undefined, location: string | undefined) {
+    super("The write was accepted but the record could not be read back.", { cause });
+    this.name = "UnconfirmedWriteError";
+    this.etag = etag;
+    this.location = location;
+  }
+}
+
+/** The latest version of a record could not be confirmed, so nothing was sent. */
+export function versionUnconfirmed(cause: unknown): ODataError {
+  const error = new ODataError(0, "VersionUnconfirmed", "We could not confirm the latest version of this record. This operation was not sent. Try again or reload the record.");
+  error.cause = cause;
+  return error;
+}

@@ -4,6 +4,43 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number is derived
 from the commit count at the release commit (see `VERSION`).
 
+## 0.6.85
+
+`@getaster/data` now copes with the ways real OData services answer writes,
+so a save the service accepted is never lost, repeated or shown as unsaved,
+and a change made by someone else is never silently overwritten or deleted.
+The client also reads OData 4.01 payloads that use short control names.
+
+### Fixed
+
+- A save answered `204 No Content`, or without the record, now counts as
+  saved. The client reads the record once to learn its saved state and ETag;
+  it never sends the change again.
+- If that read fails, the save still resolves, `Saved.unconfirmed` is `true`
+  and the edit model's `formError` says the latest version couldn't be
+  loaded. Before anything more is written, deleted or sent a bound action,
+  the record is read again. If that read fails, nothing is sent and the call
+  fails with an `ODataError` whose code is `VersionUnconfirmed`. If someone
+  else has changed the record, the request is refused as a conflict (412) so
+  the usual conflict handling applies. A delete or bound action compares
+  every user-editable field, not only the ones that were saved.
+- A record created with an answer that carries no entity (`204`, or `201`
+  with an empty body) is read from the `Location` or `OData-EntityId`
+  header, so it is no longer treated as new and a second save updates it
+  instead of creating it again.
+- A changed entry in a delta replaces only the properties it carries; the
+  tracked row keeps the rest.
+- OData 4.01 short control names (`@etag`, `@count`, `@nextLink`, `@type`)
+  are read alongside the `@odata.` forms.
+- Every request sends `OData-MaxVersion: 4.01`, and requests with a body send
+  `OData-Version`.
+- A navigation inherited from a base type finds its target through the base
+  type's entity sets.
+- An `Edm.Binary` key is written in the URL as `binary'<base64url>'`.
+- An error whose target is not a property of the record, such as a header,
+  is shown as the form's error instead of being dropped. A `$metadata`
+  document in CSDL XML is reported as unsupported rather than as unreadable.
+
 ## 0.6.63
 
 Each Aster control can now be loaded on its own, so a page that needs one

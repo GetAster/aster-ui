@@ -1,6 +1,6 @@
 import { batch, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import type { Criteria, Query } from "../criteria/ast.ts";
-import { formatLiteral, queryType, toApply, type Aggregate } from "../criteria/compile.ts";
+import { formatKeyLiteral, queryType, toApply, type Aggregate } from "../criteria/compile.ts";
 import { relatedOf, resolveRelative } from "../criteria/relative.ts";
 import type { ODataSource } from "../odata/source.ts";
 import type { Entity, Value } from "../schema/model.ts";
@@ -107,7 +107,7 @@ export class Summary {
     const nav = type.navigation(address.navigation);
     if (!nav || nav.target !== query.set || !nav.keys.length) throw new Error("Relationship summary requires navigation correlation constraints");
     if (address.key.length !== type.key.length || address.key.some((v) => v === undefined || v === null)) throw new Error("Relationship summary requires a complete parent key");
-    type.key.forEach((name, i) => formatLiteral(address.key[i]!, type.field(name)!));
+    type.key.forEach((name, i) => formatKeyLiteral(address.key[i]!, type.field(name)!));
     const values: Entity = { ...Object.fromEntries(type.key.map((name, i) => [name, address.key[i]!])), ...parent };
     const target = this.#source.schema.set(query.set).type;
     for (const [mine, theirs] of nav.keys) if (!type.field(mine) || !target.field(theirs)) throw new Error("Relationship summary has invalid correlation fields");

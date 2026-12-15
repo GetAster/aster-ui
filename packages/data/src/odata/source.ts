@@ -1,14 +1,14 @@
 import type { ComputeColumn, Query } from "../criteria/ast.ts";
-import { formatLiteral, toApply, toQueryString, type Aggregate } from "../criteria/compile.ts";
+import { formatKeyLiteral, toApply, toQueryString, type Aggregate } from "../criteria/compile.ts";
 import type { Criteria, SortKey } from "../criteria/ast.ts";
-import { parseCsdl } from "../schema/csdl.ts";
+import { parseCsdl, SchemaError } from "../schema/csdl.ts";
 import type { Entity, Schema, Value } from "../schema/model.ts";
 import type { KeyValues } from "../store/keys.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { NetworkError, type Method, type ODataRequest, type ODataResponse, type Transport } from "../transport.ts";
-import { errorFromResponse, type ODataError } from "./errors.ts";
+import { errorFromResponse, UnconfirmedWriteError, type ODataError } from "./errors.ts";
 import { serviceLinks, type ContinuationResolver } from "./links.ts";
-import { toRecord } from "./records.ts";
+import { control, toRecord } from "./records.ts";
 import {
   DEFAULT_LIMITS,
   DeltaExpiredError,
@@ -71,9 +71,16 @@ export class ODataSource {
   }
 
   static async connect(transport: Transport, options: ODataSourceOptions = {}): Promise<ODataSource> {
-    const res = await transport({ method: "GET", url: "$metadata", headers: { accept: "application/json" } });
+    const res = await transport({ method: "GET", url: "$metadata", headers: { accept: "application/json", "odata-maxversion": "4.01" } });
     if (res.status !== 200) throw errorFromResponse(res.status, res.body);
-    return new ODataSource(parseCsdl(JSON.parse(res.body)), transport, options);
+    let csdl: unknown;
+    try {
+      csdl = JSON.parse(res.body);
+    } catch {
+      const xml = res.body.trimStart().startsWith("<");
+      throw new SchemaError(xml ? "$metadata is not CSDL JSON; XML CSDL is not supported" : "$metadata is not JSON", "$metadata");
+    }
+    return new ODataSource(parseCsdl(csdl), transport, options);
   }
 
   /**
@@ -186,13 +193,13 @@ export class ODataSource {
       const present = this.schema.set(query.set).type.key.every((field) => record.entity[field] !== undefined && record.entity[field] !== null);
       return { records: present && !range.skip && range.top !== 0 ? [record] : [], count: present ? 1 : 0 };
     }
-    const count = body["@odata.count"];
+    const count = control(body, "count");
     const estimated = COUNT_ESTIMATED.some((a) => body[a] === true);
     const records: StoredRecord[] = [];
     for (;;) {
       const value = Array.isArray(body.value) ? (body.value as Record<string, unknown>[]) : [];
       records.push(...value.map(value => toRecord(value, query.select)));
-      const next = body["@odata.nextLink"];
+      const next = control(body, "nextLink");
       if (typeof next !== "string" || (range.top !== undefined && records.length >= range.top)) break;
       body = await this.#json("GET", this.#resolve(next), undefined, undefined, range.signal);
     }
@@ -225,7 +232,7 @@ export class ODataSource {
     const values: Record<string, unknown>[] = [];
     for (;;) {
       if (Array.isArray(body.value)) values.push(...body.value as Record<string, unknown>[]);
-      const next = body["@odata.nextLink"];
+      const next = control(body, "nextLink");
       if (typeof next !== "string") break;
       body = await this.#json("GET", this.#resolve(next), undefined, undefined, request.signal);
     }
@@ -262,7 +269,7 @@ export class ODataSource {
     const path = options.key === undefined ? encodeURIComponent(set) : this.#entityUrl(set, options.key);
     const res = await this.#send(
       "POST", `${path}/${encodeURIComponent(matches[0]!.qualifiedName)}`,
-      JSON.stringify(parameters), { "odata-maxversion": "4.01", ...ifMatch(options.ifMatch) }, options.signal,
+      JSON.stringify(parameters), ifMatch(options.ifMatch), options.signal,
     );
     if (res.status === 204) return undefined;
     if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag);
@@ -274,9 +281,16 @@ export class ODataSource {
   }
 
   async create(set: string, values: Entity): Promise<StoredRecord> {
-    return toRecord(
-      await this.#json("POST", set, JSON.stringify(values), { prefer: "return=representation" }),
-    );
+    const res = await this.#send("POST", set, JSON.stringify(values), { prefer: "return=representation" });
+    if (res.body.trim() !== "") return toRecord(this.#parse(res));
+    // No entity came back (204, or 201 without one): the created record is read from where the service says it is.
+    const at = res.headers.location ?? res.headers["odata-entityid"];
+    if (at === undefined) throw new Error(`${set}: the create was answered without an entity, a Location or an OData-EntityId`);
+    try {
+      return toRecord(await this.#json("GET", this.#resolve(at)));
+    } catch (cause) {
+      throw new UnconfirmedWriteError(cause, res.headers.etag, at);
+    }
   }
 
   /**
@@ -292,12 +306,18 @@ export class ODataSource {
       if (!target) throw new Error(`${type.name} has no navigation ${nav}`);
       body[`${nav}@delta`] = entries.map((e) => this.#deltaEntry(target, e));
     }
-    return toRecord(
-      await this.#json("PATCH", this.#entityUrl(set, key), JSON.stringify(body), {
-        prefer: "return=representation",
-        ...ifMatch(etag),
-      }),
-    );
+    const res = await this.#send("PATCH", this.#entityUrl(set, key), JSON.stringify(body), {
+      prefer: "return=representation",
+      ...(Object.keys(deltas).length ? { "odata-version": "4.01" } : {}),
+      ...ifMatch(etag),
+    });
+    // A service may ignore `Prefer` and answer 204, or send no entity; the saved state is then read, never re-sent. A failed read leaves the write committed: `UnconfirmedWriteError`.
+    if (res.body.trim() !== "") return toRecord(this.#parse(res));
+    try {
+      return await this.get(set, key);
+    } catch (cause) {
+      throw new UnconfirmedWriteError(cause, res.headers.etag, undefined);
+    }
   }
 
   /** Encode a reference change or an owned child's edit in an `@delta`. */
@@ -325,7 +345,7 @@ export class ODataSource {
     const literal = (name: string, v: Value) => {
       const field = type.field(name);
       if (!field) throw new Error(`${type.name} has no key property ${name}`);
-      return encodeURIComponent(formatLiteral(v, field));
+      return encodeURIComponent(formatKeyLiteral(v, field));
     };
     const parts = type.key.map((name, i) => {
       const v = key[i];
@@ -342,7 +362,11 @@ export class ODataSource {
     headers?: Record<string, string>,
     signal?: AbortSignal,
   ): Promise<Record<string, unknown>> {
-    const res = await this.#send(method, url, body, headers, signal);
+    return this.#parse(await this.#send(method, url, body, headers, signal));
+  }
+
+  /** The JSON body of an answer, with the `ETag` header as `@odata.etag` when the body names none. */
+  #parse(res: ODataResponse): Record<string, unknown> {
     const parsed = (res.body ? JSON.parse(res.body) ?? {} : {}) as Record<string, unknown>;
     if (res.headers.etag && parsed["@odata.etag"] === undefined) parsed["@odata.etag"] = res.headers.etag;
     return parsed;
@@ -361,7 +385,8 @@ export class ODataSource {
       ...(signal ? { signal } : {}),
       headers: {
         accept: ACCEPT,
-        ...(body === undefined ? {} : { "content-type": "application/json;IEEE754Compatible=true" }),
+        "odata-maxversion": "4.01",
+        ...(body === undefined ? {} : { "content-type": "application/json;IEEE754Compatible=true", "odata-version": "4.0" }),
         ...headers,
       },
       ...(body === undefined ? {} : { body }),

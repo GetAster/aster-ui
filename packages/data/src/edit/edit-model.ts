@@ -657,15 +657,24 @@ export class EditModel {
         this.#baseEtag = saved.record.etag;
         this.#forced.value = new Set();
         this.#errors.value = {};
+        if (saved.unconfirmed) this.#formError.value = "Saved, but the latest version couldn't be loaded. It is loaded again before the next save.";
       });
       return saved;
     } catch (e) {
       if (!(e instanceof ODataError)) throw e;
       batch(() => {
-        const fieldErrors = e.fieldErrors();
+        // A target that is no property of this record (a header, say) has no field to show it on.
+        const fieldErrors: Record<string, string[]> = {};
+        const elsewhere: string[] = [];
+        for (const [target, messages] of Object.entries(e.fieldErrors())) {
+          const root = target.split(/[/([]/, 1)[0]!;
+          if (this.type.field(root) || this.type.navigation(root)) fieldErrors[target] = messages;
+          else elsewhere.push(...messages);
+        }
         this.#errors.value = fieldErrors;
         const explained = this.#conflict.peek() || this.#deleted.peek() || Object.keys(fieldErrors).length > 0;
-        if (!explained) this.#formError.value = e.message;
+        if (elsewhere.length) this.#formError.value = elsewhere.join(" ");
+        else if (!explained) this.#formError.value = e.message;
       });
       return undefined;
     } finally {

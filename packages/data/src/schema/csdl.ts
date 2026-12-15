@@ -438,8 +438,9 @@ export function parseCsdl(json: unknown): Schema {
       }
 
       let target: string | undefined;
-      for (const s of setDrafts) {
-        if (s.typeName !== nd.typeName) continue;
+      // A binding on a set of the owning type, else of a base type: the navigation is inherited.
+      const owners = [nd.typeName, ...baseTypesByType.get(nd.typeName) ?? []];
+      for (const s of owners.flatMap((owner) => setDrafts.filter((d) => d.typeName === owner))) {
         const t = s.bindings.get(nd.name);
         if (t === undefined) continue;
         if (!setNames.has(t)) {
