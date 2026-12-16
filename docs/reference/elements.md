@@ -100,9 +100,12 @@ ship: Lamplight (the default, on plain `:root`) and Harbour, chosen by
 `data-identity` on the root element. `data-scheme="dark"` selects the dark
 scheme (see [[staticMethod:setScheme]]).
 
-Density is separate from identity: six sizes ([[constant:DENSITY]]) follow
+Density is separate from identity: nine sizes ([[constant:DENSITY]]) follow
 `data-density` on the root, one of [[constant:DENSITIES]]. With no choice it
-is standard, or comfortable on a coarse pointer.
+is standard, or comfortable on a coarse pointer. `data-density` also works on
+any element: the nearest one wins and a nested scope ends with its subtree.
+Text sizes follow the role they serve ([[constant:TYPE_ROLES]]), so a density
+changes a title, a label and a record name together.
 
 The stylesheets use cascade layers in this order, so app CSS overrides any
 element rule without `!important`:
@@ -112,7 +115,8 @@ element rule without `!important`:
 ```
 
 Writing a theme, and checking one for missing tokens and contrast, is in the
-themes guide.
+themes guide. The density and typography guide covers choosing a density,
+scoping one to part of a page and writing a theme that suits all four.
 
 ### Viewport insets
 
@@ -900,18 +904,21 @@ if (missing.length) console.warn("Theme is missing", missing);
 
 The names without the `--aster-` prefix, and their values in each density:
 
-| Token | Sets | Compact | Standard | Comfortable |
-|---|---|---|---|---|
-| `ctl` | Control height | 26px | 30px | 38px |
-| `ctl-tight` | Controls inside grids | 22px | 26px | 32px |
-| `pad-y` | Vertical padding of grid cells and listbox rows | 5px | 9px | 12px |
-| `row-y` | Vertical padding of single-line rows: menu items, options, tabs, nav items | 3px | 6px | 9px |
-| `pad` | Padding of panels and bars | 8px | 12px | 16px |
-| `gap` | Space between fields | 10px | 14px | 18px |
+| Token | Sets | Dense | Standard | Comfortable | Consumer |
+|---|---|---|---|---|---|
+| `ctl` | Control height | 26px | 30px | 38px | 3rem |
+| `ctl-tight` | Controls inside grids | 22px | 26px | 32px | 2.5rem |
+| `pad-y` | Vertical padding of grid cells | 3px | 9px | 12px | 14px |
+| `pad-x` | Inline padding of grid cells, headers and grid bars | 6px | 12px | 12px | 16px |
+| `row-y` | Vertical padding of single-line rows: menu items, options, tabs, nav items | 3px | 6px | 9px | 12px |
+| `pad` | Padding of panels and bars | 8px | 12px | 16px | 1.125rem |
+| `gap` | Space between fields | 10px | 14px | 18px | 1.25rem |
+| `type-step` (not on a coarse pointer by default) | Added to the body text size and to each smaller text size | 0px | 0px | 1px | up to 1rem |
+| `line-trim` | Taken from each unitless line height, so a row keeps its height when the text grows | 0 | 0 | 0.1 | 0 |
 
 The base stylesheet defines them for each value of `data-density` on the root
 element. A theme doesn't set them. Use them in your own CSS so app layout
-moves with the elements:
+moves with the elements. The same tokens apply below any element that sets `data-density`:
 
 ```css
 .toolbar { padding: var(--aster-pad); gap: var(--aster-gap); min-height: var(--aster-ctl); }
@@ -919,8 +926,12 @@ moves with the elements:
 
 ## constant:DENSITIES
 
-The values `data-density` on the root element accepts: `"compact"`,
-`"standard"` and `"comfortable"`. Without the attribute the page is
+The values `data-density` accepts on the root element or any other:
+`"dense"`, `"standard"`, `"comfortable"` and `"consumer"` (3rem controls,
+rem text, chosen only on request). People see these as Dense, Standard, Light
+(for `comfortable`, always labelled as a density) and Consumer. `"compact"`, the earlier name of
+`"dense"`, still works in CSS, in YAML and in stored preferences; read a
+stored value through [[staticMethod:normaliseDensity]]. Without the attribute the page is
 standard, or comfortable on a coarse pointer (a touch screen). Density
 belongs to the person, so keep their choice rather than tying it to a theme.
 
@@ -933,6 +944,39 @@ function setDensity(d: Density): void {
   document.documentElement.dataset.density = d;
   localStorage.setItem("density", d);
 }
+```
+
+## constant:DENSITY_ALIASES
+
+Earlier density names and the one each now means: `{ compact: "dense" }`.
+
+## constant:TYPE_ROLES
+
+The text roles: `title`, `panel`, `section`, `record`, `support`, `label`,
+`value`, `action` and `action-2`. Each has `--aster-type-<role>` for its size
+and `--aster-line-<role>` for its line height, set by every density. Shared
+renderers use them (field label, hint and error, section and panel headings,
+buttons, record names and details in list, tile and picker rows), so callers
+set no font sizes. A reading surface such as an article, an email body or
+invoice paper keeps its own scale.
+
+## staticMethod:normaliseDensity
+
+`normaliseDensity(value)` returns the canonical density for a name or an
+alias, and `undefined` for anything else. Use it on a stored preference.
+
+```ts
+normaliseDensity("compact"); // "dense"
+```
+
+## staticMethod:densityOf
+
+`densityOf(node)` returns the density in force for a node: the nearest
+`data-density` above it, else standard, or comfortable on a coarse pointer.
+A popup opened from a node stays inside its subtree, so it takes the same density.
+
+```ts
+densityOf(button); // "comfortable"
 ```
 
 ## constant:DENSITY_NAMES

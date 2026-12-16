@@ -45,6 +45,19 @@ inline end makes it wider.
 Reactive accessible section name. Default `"Dashboard"`; the widget list is named
 `"<label> widgets"`.
 
+## attr:Dashboard.density
+
+This container's own density, as `"dense"`, `"standard"`, `"comfortable"` or
+`"consumer"` (`"compact"` still means `"dense"`). It reflects to
+`data-density` on the host, so everything inside follows it until a nearer
+scope sets another. `undefined`, the default, inherits. It never changes the
+saved workspace preference. Any other value throws a `RangeError`; YAML
+composition rejects it with the same list of choices.
+
+```ts
+dashboard.density = "comfortable";
+```
+
 ## attr:Dashboard.widgets
 
 Readonly reactive ordered array of [[object:DashboardWidget]]. Entries and nested

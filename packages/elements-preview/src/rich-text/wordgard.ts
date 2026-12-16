@@ -117,7 +117,9 @@ export function mountWordgard(host: HTMLElement, value: string, settings: RichTe
       Wordgard.clipboardInputHTMLFilter.of(value => editorHtml(value, enabled, policy, () =>
         report({ message: RICH_TEXT_TEXT.in(messages(), "embeddedSkipped"), busy: false }))),
       Wordgard.domEventHandler("beforeinput", (event, view) => {
-        if (view.editable) return false;
+        // A break can arrive with isComposing false while the editor still owns the IME session.
+        const compositionBreak = view.composing && (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak");
+        if (view.editable && !compositionBreak) return false;
         event.preventDefault();
         return true;
       }),

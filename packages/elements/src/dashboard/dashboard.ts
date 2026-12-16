@@ -4,6 +4,7 @@ import { AsterElement, define, scopeOf, type View } from "../base/element.ts";
 import { copyLayout, type DashboardConfig, type DashboardSize, type DashboardSnapshot, type DashboardWidget } from "./layout.ts";
 import { DashboardPortlet, type DashboardWidgetType } from "./widget.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { setDensity, type Density } from "../styles/density.ts";
 
 const DASHBOARD_TEXT = defineMessages("aster.dashboard", {
   name: "Dashboard",
@@ -31,6 +32,14 @@ export class Dashboard extends AsterElement {
   #pending: { key: string; task: Promise<boolean> } | undefined;
   #focusAfter: string | null | undefined;
   #dragEnd: (() => void) | undefined;
+
+  /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
+  get density(): Density | undefined {
+    return (this.getAttribute("data-density") as Density | null) ?? undefined;
+  }
+  set density(v: Density | undefined) {
+    setDensity(this, v);
+  }
 
   get label(): string { return this.#label.value ?? DASHBOARD_TEXT.text(this, "name"); }
   set label(value: string) { this.#label.value = value; }

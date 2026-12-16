@@ -286,8 +286,10 @@ export class DataContext {
     // Once confirmed, the fresh tag is the precondition unless the caller named one.
     const confirmed = held ? (await this.#confirm(set, options.key!, held)).etag : undefined;
     const ifMatch = options.ifMatch ?? confirmed;
+    const editLink = options.key === undefined ? undefined : this.store.get(set, options.key)?.editLink;
     return this.source.action(set, name, parameters, {
       ...(options.key === undefined ? {} : { key: keyFromText(options.key) }),
+      ...(editLink === undefined ? {} : { editLink }),
       ...(ifMatch === undefined ? {} : { ifMatch }),
       signal: options.signal === undefined ? lifetime : AbortSignal.any([lifetime, options.signal]),
     });
@@ -305,7 +307,7 @@ export class DataContext {
     let unconfirmed = false;
     try {
       record = await this.#guard(set, key, () =>
-        this.source.update(set, keyFromText(key), changes, ifMatch ?? before.etag, deltas),
+        this.source.update(set, keyFromText(key), changes, ifMatch ?? before.etag, deltas, before.editLink),
       );
     } catch (e) {
       if (!(e instanceof UnconfirmedWriteError)) throw e;
@@ -314,6 +316,8 @@ export class DataContext {
       record = { ...rest, entity: { ...before.entity, ...changes }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
       unconfirmed = e.etag === undefined;
     }
+    // An answer without an edit link doesn't move the record; its edit URL is unchanged.
+    if (record.editLink === undefined && before.editLink !== undefined) record = { ...record, editLink: before.editLink };
     this.store.put(set, record, save(by));
     if (unconfirmed) this.#unconfirmed.add(id);
     const fieldChanges: Record<string, FieldChange> = {};
@@ -350,7 +354,7 @@ export class DataContext {
   async remove(set: string, key: KeyText, by?: object, ifMatch?: string): Promise<ChangeSet> {
     let before = this.#require(set, key);
     if (this.#unconfirmed.has(`${set} ${key}`)) before = await this.#confirm(set, key, before);
-    await this.#guard(set, key, () => this.source.delete(set, keyFromText(key), ifMatch ?? before.etag));
+    await this.#guard(set, key, () => this.source.delete(set, keyFromText(key), ifMatch ?? before.etag, before.editLink));
     this.#unconfirmed.delete(`${set} ${key}`);
     this.store.remove(set, key, save(by));
     // A hidden field's `null` isn't what was stored, so an undo mustn't write it back.
@@ -361,7 +365,7 @@ export class DataContext {
   /** Reads one record again; a record that's gone is removed. */
   async reload(set: string, key: KeyText, origin: "fetch" | "external" = "fetch"): Promise<StoredRecord | undefined> {
     try {
-      const record = await this.source.get(set, keyFromText(key));
+      const record = await this.source.get(set, keyFromText(key), this.store.get(set, key)?.editLink);
       this.store.put(set, record, { kind: origin });
       return record;
     } catch (e) {

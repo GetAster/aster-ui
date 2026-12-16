@@ -6,6 +6,7 @@ import { lockPageScroll, releasePageScroll } from "../base/scroll-lock.ts";
 import { morph } from "../motion.ts";
 import { dialogCloseShown, dialogHeaderShown } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { setDensity, type Density } from "../styles/density.ts";
 
 const DIALOG_TEXT = defineMessages("aster.dialog", {
   close: "Close",
@@ -73,6 +74,14 @@ export class Dialog extends AsterElement {
   #rendered: "dialog" | "sheet" = "dialog";
 
   /** The dialog's contents; usually a template reading the current view. */
+  /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
+  get density(): Density | undefined {
+    return (this.getAttribute("data-density") as Density | null) ?? undefined;
+  }
+  set density(v: Density | undefined) {
+    setDensity(this, v);
+  }
+
   get content(): View {
     return this.#content.value;
   }

@@ -381,6 +381,19 @@ automatic focus.
 form.chrome = { columns: 3, titleOrientation: "start", showInlineErrors: false, errorSummary: true, autoFocus: true };
 ```
 
+## attr:Form.density
+
+This container's own density, as `"dense"`, `"standard"`, `"comfortable"` or
+`"consumer"` (`"compact"` still means `"dense"`). It reflects to
+`data-density` on the host, so everything inside follows it until a nearer
+scope sets another. `undefined`, the default, inherits. It never changes the
+saved workspace preference. Any other value throws a `RangeError`; YAML
+composition rejects it with the same list of choices.
+
+```ts
+form.density = "comfortable";
+```
+
 ## attr:Form.columns
 
 Sugar for `chrome.columns`: the columns for sections that don't set

@@ -490,6 +490,19 @@ Requests close if visible, otherwise opens it or restores it from minimized.
 
 Returns nothing.
 
+## attr:Window.density
+
+This container's own density, as `"dense"`, `"standard"`, `"comfortable"` or
+`"consumer"` (`"compact"` still means `"dense"`). It reflects to
+`data-density` on the host, so everything inside follows it until a nearer
+scope sets another. `undefined`, the default, inherits. It never changes the
+saved workspace preference. Any other value throws a `RangeError`; YAML
+composition rejects it with the same list of choices.
+
+```ts
+window.density = "comfortable";
+```
+
 ## attr:Window.heading
 
 The window's title, shown in its title bar and used to name the window and its
@@ -1095,6 +1108,19 @@ uses `title` as the name when set. Reactive.
 Whether the dialog is open. Read-only. It reads the native `<dialog>`'s state
 when asked and isn't a signal, so it doesn't re-render anything when it changes:
 listen for `close`, and note when you call [[method:Dialog.show]].
+
+## attr:Dialog.density
+
+This container's own density, as `"dense"`, `"standard"`, `"comfortable"` or
+`"consumer"` (`"compact"` still means `"dense"`). It reflects to
+`data-density` on the host, so everything inside follows it until a nearer
+scope sets another. `undefined`, the default, inherits. It never changes the
+saved workspace preference. Any other value throws a `RangeError`; YAML
+composition rejects it with the same list of choices.
+
+```ts
+dialog.density = "comfortable";
+```
 
 ## attr:Dialog.title
 

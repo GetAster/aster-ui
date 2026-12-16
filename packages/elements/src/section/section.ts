@@ -3,6 +3,7 @@ import { AsterElement, define, uid, type View } from "../base/element.ts";
 import { windowBar } from "../window/chrome.ts";
 import { closeShown } from "./policy.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { setDensity, type Density } from "../styles/density.ts";
 
 const SECTION_TEXT = defineMessages("aster.section", {
   collapse: "Collapse {heading}",
@@ -52,6 +53,14 @@ export class Section extends AsterElement {
   /** Whether the body held an error after the last commit, so only a new one opens the section. */
   #errored = false;
   #errors: MutationObserver | undefined;
+
+  /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
+  get density(): Density | undefined {
+    return (this.getAttribute("data-density") as Density | null) ?? undefined;
+  }
+  set density(v: Density | undefined) {
+    setDensity(this, v);
+  }
 
   get heading(): string {
     return this.#heading.value;

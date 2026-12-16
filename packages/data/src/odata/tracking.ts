@@ -9,6 +9,8 @@ export type TrackedKey = string;
 export interface TrackedRowData {
   readonly key: TrackedKey;
   readonly record: StoredRecord;
+  /** The entity id the service sent (`@odata.id`), opaque; a later removal may name the row by it alone. */
+  readonly id?: string;
 }
 
 /** What the service said about a removal. Aster does not disclose one; other services may. */
@@ -16,7 +18,9 @@ export type RemovedReason = "deleted" | "changed";
 
 export type TrackedChange =
   | { readonly kind: "upsert"; readonly row: TrackedRowData }
-  | { readonly kind: "remove"; readonly key: TrackedKey; readonly reason?: RemovedReason };
+  | { readonly kind: "remove"; readonly key: TrackedKey; readonly id?: undefined; readonly reason?: RemovedReason }
+  /** A removal that names the row only by an entity id that is no key predicate; the caller matches it to a row it holds by that id. */
+  | { readonly kind: "remove"; readonly id: string; readonly key?: undefined; readonly reason?: RemovedReason };
 
 /** Bounds on one request sequence. */
 export interface TrackingLimits {
@@ -96,6 +100,7 @@ const NEXT = ["@odata.nextLink", "@nextLink"];
 const DELTA = ["@odata.deltaLink", "@deltaLink"];
 const ID = ["@odata.id", "@id"];
 const REMOVED = ["@odata.removed", "@removed"];
+const CONTEXT = ["@odata.context", "@context"];
 const REFUSED = "@AsterData.ChangeTrackingRefused";
 const REFUSED_CODE = "@AsterData.ChangeTrackingRefusedCode";
 
@@ -121,7 +126,10 @@ function link(json: Record<string, unknown>, names: readonly string[]): string |
 /**
  * One page of a tracked read. A removal is any entry with `@removed` or
  * `@odata.removed` (an OData 4.0 `$deletedEntity` context too); an entry
- * identifies itself by its key properties or else by `@id`.
+ * identifies itself by its key properties or else by `@id`, which may be
+ * opaque (the row it names is then matched by the caller). Link objects
+ * (`$link`, `$deletedLink`) concern expanded navigations, which a tracked
+ * read never asks for; they change no row and are skipped.
  */
 export function parsePage(json: Record<string, unknown>, type: EntityType, set: string): ParsedPage {
   const value = json.value;
@@ -131,18 +139,21 @@ export function parsePage(json: Record<string, unknown>, type: EntityType, set: 
     if (typeof entry !== "object" || entry === null || Array.isArray(entry)) throw new TrackingProtocolError("shape", "entry is not an object");
     const row = entry as Record<string, unknown>;
     const removed = REMOVED.map((name) => row[name]).find((v) => v !== undefined);
-    const context = row["@odata.context"];
-    const deleted4 = typeof context === "string" && context.endsWith("$deletedEntity");
+    const context = CONTEXT.map((name) => row[name]).find((v) => typeof v === "string") as string | undefined;
+    if (context !== undefined && /\$(link|deletedLink)$/.test(context)) continue;
+    const deleted4 = context !== undefined && context.endsWith("$deletedEntity");
     if (removed !== undefined || deleted4) {
       const reason = typeof removed === "object" && removed !== null ? (removed as Record<string, unknown>).reason : undefined;
       const id = deleted4 && typeof row.id === "string" ? row.id : ID.map((name) => row[name]).find((v) => typeof v === "string");
       // In the 4.0 form `id` is the entity id; a key property of that name is read only when `id` is no id.
       const named = deleted4 && typeof row.id === "string" && row.id.includes(`${set}(`) ? { ...row, id: undefined } : row;
-      changes.push({ kind: "remove", key: identify(type, set, named, id as string | undefined, true), ...(reason === "deleted" || reason === "changed" ? { reason } : {}) });
+      const why: { reason?: RemovedReason } = reason === "deleted" || reason === "changed" ? { reason } : {};
+      if (typeof id === "string" && !hasKey(type, named) && keyPredicate(type, set, id) === undefined) changes.push({ kind: "remove", id, ...why });
+      else changes.push({ kind: "remove", key: identify(type, set, named, id as string | undefined, true), ...why });
       continue;
     }
     const id = ID.map((name) => row[name]).find((v) => typeof v === "string") as string | undefined;
-    changes.push({ kind: "upsert", row: { key: identify(type, set, row, id), record: toRecord(row) } });
+    changes.push({ kind: "upsert", row: { key: identify(type, set, row, id), record: toRecord(row), ...(id === undefined ? {} : { id }) } });
   }
   const refused = json[REFUSED];
   const code = json[REFUSED_CODE];
@@ -153,6 +164,8 @@ export function parsePage(json: Record<string, unknown>, type: EntityType, set: 
     refusal: typeof refused === "string" || typeof code === "string" ? { message: typeof refused === "string" ? refused : DEFAULT_REFUSAL, ...(typeof code === "string" && code !== "" ? { code } : {}) } : undefined,
   };
 }
+
+const hasKey = (type: EntityType, row: Record<string, unknown>) => type.key.every((name) => row[name] !== undefined && row[name] !== null);
 
 function text(value: unknown): string {
   return typeof value === "string" ? value : String(value);

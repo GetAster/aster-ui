@@ -60,10 +60,9 @@ rendering only the rows near the viewport.
 **The token contract.** `styles/contract.ts:9` lists every custom property an
 identity must define, by role: type, surfaces, text and edges, accent, status,
 identity (lightness and chroma for colours whose hue comes from data),
-elevation, shape and motion, toast and light. `packages/elements/test/contract.test.ts`
-checks that each identity defines exactly these tokens and that the element
-and app stylesheets use no `--aster-` token outside the list and the density
-tokens below. [themes.md](themes.md) lists every token with its role.
+elevation, shape and motion, toast and light. Each identity defines exactly these tokens, and the element and
+app stylesheets use no `--aster-` token outside the list and the density tokens
+below. [themes.md](themes.md) lists every token with its role.
 
 **Identities.** Two ship. **Lamplight** (`styles/lamplight.css`) is the
 default, on `:root`, with a dark set on `:root[data-scheme="dark"]`. **Harbour** (`styles/harbour.css`) applies on
@@ -75,33 +74,27 @@ checker (every token defined, WCAG contrast) on any theme file.
 (`motion.ts:17`). The demo's theme menu picks the identity and remembers it;
 `?identity=harbour` overrides it.
 
-**Density.** Six sizes follow density, not identity (`styles/contract.ts:39`):
+**Density.** Nine sizes follow density, not identity (`styles/contract.ts:39`), and so do the text roles below:
 
-| Token | Sets | Compact | Standard | Comfortable |
-|---|---|---|---|---|
-| `--aster-ctl` | Control height | 26px | 30px | 38px |
-| `--aster-ctl-tight` | Controls inside grids | 22px | 26px | 32px |
-| `--aster-pad-y` | Vertical padding of grid cells and listbox rows | 5px | 9px | 12px |
-| `--aster-row-y` | Vertical padding of single-line rows: nav items, tabs, menu items, options, list-editor rows, toolbars | 3px | 6px | 9px |
-| `--aster-pad` | Padding of panels and bars | 8px | 12px | 16px |
-| `--aster-gap` | Between fields | 10px | 14px | 18px |
+| Token | Sets | Dense | Standard | Comfortable | Consumer |
+|---|---|---|---|---|---|
+| `--aster-ctl` | Control height | 26px | 30px | 38px | 3rem |
+| `--aster-ctl-tight` | Controls inside grids | 22px | 26px | 32px | 2.5rem |
+| `--aster-pad-y` | Vertical padding of grid cells | 3px | 9px | 12px | 14px |
+| `--aster-pad-x` | Inline padding of grid cells, headers and grid bars | 6px | 12px | 12px | 16px |
+| `--aster-row-y` | Vertical padding of single-line rows: nav items, tabs, menu items, options, list-editor rows, toolbars | 3px | 6px | 9px | 12px |
+| `--aster-pad` | Padding of panels and bars | 8px | 12px | 16px | 1.125rem |
+| `--aster-gap` | Between fields | 10px | 14px | 18px | 1.25rem |
+| `--aster-type-step` | Added to body and smaller text sizes | 0px | 0px | 1px | up to 1rem |
+| `--aster-line-trim` | Taken from unitless line heights | 0 | 0 | 0.1 | 0 |
 
-`styles/base.css:8–10` sets them for `data-density` on the root, `compact`,
-`standard` or `comfortable`. With no choice it's standard, or comfortable on a
-coarse pointer (`:11–13`). The contract test checks that every density defines
-all of them (`packages/elements/test/contract.test.ts:41`). Fixed pixel sizes
+`Dense` was called `compact`; the old name is an alias everywhere. `Comfortable` is shown to people as "Light", always labelled "Density" so it is not read as the light colour scheme. `styles/base.css` sets the tokens for `data-density` on any element, `dense`, `standard`, `comfortable` or `consumer`. With no choice the root is standard, or comfortable on a coarse pointer. Every density defines all of them. A scope below the root also redeclares the formulas that depend on those tokens, because a custom property resolves where it is declared. Fixed pixel sizes
 in the element styles follow them (`calc(var(--aster-row-y) + 2px)` and so
 on), so one change of density moves every element together.
 
-A browser geometry check covers this. In each density it measures
-a text field, a select and a picker, each as high as `--aster-ctl`, and a
-button two pixels less (`:75`). Across the three it measures 13 kinds of
-element, among them tabs, nav items, options, menu items, list-editor rows,
-grid rows and toolbars, and drill rows, and requires each to be smaller in
-compact and larger in comfortable than in standard. For the single-line rows,
-the height less the number of `--aster-row-y` it holds (two, and four for a
-list-editor row shown as text) must be the same in every density, to within a
-pixel (`:83`). So rows grow and shrink with the one token.
+**Text roles.** Nine roles (`title`, `panel`, `section`, `record`, `support`, `label`, `value`, `action`, `action-2`) each have `--aster-type-<role>` and `--aster-line-<role>`, set by every density. Record, support, value and action are `1em`, so they take the surrounding size; the rest are set per density. Renderers use the roles and set no font size of their own.
+
+Single-line rows (tabs, nav items, options, menu items, list-editor rows, toolbars) are their text height plus a multiple of `--aster-row-y`, so they grow and shrink with that one token.
 
 **Layer order** (`styles/base.css:4`):
 
@@ -962,11 +955,6 @@ the content moves under it. `pointercancel` cancels. Moves are followed on the
 document by pointer id, so they keep arriving when the row under the finger is
 re-rendered; only a mouse takes pointer capture.
 
-Tested in `touch.spec.ts`: Chromium drives real touches over CDP, so its
-scrolling and `pointercancel` come from the browser. Playwright gives Firefox
-and WebKit only a tap, so there pointer events with `pointerType: "touch"`
-stand in, and a swipe is the `pointercancel` a browser sends when it scrolls.
-
 ### The smaller elements
 
 - **`aster-caret-group`**: a bar that slides to the descendant with
@@ -1150,8 +1138,8 @@ A browser check compares every figure with the server's data.
 one at a time on a phone.
 
 **Theme, density and `?debug`.** The sidebar footer has the user's name on a
-line of its own, then a density switch (compact, standard, comfortable; kept
-per browser, comfortable at first on a touch screen), a theme menu (an
+line of its own, then a density switch (Dense, Standard, Light, Consumer; kept
+per browser, Light at first on a touch screen), a theme menu (an
 `aster-menu` of radio items: Lamplight and Harbour, `themes.ts`), and the lamp
 (`app.ts:174–179`). On a phone the tab bar carries Home, Projects, People,
 Model and Time, then the theme menu and the lamp (`:184–201`). `?debug` shows a Simulate button that toggles an

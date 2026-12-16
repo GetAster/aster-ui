@@ -14,7 +14,8 @@ export function control(json: Record<string, unknown>, name: string): unknown {
 }
 
 /**
- * Splits control information (`@odata.*`) from the entity's properties.
+ * Splits control information (`@odata.*`) and operation advertisements
+ * (`#Namespace.Operation`) from the entity's properties.
  * `@AsterData.Hidden` lists the fields the caller may not see on this
  * record; they arrive as `null`.
  */
@@ -22,13 +23,15 @@ export function toRecord(json: Record<string, unknown>, selected: readonly strin
   const entity: Record<string, Value> = {};
   const types: Record<string, string> = {};
   let etag: string | undefined;
+  let editLink: string | undefined;
   let hidden: ReadonlySet<string> | undefined;
   for (const [name, v] of Object.entries(json)) {
     if (name.endsWith("@odata.type") && !name.startsWith("@")) types[name.slice(0, -11)] = String(v);
     else if (name.endsWith("@type") && !name.startsWith("@")) types[name.slice(0, -5)] = String(v);
     else if (name === "@odata.etag" || name === "@etag") etag = String(v);
+    else if ((name === "@odata.editLink" || name === "@editLink") && typeof v === "string" && v !== "") editLink = v;
     else if (HIDDEN.includes(name) && Array.isArray(v) && v.length > 0) hidden = new Set(v.map(String));
-    else if (!name.includes("@")) entity[name] = v as Value;
+    else if (!name.includes("@") && !name.startsWith("#")) entity[name] = v as Value;
   }
   for (const path of selected.filter(path => path.includes("/"))) {
     let current: unknown = json;
@@ -44,5 +47,5 @@ export function toRecord(json: Record<string, unknown>, selected: readonly strin
     else if (current === null || ["string", "number", "boolean"].includes(typeof current)) entity[path] = current as Value;
   }
   for (const name of Object.keys(entity)) if (entity[name] !== null && typeof entity[name] === "object") delete entity[name];
-  return { entity, ...(Object.keys(types).length ? { types } : {}), ...(etag === undefined ? {} : { etag }), ...(hidden ? { hidden } : {}) };
+  return { entity, ...(Object.keys(types).length ? { types } : {}), ...(etag === undefined ? {} : { etag }), ...(editLink === undefined ? {} : { editLink }), ...(hidden ? { hidden } : {}) };
 }

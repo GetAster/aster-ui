@@ -6,7 +6,7 @@ import type { Entity, Schema, Value } from "../schema/model.ts";
 import type { KeyValues } from "../store/keys.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { NetworkError, type Method, type ODataRequest, type ODataResponse, type Transport } from "../transport.ts";
-import { errorFromResponse, UnconfirmedWriteError, type ODataError } from "./errors.ts";
+import { errorFromResponse, invalidResponse, ODataError, UnconfirmedWriteError } from "./errors.ts";
 import { serviceLinks, type ContinuationResolver } from "./links.ts";
 import { control, toRecord } from "./records.ts";
 import {
@@ -187,7 +187,9 @@ export class ODataSource {
     const qs = options.filter(Boolean).join("&");
     const headers = !single && range.count && range.exact ? { prefer: "aster.count=exact" } : undefined;
     const path = relationship ? `${this.#entityUrl(relationship.set, relationship.key)}/${encodeURIComponent(relationship.navigation)}` : query.set;
-    let body = await this.#json("GET", qs ? `${path}?${qs}` : path, undefined, headers, range.signal);
+    const answer = await this.#send("GET", qs ? `${path}?${qs}` : path, undefined, headers, range.signal);
+    // A to-one navigation with no target is a 204; a `null` body is the same answer, tolerated.
+    let body = single && answer.body.trim() === "null" ? {} : this.#parse(answer);
     if (single) {
       const record = toRecord(body, query.select);
       const present = this.schema.set(query.set).type.key.every((field) => record.entity[field] !== undefined && record.entity[field] !== null);
@@ -243,8 +245,9 @@ export class ODataSource {
     });
   }
 
-  async get(set: string, key: KeyValues): Promise<StoredRecord> {
-    return toRecord(await this.#json("GET", this.#entityUrl(set, key)));
+  /** One record, from its `editLink` when the service gave one (it must lie within the service root), else by key. */
+  async get(set: string, key: KeyValues, editLink?: string): Promise<StoredRecord> {
+    return toRecord(await this.#json("GET", this.#recordUrl(set, key, editLink)));
   }
 
   /** Calls a declared POST action and returns its JSON envelope, or undefined for HTTP 204. */
@@ -252,7 +255,7 @@ export class ODataSource {
     set: string,
     name: string,
     parameters: ActionParameters = {},
-    options: { key?: KeyValues; ifMatch?: string; signal?: AbortSignal } = {},
+    options: { key?: KeyValues; editLink?: string; ifMatch?: string; signal?: AbortSignal } = {},
   ): Promise<ActionResult | undefined> {
     options.signal?.throwIfAborted();
     const type = this.schema.set(set).type;
@@ -266,18 +269,14 @@ export class ODataSource {
     if (qualifiedNames.size !== 1) {
       throw new TypeError(qualifiedNames.size ? `Ambiguous action ${set}/${name}; use its qualified name` : `Unknown action ${set}/${name}`);
     }
-    const path = options.key === undefined ? encodeURIComponent(set) : this.#entityUrl(set, options.key);
+    const path = options.key === undefined ? encodeURIComponent(set) : this.#recordUrl(set, options.key, options.editLink);
     const res = await this.#send(
       "POST", `${path}/${encodeURIComponent(matches[0]!.qualifiedName)}`,
       JSON.stringify(parameters), ifMatch(options.ifMatch), options.signal,
     );
     if (res.status === 204) return undefined;
     if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag);
-    const result: unknown = JSON.parse(res.body);
-    if (typeof result !== "object" || result === null || Array.isArray(result)) {
-      throw new TypeError(`Invalid action response for ${set}/${name}; expected a JSON object`);
-    }
-    return result as ActionResult;
+    return this.#parse(res) as ActionResult;
   }
 
   async create(set: string, values: Entity): Promise<StoredRecord> {
@@ -298,7 +297,7 @@ export class ODataSource {
    * child or reference changes as `<navigation>@delta`, so the record and
    * its relationships change in one request, all or nothing.
    */
-  async update(set: string, key: KeyValues, changes: Entity, etag: string | undefined, deltas: Deltas = {}): Promise<StoredRecord> {
+  async update(set: string, key: KeyValues, changes: Entity, etag: string | undefined, deltas: Deltas = {}, editLink?: string): Promise<StoredRecord> {
     const type = this.schema.set(set).type;
     const body: Record<string, unknown> = { ...changes };
     for (const [nav, entries] of Object.entries(deltas)) {
@@ -306,15 +305,22 @@ export class ODataSource {
       if (!target) throw new Error(`${type.name} has no navigation ${nav}`);
       body[`${nav}@delta`] = entries.map((e) => this.#deltaEntry(target, e));
     }
-    const res = await this.#send("PATCH", this.#entityUrl(set, key), JSON.stringify(body), {
-      prefer: "return=representation",
-      ...(Object.keys(deltas).length ? { "odata-version": "4.01" } : {}),
-      ...ifMatch(etag),
-    });
+    const url = this.#recordUrl(set, key, editLink);
+    const precondition = this.#updatePrecondition(set, etag);
+    let res: ODataResponse;
+    try {
+      res = await this.#send("PATCH", url, JSON.stringify(body), {
+        prefer: "return=representation",
+        ...(Object.keys(deltas).length ? { "odata-version": "4.01" } : {}),
+        ...precondition,
+      });
+    } catch (e) {
+      throw e instanceof ODataError && e.status === 428 ? versionRequired(e) : e;
+    }
     // A service may ignore `Prefer` and answer 204, or send no entity; the saved state is then read, never re-sent. A failed read leaves the write committed: `UnconfirmedWriteError`.
     if (res.body.trim() !== "") return toRecord(this.#parse(res));
     try {
-      return await this.get(set, key);
+      return await this.get(set, key, editLink);
     } catch (cause) {
       throw new UnconfirmedWriteError(cause, res.headers.etag, undefined);
     }
@@ -335,8 +341,35 @@ export class ODataSource {
     return out;
   }
 
-  async delete(set: string, key: KeyValues, etag: string | undefined): Promise<void> {
-    await this.#send("DELETE", this.#entityUrl(set, key), undefined, ifMatch(etag));
+  async delete(set: string, key: KeyValues, etag: string | undefined, editLink?: string): Promise<void> {
+    await this.#send("DELETE", this.#recordUrl(set, key, editLink), undefined, ifMatch(etag));
+  }
+
+  /**
+   * An update never creates a record. A tag the caller or the record holds is
+   * sent as it is. With none, a set that needs versions is refused without a
+   * request, and so is one whose `Core.OptimisticConcurrency` is not a list of
+   * properties (the metadata can't say); any other set gets `If-Match: *`, so a
+   * record that is gone is a 404 or 412, not an insert.
+   */
+  #updatePrecondition(set: string, etag: string | undefined): Record<string, string> {
+    if (etag !== undefined) return ifMatch(etag);
+    const annotation = this.schema.set(set).annotations["Core.OptimisticConcurrency"];
+    if (Array.isArray(annotation)) throw versionRequired();
+    if (annotation !== undefined) throw new ODataError(0, "AmbiguousConcurrency", `${set} declares Core.OptimisticConcurrency in a form the client can't read, so it can't tell whether a version is needed. Nothing was sent.`);
+    return { "if-match": "*" };
+  }
+
+  /** The record's edit link resolved within the service root, or the key-convention URL. An edit link outside the root sends nothing and fails as an `ODataError`. */
+  #recordUrl(set: string, key: KeyValues, editLink: string | undefined): string {
+    if (editLink === undefined) return this.#entityUrl(set, key);
+    try {
+      return this.#resolve(editLink);
+    } catch (cause) {
+      const error = new ODataError(0, "InvalidEditLink", "The service named an edit URL outside its service root, so nothing was sent.");
+      error.cause = cause;
+      throw error;
+    }
   }
 
   #entityUrl(set: string, key: KeyValues): string {
@@ -367,7 +400,16 @@ export class ODataSource {
 
   /** The JSON body of an answer, with the `ETag` header as `@odata.etag` when the body names none. */
   #parse(res: ODataResponse): Record<string, unknown> {
-    const parsed = (res.body ? JSON.parse(res.body) ?? {} : {}) as Record<string, unknown>;
+    let json: unknown = {};
+    if (res.body) {
+      try {
+        json = JSON.parse(res.body);
+      } catch (cause) {
+        throw invalidResponse(res.status, "the body is cut off or not JSON", cause);
+      }
+    }
+    if (typeof json !== "object" || json === null || Array.isArray(json)) throw invalidResponse(res.status, "the body is not a JSON object");
+    const parsed = json as Record<string, unknown>;
     if (res.headers.etag && parsed["@odata.etag"] === undefined) parsed["@odata.etag"] = res.headers.etag;
     return parsed;
   }
@@ -427,12 +469,16 @@ export type DeltaEntry =
 /** Deep update changes by collection navigation. */
 export type Deltas = Readonly<Record<string, readonly DeltaEntry[]>>;
 
-/**
- * `If-Match` whenever an ETag is held, whatever `$metadata` declares. With
- * none on an ETag-bearing set, the server answers 428 rather than overwriting.
- */
+/** `If-Match` whenever an ETag is held, whatever `$metadata` declares. */
 function ifMatch(etag: string | undefined): Record<string, string> {
   return etag !== undefined ? { "if-match": etag } : {};
+}
+
+/** The service, or the metadata, needs a version check the client can't make: it holds no version token for the record. */
+function versionRequired(cause?: ODataError): ODataError {
+  const error = new ODataError(428, "VersionRequired", "This record's version is not known, so the change was not saved. Reload the record and try again.", [], undefined, cause?.etag);
+  if (cause) error.cause = cause;
+  return error;
 }
 
 /** 410 and 429/503 get their own types; the rest are ordinary `ODataError`s. */

@@ -110,10 +110,15 @@ distribution, link the theme before `aster-ui.css`:
 ```
 
 `data-scheme="dark"` on the root picks the dark scheme, and `data-density`
-(`compact`, `standard`, `comfortable`) the density. Density belongs to the
-person, not the theme: its tokens (`--aster-ctl`, `--aster-ctl-tight`,
-`--aster-pad-y`, `--aster-row-y`, `--aster-pad`, `--aster-gap`) come from `aster-ui.css`, and a theme
-doesn't set them.
+(`dense`, `standard`, `comfortable` or `consumer`; `compact` still means
+`dense`) the density. Density belongs to the person, not the theme: its tokens
+(`--aster-ctl`, `--aster-ctl-tight`, `--aster-pad-y`, `--aster-pad-x`,
+`--aster-row-y`, `--aster-pad`, `--aster-gap`, `--aster-type-step`,
+`--aster-line-trim`) and the text role tokens (`--aster-type-<role>` and
+`--aster-line-<role>`) come from `aster-ui.css`, and a theme doesn't set them.
+`data-density` also works on any element, for one part of a page. The
+[density and typography guide](density-and-typography.html) shows the four
+densities side by side, and covers writing a theme that suits all of them.
 
 Lamplight is the default identity: its rule is plain `:root`, so a page
 with no `data-identity` gets it. A theme that should be the default can do

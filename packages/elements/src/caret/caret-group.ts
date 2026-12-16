@@ -15,6 +15,7 @@ export class CaretGroup extends HTMLElement {
   readonly #caret = document.createElement("span");
   #mutations: MutationObserver | undefined;
   #resize: ResizeObserver | undefined;
+  #direction: MutationObserver | undefined;
   #frame = 0;
   #placed = false;
 
@@ -31,6 +32,11 @@ export class CaretGroup extends HTMLElement {
     });
     this.#resize = new ResizeObserver(() => this.#queue(false));
     this.#resize.observe(this);
+    // A change of direction anywhere above moves the items without resizing the group.
+    this.#direction = new MutationObserver((records) => {
+      if (records.some((r) => r.target.contains(this))) this.#queue(false);
+    });
+    this.#direction.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["dir"] });
     void document.fonts?.ready.then(() => this.#queue(false));
     this.#queue(false);
   }
@@ -38,6 +44,7 @@ export class CaretGroup extends HTMLElement {
   disconnectedCallback(): void {
     this.#mutations?.disconnect();
     this.#resize?.disconnect();
+    this.#direction?.disconnect();
     cancelAnimationFrame(this.#frame);
     this.#placed = false;
   }

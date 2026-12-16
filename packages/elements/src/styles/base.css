@@ -10,17 +10,30 @@
 @property --aster-inset-left { syntax: "<length>"; inherits: true; initial-value: 0px; }
 
 @layer aster.base {
-  /* Density: standard, unless chosen or the pointer is coarse. */
-  :root, :root[data-density="standard"] { --aster-ctl: 30px; --aster-ctl-tight: 26px; --aster-pad-y: 9px; --aster-row-y: 6px; --aster-pad: 12px; --aster-gap: 14px; }
-  :root[data-density="compact"] { --aster-ctl: 26px; --aster-ctl-tight: 22px; --aster-pad-y: 5px; --aster-row-y: 3px; --aster-pad: 8px; --aster-gap: 10px; }
-  :root[data-density="comfortable"] { --aster-ctl: 38px; --aster-ctl-tight: 32px; --aster-pad-y: 12px; --aster-row-y: 9px; --aster-pad: 16px; --aster-gap: 18px; }
+  /* Density, on :root or on any element that carries data-density; the nearest wins.
+     Each boundary declares every token itself, so a nested scope never inherits
+     a value its ancestor calculated. Standard, unless chosen or the pointer is coarse.
+     `compact` is the older name for `dense`. */
+  :root, [data-density="standard"] { --aster-ctl: 30px; --aster-ctl-tight: 26px; --aster-pad-y: 9px; --aster-pad-x: 12px; --aster-row-y: 6px; --aster-pad: 12px; --aster-gap: 14px; --aster-type-step: 0px; --aster-line-trim: 0; --aster-type-title: 28px; --aster-type-panel: 13.5px; --aster-type-section: 13.5px; --aster-type-record: 1em; --aster-type-support: 1em; --aster-type-label: 12px; --aster-type-value: 1em; --aster-type-action: 1em; --aster-type-action-2: 12.5px; --aster-line-title: 1; --aster-line-panel: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-section: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-record: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-support: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-label: calc(1.4 - var(--aster-line-trim)); --aster-line-value: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action-2: calc(var(--aster-line) - var(--aster-line-trim)); }
+  [data-density="dense"], [data-density="compact"] { --aster-ctl: 26px; --aster-ctl-tight: 22px; --aster-pad-y: 3px; --aster-pad-x: 6px; --aster-row-y: 3px; --aster-pad: 8px; --aster-gap: 10px; --aster-type-step: 0px; --aster-line-trim: 0; --aster-type-title: 28px; --aster-type-panel: 13.5px; --aster-type-section: 13.5px; --aster-type-record: 1em; --aster-type-support: 1em; --aster-type-label: 12px; --aster-type-value: 1em; --aster-type-action: 1em; --aster-type-action-2: 12.5px; --aster-line-title: 1; --aster-line-panel: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-section: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-record: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-support: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-label: calc(1.4 - var(--aster-line-trim)); --aster-line-value: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action-2: calc(var(--aster-line) - var(--aster-line-trim)); }
+  [data-density="comfortable"] { --aster-ctl: 38px; --aster-ctl-tight: 32px; --aster-pad-y: 12px; --aster-pad-x: 12px; --aster-row-y: 9px; --aster-pad: 16px; --aster-gap: 18px; --aster-type-step: 1px; --aster-line-trim: 0.1; --aster-type-title: calc(28px + var(--aster-type-step)); --aster-type-panel: 13.5px; --aster-type-section: calc(13.5px + var(--aster-type-step)); --aster-type-record: 1em; --aster-type-support: 1em; --aster-type-label: calc(12px + var(--aster-type-step)); --aster-type-value: 1em; --aster-type-action: 1em; --aster-type-action-2: calc(12.5px + var(--aster-type-step)); --aster-line-title: 1; --aster-line-panel: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-section: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-record: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-support: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-label: calc(1.4 - var(--aster-line-trim)); --aster-line-value: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action-2: calc(var(--aster-line) - var(--aster-line-trim)); }
+  [data-density="consumer"] { --aster-ctl: 3rem; --aster-ctl-tight: 2.5rem; --aster-pad-y: 14px; --aster-pad-x: 16px; --aster-row-y: 12px; --aster-pad: 1.125rem; --aster-gap: 1.25rem; --aster-type-step: calc(1rem - var(--aster-font-size)); --aster-line-trim: 0; --aster-type-title: 1.625rem; --aster-type-panel: 1.375rem; --aster-type-section: 1.125rem; --aster-type-record: .9375rem; --aster-type-support: .8125rem; --aster-type-label: .8125rem; --aster-type-value: 1rem; --aster-type-action: 1rem; --aster-type-action-2: .875rem; --aster-line-title: 1.15; --aster-line-panel: 1.25; --aster-line-section: 1.3; --aster-line-record: 1.35; --aster-line-support: 1.4; --aster-line-label: 1.4; --aster-line-value: 1.45; --aster-line-action: 1.2; --aster-line-action-2: 1.2; }
   @media (pointer: coarse) {
-    :root:not([data-density]) { --aster-ctl: 38px; --aster-ctl-tight: 32px; --aster-pad-y: 12px; --aster-row-y: 9px; --aster-pad: 16px; --aster-gap: 18px; }
+    :root:not([data-density]) { --aster-ctl: 38px; --aster-ctl-tight: 32px; --aster-pad-y: 12px; --aster-pad-x: 12px; --aster-row-y: 9px; --aster-pad: 16px; --aster-gap: 18px; --aster-type-step: 0px; --aster-line-trim: 0; --aster-type-title: 28px; --aster-type-panel: 13.5px; --aster-type-section: 13.5px; --aster-type-record: 1em; --aster-type-support: 1em; --aster-type-label: 12px; --aster-type-value: 1em; --aster-type-action: 1em; --aster-type-action-2: 12.5px; --aster-line-title: 1; --aster-line-panel: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-section: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-record: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-support: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-label: calc(1.4 - var(--aster-line-trim)); --aster-line-value: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action: calc(var(--aster-line) - var(--aster-line-trim)); --aster-line-action-2: calc(var(--aster-line) - var(--aster-line-trim)); }
+  }
+  /* A scope below the root also resolves what depends on its tokens, and sets its own type. */
+  [data-density]:not(:root) {
+    --aster-grid-header-height: calc(var(--aster-pad-y) * 2 + (1.4 - var(--aster-line-trim)) * (12px + var(--aster-type-step)));
+    --aster-window-header-height: calc(var(--aster-ctl) + var(--aster-pad) - 1px);
+    --aster-window-title-size: var(--aster-type-panel);
+    --aster-window-control-size: calc(var(--aster-ctl) - 2px);
+    --aster-window-body-padding-block: var(--aster-pad);
+    font: var(--aster-weight) calc(var(--aster-font-size) + var(--aster-type-step)) / calc(var(--aster-line) - var(--aster-line-trim)) var(--aster-font-ui);
   }
   /* Component defaults an identity or an app may override. */
   :root {
     --aster-form-label-width: 9rem;
-    --aster-grid-header-height: calc(var(--aster-pad-y) * 2 + 16.8px);
+    --aster-grid-header-height: calc(var(--aster-pad-y) * 2 + (1.4 - var(--aster-line-trim)) * (12px + var(--aster-type-step)));
     --aster-grid-toolbar-height: auto;
     --aster-grid-row-min-height: auto;
     --aster-grid-tree-indent: 18px;
@@ -32,7 +45,7 @@
     --aster-menu-cell-height: auto;
     --aster-menu-icon-size: 14px;
     --aster-window-header-height: calc(var(--aster-ctl) + var(--aster-pad) - 1px);
-    --aster-window-title-size: 13.5px;
+    --aster-window-title-size: var(--aster-type-panel);
     --aster-window-control-size: calc(var(--aster-ctl) - 2px);
     --aster-window-inset: 14px;
     --aster-window-body-padding-block: var(--aster-pad);
@@ -73,7 +86,7 @@
     scrollbar-color: oklch(from var(--aster-text) l c h / .22) transparent;
   }
   body {
-    font: var(--aster-weight) var(--aster-font-size) / var(--aster-line) var(--aster-font-ui);
+    font: var(--aster-weight) calc(var(--aster-font-size) + var(--aster-type-step)) / calc(var(--aster-line) - var(--aster-line-trim)) var(--aster-font-ui);
     font-optical-sizing: auto;
     color: var(--aster-text);
     /* Painted once: a theme's glow sits at the top and its final colour layer

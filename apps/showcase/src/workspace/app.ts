@@ -19,6 +19,9 @@ import {
   provideScope,
   relativeTime,
   followScheme,
+  normaliseDensity,
+  overflowStrip,
+  type OverflowStrip,
   type Dialog,
   type Listbox,
   type Menu,
@@ -86,7 +89,7 @@ export class AsterDemo extends AsterElement {
   #share!: Share;
   readonly #scheme = signal<"light" | "dark">("light");
   #appearance?: ReturnType<typeof followScheme>;
-  readonly #density = signal<Density | undefined>(stored<Density>("aster-demo-density", DENSITIES));
+  readonly #density = signal<Density | undefined>(storedDensity());
   readonly #theme = signal<Theme>(currentTheme());
   readonly #creating = signal(false);
   readonly #rename = signal<Rename | undefined>(undefined);
@@ -165,12 +168,42 @@ export class AsterDemo extends AsterElement {
 
   /** The window title agrees with the caret and the page title. */
   protected override updated(): void {
+    this.#navStrip();
     const { page, tab, id } = this.#setup.model.route.peek();
     const name = page === "project" && id !== undefined ? this.#setup.ctx.store.get("Projects", keyText([id]))?.entity.name : undefined;
     document.title =
       page === "projects" ? `${TAB_TITLES[tab]} projects – Aster`
       : name !== undefined ? `${String(name)} – Aster`
       : `${PAGE_TITLES[page]} – Aster`;
+  }
+
+  readonly #tabOverflow = signal(false);
+  #strip: OverflowStrip | undefined;
+  #stripViewport: HTMLElement | null = null;
+
+  /** The phone bar's row scrolls like tabs do: chevrons only when it overflows, the current page kept in view. */
+  #navStrip(): void {
+    const viewport = this.querySelector<HTMLElement>(".tabbar-viewport");
+    if (viewport !== this.#stripViewport) {
+      this.#strip?.dispose();
+      this.#stripViewport = viewport;
+      this.#strip = viewport
+        ? overflowStrip({
+            viewport,
+            content: viewport.firstElementChild!,
+            selected: () => viewport.querySelector<HTMLElement>(".tabbar-item[aria-current]"),
+            // Room before the chevrons: the bar's width less its padding and the pinned controls.
+            room: () => {
+              const bar = viewport.parentElement!;
+              const style = getComputedStyle(bar);
+              const others = [...bar.children].filter((c) => c !== viewport && !c.classList.contains("tabbar-scroll"));
+              return bar.clientWidth - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd) - others.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0);
+            },
+            onOverflow: (overflow) => { this.#tabOverflow.value = overflow; },
+          })
+        : undefined;
+    }
+    this.#strip?.reveal();
   }
 
   /** Pinned projects by their Sidebar item id. */
@@ -219,7 +252,12 @@ export class AsterDemo extends AsterElement {
       html`<a class="tabbar-item" href=${`#${to === "projects" ? `projects/${model.route.value.tab}` : to}`}
         aria-current=${page === to || (to === "projects" && page === "project") ? "page" : nothing}>
         ${icons[to]}<span>${label}</span>${extra}</a>`;
-    return html`<nav class="tabbar" aria-label="Main">
+    // Consumer's larger text would crowd the bar's equal targets, so the bar keeps Standard's size there.
+    return html`<nav class="tabbar" data-density=${this.#density.value === "consumer" ? "standard" : nothing} aria-label="Main">
+      <!-- aster-allow native-button: the phone bar reuses the library tabs strip's own native .aster-tabs-scroll button, which styles the chevron and sets touch-action; aster-button would not take that class. -->
+      <button type="button" class="aster-tabs-scroll tabbar-scroll" aria-label="Scroll navigation backward" ?hidden=${!this.#tabOverflow.value}
+        @click=${() => this.#strip?.page(-1)}>${chevron("m10 4-4 4 4 4")}</button>
+      <div class="tabbar-viewport">
       <aster-caret-group axis="x" class="tabbar-items">
         ${item("home", "Home")}
         ${item("projects", "Projects", html`<span class="tabbar-count aster-figure-text">${model.activeCount.value ?? ""}</span>`)}
@@ -228,17 +266,21 @@ export class AsterDemo extends AsterElement {
         ${item("model", "Model")}
         ${item("time", "Time")}
       </aster-caret-group>
+      </div>
+      <!-- aster-allow native-button: the phone bar reuses the library tabs strip's own native .aster-tabs-scroll button, which styles the chevron and sets touch-action; aster-button would not take that class. -->
+      <button type="button" class="aster-tabs-scroll tabbar-scroll" aria-label="Scroll navigation forward" ?hidden=${!this.#tabOverflow.value}
+        @click=${() => this.#strip?.page(1)}>${chevron("m6 4 4 4-4 4")}</button>
       ${this.#themeSwitch("tabbar-lamp")}
       ${this.#lampSwitch("tabbar-lamp")}
     </nav>`;
   }
 
-  /** Compact, standard or comfortable; until chosen, touch screens get comfortable. */
+  /** Dense, Standard, Light or Consumer (comfortable's visible name); until chosen, touch screens get comfortable. */
   #densitySwitch(): View {
     const current = this.#density.value ?? (matchMedia("(pointer: coarse)").matches ? "comfortable" : "standard");
     const next = DENSITIES[(DENSITIES.indexOf(current) + 1) % DENSITIES.length]!;
     return html`<aster-button class="density-switch" .tone=${"quiet"} .size=${"sm"} .icon=${icons.density} .labelled=${false}
-      .label=${`Density: ${title(current)}. Switch to ${next}`}
+      .label=${`Density: ${DENSITY_LABELS[current]}. Switch to density ${DENSITY_LABELS[next]}`}
       @click=${() => {
         this.#density.value = next;
         applyDensity(next);
@@ -713,10 +755,23 @@ function message(e: unknown): string {
   return /[.!?]$/.test(text) ? text : `${text}.`;
 }
 
-const DENSITIES = ["standard", "compact", "comfortable"] as const;
+const DENSITIES = ["standard", "dense", "comfortable", "consumer"] as const;
 type Density = (typeof DENSITIES)[number];
 
-const title = (s: string) => s[0]!.toUpperCase() + s.slice(1);
+/** The saved choice, accepting the name `compact` an earlier release stored. */
+function storedDensity(): Density | undefined {
+  try {
+    return normaliseDensity(localStorage.getItem("aster-demo-density")) as Density | undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const chevron = (path: string): View =>
+  html`<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false" data-mirror><path d=${path}/></svg>`;
+
+/** Visible names. "Light" is comfortable's name; the label always says "Density" so it never reads as the light colour scheme. */
+const DENSITY_LABELS: Record<Density, string> = { dense: "Dense", standard: "Standard", comfortable: "Light", consumer: "Consumer" };
 
 function applyDensity(density: Density | undefined): void {
   if (density) document.documentElement.dataset.density = density;

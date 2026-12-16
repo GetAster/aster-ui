@@ -21,6 +21,7 @@ source and page files:
 bunx aster-lint src index.html
 bunx aster-lint --theme src/brand-theme.css src   # a theme file may set tokens
 bunx aster-lint --allowances src                  # also list every silence
+bunx aster-lint --error css-font-size src         # make a recommendation fail the run
 ```
 
 It reads `.ts`, `.tsx`, `.js`, `.mjs`, `.html`, `.css` and `.ui.yaml` /
@@ -82,6 +83,7 @@ In CSS files, `<style>` blocks, `style` attributes and lit `css` templates:
 | `css-colour` | Fixed colours: hex values, colour functions and colour names. A file passed with `--theme` may use fixed colours in its `--aster-*` declarations. Colours derived from tokens, such as `oklch(from var(--aster-accent) l c h / .2)` or `color-mix()` with tokens, are also allowed. |
 | `css-font` | Font families and weights given directly instead of `--aster-font-ui`, `--aster-font-figure`, `--aster-font-mono` and the `--aster-weight` tokens. `@font-face` rules are exempt. |
 | `css-token` | Setting an `--aster-*` token outside a theme file passed with `--theme`. Component variables ([[constant:COMPONENT_VARS]]), such as `--aster-window-header-height`, may be set on one placement, and so may the host properties [[constant:HOST_VAR_NAMES]], such as `--aster-title-bar-inset-start`. |
+| `css-font-size` | A literal `font-size` where a type role exists. Advisory; see [Advisory rules](#advisory-rules). |
 
 Layout CSS that arranges the application's own regions is not checked. Styling
 the application's own markup inside an Aster element, such as a renderer's
@@ -118,6 +120,17 @@ nothing on its line or the next to silence is itself a problem. That keeps
 silences meaningful as the code changes. `--allowances` lists them all with
 their reasons. A silence that marks a missing element or property is worth
 reporting, so Aster can fill the gap.
+
+## Advisory rules
+
+`css-font-size`, `prefer-action-icon` and `prefer-selection-column` are
+recommendations. They print as `recommendation <rule>`, are counted separately
+and do not change the exit status. `css-font-size` flags a literal `font-size`
+where a type role exists; a reading surface that keeps its own scale silences
+it with `aster-allow css-font-size: <surface>`. To enforce a recommendation in
+CI, pass `--error <rule>` (repeatable); its findings then block like any other
+rule. Programmatically, pass `errors: ["css-font-size"]` in the options to
+`lintSource`.
 
 ## Compact action checks
 

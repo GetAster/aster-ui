@@ -32,18 +32,103 @@ export interface EChartsAdapterOptions {
   readonly click?: (event: unknown) => void;
 }
 
-/** CSS colours resolved to sRGB for vendor parsers that don't understand modern CSS colours. */
-export function echartsColors(environment: ComponentEnvironment): ComponentEnvironment["theme"] {
+let canvasContext: CanvasRenderingContext2D | undefined;
+const canvas2d = () => canvasContext ??= (() => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
-  const colour = (value: string) => {
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = value;
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-    return `rgba(${r}, ${g}, ${b}, ${a! / 255})`;
+  return canvas.getContext("2d", { willReadFrequently: true })!;
+})();
+
+/** Colours ECharts' own parser reads; everything else goes through the browser. */
+const PLAIN_COLOUR = /^(#[0-9a-f]{3,8}|rgba?\(\s*[\d.]+\s*,[^)]*\)|transparent|none)$/i;
+/** Colours whose value depends on the element they apply to. */
+const CONTEXTUAL_COLOUR = /var\(|currentcolor|light-dark\(|env\(/i;
+/** Option keys that hold a colour, a list of colours or a gradient with colour stops. */
+const COLOUR_KEY = /^(fill|stroke)$|colou?rs?$/i;
+
+/** Browser-parsed sRGB, or undefined when the browser rejects the value. */
+function paint(value: string): string | undefined {
+  const ctx = canvas2d();
+  ctx.fillStyle = "#000"; ctx.fillStyle = value;
+  const first = ctx.fillStyle;
+  ctx.fillStyle = "#fff"; ctx.fillStyle = value;
+  if (first !== ctx.fillStyle) return undefined;
+  ctx.clearRect(0, 0, 1, 1);
+  ctx.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+  return `rgba(${r}, ${g}, ${b}, ${a! / 255})`;
+}
+
+/**
+ * Resolves CSS colours to the rgba() form ECharts parses. Relative colours, oklch(), color-mix()
+ * and the rest are read by the browser; var() and other context-dependent values are first
+ * computed on a probe beside the chart, so they follow the chart's theme tokens. Values the
+ * browser rejects (such as "inherit") pass through untouched.
+ */
+function echartsColourResolver(context?: Element): (value: string) => string {
+  const cache = new Map<string, string>();
+  const computed = (value: string): string => {
+    if (!context?.isConnected) return value;
+    const probe = document.createElement("i");
+    probe.hidden = true;
+    probe.style.color = value;
+    context.append(probe);
+    try { return getComputedStyle(probe).color || value; }
+    finally { probe.remove(); }
   };
+  return value => {
+    const text = value.trim();
+    if (PLAIN_COLOUR.test(text)) return value;
+    let resolved = cache.get(text);
+    if (resolved === undefined) {
+      resolved = paint(CONTEXTUAL_COLOUR.test(text) ? computed(text) : text) ?? value;
+      cache.set(text, resolved);
+    }
+    return resolved;
+  };
+}
+
+const isPlain = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== "object" || value === null) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+};
+
+/**
+ * Copies an ECharts option with every colour resolved, at any depth: colour keys, palettes,
+ * gradient stops, visual maps and colour callbacks. Unchanged branches keep their identity.
+ */
+function echartsResolveColours<T>(option: T, resolve: (value: string) => string): T {
+  const colour = (value: unknown): unknown => {
+    if (typeof value === "string") return resolve(value);
+    if (typeof value === "function") return (...args: unknown[]) => colour((value as (...a: unknown[]) => unknown)(...args));
+    return walk(value);
+  };
+  const walk = (value: unknown, inColour = false): unknown => {
+    if (Array.isArray(value)) {
+      if (value.length > 0 && typeof value[0] === "number") return value;
+      let copy: unknown[] | undefined;
+      value.forEach((item, index) => {
+        const next = inColour ? colour(item) : walk(item);
+        if (next !== item) (copy ??= value.slice())[index] = next;
+      });
+      return copy ?? value;
+    }
+    if (!isPlain(value)) return value;
+    let copy: Record<string, unknown> | undefined;
+    for (const key of Object.keys(value)) {
+      const item = value[key];
+      const next = COLOUR_KEY.test(key) ? (typeof item === "function" ? colour(item) : Array.isArray(item) ? walk(item, true) : colour(item)) : walk(item);
+      if (next !== item) (copy ??= { ...value })[key] = next;
+    }
+    return copy ?? value;
+  };
+  return walk(option) as T;
+}
+
+/** CSS colours resolved to sRGB for vendor parsers that don't understand modern CSS colours. */
+export function echartsColors(environment: ComponentEnvironment): ComponentEnvironment["theme"] {
+  const colour = echartsColourResolver();
   const theme = environment.theme;
   return { surface: colour(theme.surface), text: colour(theme.text), muted: colour(theme.muted), rule: colour(theme.rule), accent: colour(theme.accent), positive: colour(theme.positive), negative: colour(theme.negative) };
 }
@@ -89,7 +174,9 @@ export function echartsAdapter(options: EChartsAdapterOptions): ComponentAdapter
             previousMotion = undefined;
           }
           const colors = echartsColors(current);
-          chart!.setOption({
+          // Resolved on every update, so a theme or scheme change reaches derived colours.
+          const resolve = echartsColourResolver(node.parentElement ?? node);
+          chart!.setOption(echartsResolveColours({
             backgroundColor: colors.surface,
             color: [colors.accent, colors.muted, colors.negative],
             textStyle: { color: colors.text, fontFamily: current.font },
@@ -101,7 +188,7 @@ export function echartsAdapter(options: EChartsAdapterOptions): ComponentAdapter
               animationDuration: 0, animationDurationUpdate: 0,
               series: (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map((series: Record<string, unknown>) => ({ ...series, animation: false, animationDuration: 0, animationDurationUpdate: 0, universalTransition: false })),
             } : {}),
-          }, options.updateMode === "merge" && (previousMotion === undefined || previousMotion === current.reducedMotion)
+          }, resolve), options.updateMode === "merge" && (previousMotion === undefined || previousMotion === current.reducedMotion)
             ? { notMerge: false, replaceMerge: ["series"], silent: true }
             : { notMerge: true, silent: true });
           previousMotion = current.reducedMotion;

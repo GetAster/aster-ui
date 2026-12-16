@@ -121,7 +121,15 @@ function optInt(o: Json, key: string, path: string): number | undefined {
   return v;
 }
 
-/** Maps a vocabulary namespace or alias to the alias it is known by here. */
+/** Vocabularies the data core reads, by namespace, and the name it reads their terms under whatever alias a document gives them. */
+const VOCABULARIES: Readonly<Record<string, string>> = {
+  "Org.OData.Core.V1": "Core",
+  "Org.OData.Validation.V1": "Validation",
+  "Org.OData.Capabilities.V1": "Capabilities",
+  "Aster.Data.V1": "AsterData",
+};
+
+/** Maps a vocabulary namespace or alias to the name its terms are read under: the data core's own for a vocabulary it knows, else the alias the document gives it. */
 function namespaceResolver(root: Json): (ns: string) => string {
   const map = new Map<string, string>();
   const refs = root["$Reference"];
@@ -137,9 +145,11 @@ function namespaceResolver(root: Json): (ns: string) => string {
         const o = obj(inc, p);
         const ns = o["$Namespace"];
         if (typeof ns !== "string") throw new SchemaError("expected a string", `${p}/$Namespace`);
-        const alias = typeof o["$Alias"] === "string" ? o["$Alias"] : ns;
-        map.set(ns, alias);
-        map.set(alias, alias);
+        const alias = typeof o["$Alias"] === "string" ? o["$Alias"] : undefined;
+        // Without an alias the namespace names itself; with one, a vocabulary the core reads goes by the core's name.
+        const name = alias === undefined ? ns : VOCABULARIES[ns] ?? alias;
+        map.set(ns, name);
+        if (alias !== undefined) map.set(alias, name);
       });
     }
   }
@@ -345,11 +355,19 @@ export function parseCsdl(json: unknown): Schema {
     }
     for (const d of hierarchy.reverse()) {
       Object.assign(annotations, annotationsOf(d.json, resolve));
+      const redefine = (name: string) => {
+        // A derived type may redefine a base property (4.01): the redefinition replaces the base one.
+        const f = fields.findIndex((x) => x.name === name);
+        if (f >= 0) fields.splice(f, 1);
+        const n = navs.findIndex((x) => x.name === name);
+        if (n >= 0) navs.splice(n, 1);
+      };
       if (d.json["$Key"] !== undefined) [rawKey, keyPath] = [d.json["$Key"], `${d.path}/$Key`];
       for (const [name, member] of Object.entries(d.json)) {
         if (name.startsWith("$") || name.startsWith("@")) continue;
         const p = `${d.path}/${name}`;
         const o = obj(member, p);
+        redefine(name);
         if (o["$Kind"] === "NavigationProperty") {
           const t = o["$Type"];
           if (typeof t !== "string") throw new SchemaError("missing $Type", `${p}/$Type`);
@@ -608,7 +626,8 @@ function parseField(
   const ann = annotationsOf(o, resolve);
   const maxLength = optInt(o, "$MaxLength", path);
   const precision = optInt(o, "$Precision", path);
-  const scale = optInt(o, "$Scale", path);
+  // `floating` and `variable` fix no number of fraction digits, so there is no scale to enforce.
+  const scale = o["$Scale"] === "floating" || o["$Scale"] === "variable" ? undefined : optInt(o, "$Scale", path);
 
   const title = str(ann["Core.Description"]);
   const prompt = str(ann["Core.LongDescription"]);

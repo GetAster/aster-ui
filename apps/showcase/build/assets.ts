@@ -38,6 +38,8 @@ export const exampleAssets: Readonly<Record<string, string>> = {
   "mail.css": "src/examples/mail/mail.css",
   "control-states.html": "src/examples/foundations/control-states.html",
   "control-states.js": "src/examples/foundations/control-states.js",
+  "density.html": "src/examples/foundations/density.html",
+  "density.js": "src/examples/foundations/density.js",
   "toasts.html": "src/examples/foundations/toasts.html",
   "toasts.js": "src/examples/foundations/toasts.js",
   "foundations.js": "src/examples/foundations/foundations.js",

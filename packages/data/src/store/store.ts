@@ -8,6 +8,8 @@ export interface StoredRecord<R = Entity> {
   readonly types?: Readonly<Record<string, string>>;
   /** Absent when the set has no `Core.OptimisticConcurrency`. */
   readonly etag?: string;
+  /** The edit URL the service sent (`@odata.editLink`), as sent; writes go there instead of the key-convention URL. */
+  readonly editLink?: string;
   /**
    * The fields known to be current, when the record came from a `$select`
    * and other fields may be missing or from an older version. Absent when
@@ -96,6 +98,7 @@ export class RecordStore {
     if (
       before &&
       before.etag === merged.etag &&
+      before.editLink === merged.editLink &&
       sameEntity(before.entity, merged.entity) &&
       sameSet(before.known, merged.known) &&
       sameSet(before.hidden, merged.hidden)
@@ -105,6 +108,7 @@ export class RecordStore {
     const after: StoredRecord = Object.freeze({
       entity: Object.freeze({ ...merged.entity }),
       ...etagOf(merged),
+      ...linkOf(merged),
       ...(merged.known ? { known: merged.known } : {}),
       ...(merged.hidden ? { hidden: merged.hidden } : {}),
     });
@@ -158,9 +162,9 @@ export class RecordStore {
 /** A whole record: every field current except the hidden ones. */
 function whole(type: EntityType, record: StoredRecord): StoredRecord {
   const hidden = record.hidden;
-  if (!hidden?.size) return { entity: record.entity, ...etagOf(record) };
+  if (!hidden?.size) return { entity: record.entity, ...etagOf(record), ...linkOf(record) };
   const known = new Set(type.fields.map((f) => f.name).filter((f) => !hidden.has(f)));
-  return { entity: blanked(record.entity, hidden), ...etagOf(record), known, hidden };
+  return { entity: blanked(record.entity, hidden), ...etagOf(record), ...linkOf(record), known, hidden };
 }
 
 /**
@@ -183,11 +187,12 @@ function partial(
   for (const path of missingPaths) delete merged[path];
   const entity = blanked(merged, hidden);
   const sameVersion = before !== undefined && before.etag === record.etag;
-  if (sameVersion && !before.known && hidden.size === 0 && !fields.some(field => field.includes("/"))) return { entity, ...etagOf(record) };
+  const link = linkOf({ ...record, ...(record.editLink === undefined && before?.editLink !== undefined ? { editLink: before.editLink } : {}) });
+  if (sameVersion && !before.known && hidden.size === 0 && !fields.some(field => field.includes("/"))) return { entity, ...etagOf(record), ...link };
   const prior = sameVersion ? (before.known ?? type.fields.map((f) => f.name)) : [];
   const known = new Set([...type.key, ...fields, ...prior]);
   for (const f of [...hidden, ...missingPaths]) known.delete(f);
-  return { entity, ...etagOf(record), known, ...(hidden.size ? { hidden } : {}) };
+  return { entity, ...etagOf(record), ...link, known, ...(hidden.size ? { hidden } : {}) };
 }
 
 /** A hidden field holds `null`, whatever an older version held. */
@@ -199,6 +204,7 @@ function blanked(entity: Entity, hidden: ReadonlySet<string>): Entity {
 }
 
 const etagOf = (r: StoredRecord) => (r.etag !== undefined ? { etag: r.etag } : {});
+const linkOf = (r: StoredRecord) => (r.editLink !== undefined ? { editLink: r.editLink } : {});
 
 function sameSet(a: ReadonlySet<string> | undefined, b: ReadonlySet<string> | undefined): boolean {
   if (!a || !b) return a === b;

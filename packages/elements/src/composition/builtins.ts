@@ -83,6 +83,7 @@ const value = (v: unknown): boolean => v === null || ["string", "boolean"].inclu
 const options = t.array(t.object({ value: t.custom("OData value", (v): v is import("@getaster/data").Value => value(v)), label: t.string }));
 const tabItems = t.array(t.object({ value: t.string, label: t.string, closable: t.optional(t.boolean), disabled: t.optional(t.boolean) }));
 const literals = <const V extends readonly (string | number)[]>(...values: V) => t.custom("one of " + values.join(", "), (v): v is V[number] => values.some(item => item === v), { enum: values });
+const density = literals("dense", "standard", "comfortable", "consumer", "compact");
 function checked<T>(description: string, test: (value: unknown) => boolean): CompositeType<T> {
   return t.custom(description, (value): value is T => test(value));
 }
@@ -508,6 +509,7 @@ export const asterComponents = Object.freeze({
     chrome: t.object({ caret: t.optional(t.boolean) }),
   }),
   Form: element<Form>()("aster-form", {
+    density,
     fieldPresentation: fieldPresentations,
     model: t.optional(t.instance(EditModel)),
     sections,
@@ -580,6 +582,7 @@ export const asterComponents = Object.freeze({
     body: checked<Disclosure["body"]>("Disclosure.body", view),
   }),
   Section: element<Section>()("aster-section", {
+    density,
     actions: checked<Section["actions"]>("Section.actions", view),
     chrome: sectionChrome,
     collapsible: t.boolean,
@@ -626,6 +629,7 @@ export const asterComponents = Object.freeze({
     locale: t.optional(t.string),
   }),
   Window: element<Window>()("aster-window", {
+    density,
     heading: t.string,
     content: checked<Window["content"]>("Window.content", view),
     managed: t.boolean,
@@ -704,6 +708,7 @@ export const asterComponents = Object.freeze({
     filter: t.optional(sliderFilter),
   }),
   Dialog: element<Dialog>()("aster-dialog", {
+    density,
     content: checked<Dialog["content"]>("Dialog.content", view),
     bodyLayout: literals("padded", "edge-to-edge"),
     presentation: literals("dialog", "sheet"),
@@ -734,6 +739,7 @@ export const asterComponents = Object.freeze({
     emptyMessage: t.string,
   }),
   Dashboard: element<Dashboard>()("aster-dashboard", {
+    density,
     label: t.string,
   }),
   CommandBar: element<CommandBar>()("aster-command-bar", {

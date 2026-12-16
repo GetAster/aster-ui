@@ -24,6 +24,8 @@ export interface Allowance {
 export interface LintOptions {
   /** A theme file may define `--aster-*` tokens. */
   readonly theme?: boolean;
+  /** Recommendation rules to report as blocking findings instead. */
+  readonly errors?: readonly string[];
 }
 export interface LintReport {
   readonly findings: readonly Finding[];
@@ -32,7 +34,8 @@ export interface LintReport {
   readonly recommendations: readonly Finding[];
 }
 
-const RECOMMENDATIONS = new Set(["prefer-action-icon", "prefer-selection-column"]);
+/** Advisory rules: reported apart from findings and never fail a run unless a consumer lists them in `errors`. */
+export const RECOMMENDATIONS: ReadonlySet<string> = new Set(["prefer-action-icon", "prefer-selection-column", CSS_RULES.size]);
 
 /** Every rule id a silence may name. */
 export function ruleIds(): ReadonlySet<string> {
@@ -70,12 +73,13 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
   const known = ruleIds();
   const findings: Finding[] = [];
   const recommendations: Finding[] = [];
+  const blocking = new Set(options.errors);
   const at = (offset: number) => { const line = lineOf(lines, offset); return { line, column: offset - lines[line - 1]! + 1 }; };
   for (const item of raw) {
     const { line, column } = at(item.offset);
     const allowed = allowances.filter(a => a.rules.includes(item.rule) && (a.line === line || a.line === line - 1));
     if (allowed.length) { for (const a of allowed) a.used = true; continue; }
-    (RECOMMENDATIONS.has(item.rule) ? recommendations : findings).push({ file, line, column, rule: item.rule, message: item.message });
+    (RECOMMENDATIONS.has(item.rule) && !blocking.has(item.rule) ? recommendations : findings).push({ file, line, column, rule: item.rule, message: item.message });
   }
   for (const a of allowances) {
     const unknown = a.rules.filter(r => !known.has(r));
@@ -337,9 +341,11 @@ interface Selector {
   readonly host: string | undefined;
 }
 
+/** The loading screen and its parts are the app's own page markup, so they take their documented properties like a host. */
+const LOADING_HOSTS = new Set([".aster-app-loading", ".aster-app-loading-part"]);
+
 function parseSelector(selector: { text: string; offset: number }): Selector {
   const text = selector.text;
-  const internal = /\.aster-[\w-]+/.exec(text)?.[0];
   // The last compound: what follows the last top-level combinator.
   let depth = 0, last = 0;
   for (let i = 0; i < text.length; i++) {
@@ -348,6 +354,14 @@ function parseSelector(selector: { text: string; offset: number }): Selector {
     else if (c === ")" || c === "]") depth--;
     else if (depth === 0 && /[\s>+~]/.test(c)) last = i + 1;
   }
+  const classes = [...text.matchAll(/\.aster-[\w-]+/g)];
+  const subjectClasses = classes.filter(match => match.index! >= last).map(match => match[0]);
+  // A loading part may be scoped by the screen; no other Aster markup may appear, and a pseudo-element reaches inside.
+  const loading = subjectClasses.length === 1 && LOADING_HOSTS.has(subjectClasses[0]!)
+    && classes.every(match => match.index! >= last || match[0] === ".aster-app-loading")
+    && !/(?<![\w.#:[\-])aster-[a-z]/.test(text) && !text.slice(last).includes("::");
+  if (loading) return { text, offset: selector.offset, inside: undefined, host: subjectClasses[0] };
+  const internal = classes[0]?.[0];
   const types = [...text.matchAll(/(?<![\w.#:[\-])aster-[a-z][\w-]*/g)];
   // Inside an Aster element, a subject with the app's own class or id is the app's content (a renderer's markup), not Aster's.
   const own = /[.#](?!aster-)[A-Za-z_][\w-]*/.test(text.slice(last));
@@ -385,6 +399,7 @@ function lintDeclarations(text: string, base: number, selectors: readonly Select
       const v = value.trim();
       if (property === "font-family" && !/^(?:var\(|inherit|initial|unset)/.test(v)) report(offset, CSS_RULES.font, `font-family: ${v} bypasses the theme; use var(--aster-font-ui), var(--aster-font-figure) or var(--aster-font-mono).`);
       if (property === "font-weight" && /^(?:\d+|bold|bolder|lighter)$/.test(v)) report(offset, CSS_RULES.font, `font-weight: ${v} bypasses the theme; use var(--aster-weight), var(--aster-weight-label) or var(--aster-weight-strong).`);
+      if (property === "font-size" && /^[\d.]+(?:px|rem|em|pt)$|^(?:xx?-)?(?:small|large)$|^calc\(\s*[\d.]+px/.test(v)) report(offset, CSS_RULES.size, `font-size: ${v} sets a local size where a role exists; use var(--aster-type-title), -section, -record, -support, -label, -value or -action. A reading surface keeps its own scale with "aster-allow css-font-size: <surface>".`);
       if (property === "font" && !/var\(/.test(v) && SHAPE_FONT.test(v)) report(offset, CSS_RULES.font, `font: ${v} names a font family; use the theme's font tokens.`);
     }
   }

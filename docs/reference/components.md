@@ -206,6 +206,15 @@ recreate the vendor instance. Its default surface, font and palette use theme
 tokens; use `echartsColors(environment)` for axes/labels and custom series.
 Application options can override defaults, except motion/tooltip policies.
 
+Colours in the option may be any CSS colour the browser parses: relative colours
+such as `oklch(from var(--aster-accent) l 0.14 293)`, `oklch()`, `color-mix()`,
+`var()` and named colours. The adapter resolves them to rgba before ECharts sees
+them, in every colour field at any depth (series, gradient stops, visual maps,
+palettes and colour callbacks), so hover emphasis and clicks work. Values the
+browser rejects, such as `inherit`, pass through. Resolution repeats on every
+update, so a change to the theme tokens reaches derived colours. Colours are
+clipped to sRGB, and a `var()` that is not defined resolves to the text colour.
+
 Reduced motion disables top-level and per-series animation and universal
 transitions. In forced colours, rendering is hidden and the HTML alternative is
 the data/action view. Hidden components still read signals but defer drawing.

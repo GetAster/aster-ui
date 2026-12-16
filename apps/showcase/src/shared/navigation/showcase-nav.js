@@ -91,13 +91,16 @@ if (embedded) {
 }
 if (!embedded) {
   document.querySelector("main").prepend(nav);
-  requestAnimationFrame(() => {
+  // Keep the current example fully in view as the strip's content changes size, such as a density or font change.
+  const reveal = () => {
     const current = links.querySelector("[aria-current]");
     if (!current || links.scrollWidth <= links.clientWidth) return;
     const item = current.getBoundingClientRect();
     const viewport = links.getBoundingClientRect();
     links.scrollBy({ left: Math.min(0, item.left - viewport.left) + Math.max(0, item.right - viewport.right), behavior: "instant" });
-  });
+  };
+  requestAnimationFrame(reveal);
+  new ResizeObserver(reveal).observe(links.lastElementChild ?? links);
   const demo = location.pathname.split("/").pop().replace(".html", "");
   for (const link of document.querySelectorAll("main a[href]")) {
     if (link.hasAttribute("download")) continue;

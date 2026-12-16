@@ -28,10 +28,6 @@ The supplied OData mock engine is a WebAssembly binary. Rust source and a Rust
 compiler are not needed to build or test this checkout. Its checksum and
 third-party notices are in [packages/mock/wasm](packages/mock/wasm/NOTICE).
 
-To check the built website in a browser, install Playwright browsers with
-`bunx playwright install`, build it with `bun run site:release`, then run
-`bun run test:site`.
-
 ## Packages
 
 - `@getaster/data`: data collections, editing, selection and shared state.
@@ -115,7 +111,6 @@ the showcase, guides and API reference. Serve it locally with
 
 Release builds accept `--version <version> --revision <public-commit-sha>` so
 the website identifies the matching npm packages and public source.
-`bun run test:site` checks the published routes on desktop and mobile.
 
 ## Reference applications
 

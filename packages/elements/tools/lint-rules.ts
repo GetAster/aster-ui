@@ -1,6 +1,6 @@
 // The catalogue aster-lint checks against: native markup that Aster already
 // provides as an element, by rule id. Every `entries` name is a reference
-// entry; test/lint.test.ts keeps them in step with docs/reference.
+// entry; docs/reference lists the same rules.
 
 export interface ElementRule {
   readonly id: string;
@@ -61,6 +61,7 @@ export const CSS_RULES = Object.freeze({
   restyle: "css-restyle",
   colour: "css-colour",
   font: "css-font",
+  size: "css-font-size",
   token: "css-token",
 });
 

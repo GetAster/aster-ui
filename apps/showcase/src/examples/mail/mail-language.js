@@ -103,6 +103,8 @@ const strings = {
   "Reply all": ["Répondre à tous", "Allen antworten", "Rispondi a tutti", "Responder a todos", "رد على الكل"],
   "Forward": ["Transférer", "Weiterleiten", "Inoltra", "Reenviar", "إعادة توجيه"],
   "Send message": ["Envoyer le message", "Nachricht senden", "Invia messaggio", "Enviar mensaje", "إرسال الرسالة"],
+  "Continue draft": ["Continuer le brouillon", "Entwurf fortsetzen", "Continua la bozza", "Continuar borrador", "متابعة المسودة"],
+  "Saved for this session": ["Gardés pour cette session", "Für diese Sitzung gespeichert", "Salvate per questa sessione", "Guardados para esta sesión", "محفوظة لهذه الجلسة"],
   "Draft retained in this session": ["Brouillon conservé dans cette session", "Entwurf in dieser Sitzung gespeichert", "Bozza conservata in questa sessione", "Borrador conservado en esta sesión", "تم الاحتفاظ بالمسودة في هذه الجلسة"],
   "No messages match. Clear search or choose All.": ["Aucun résultat. Effacez la recherche ou choisissez Tous.", "Keine Treffer. Suche löschen oder Alle wählen.", "Nessun risultato. Cancella la ricerca o scegli Tutti.", "Sin resultados. Borra la búsqueda o elige Todos.", "لا توجد نتائج. امسح البحث أو اختر الكل."],
   "This folder is empty.": ["Ce dossier est vide.", "Dieser Ordner ist leer.", "Questa cartella è vuota.", "Esta carpeta está vacía.", "هذا المجلد فارغ."],

@@ -148,8 +148,7 @@ as a list under the navigation's name in the entity, and `related` says each
 navigation's record type (`Related`, `criteria/evaluate.ts:21`, `:47–57`);
 without them it throws. A related record whose test is unknown counts as not
 matching, as in OData. A page rule supplies both, from a repeating group
-(see "PageScope and rules"). `tests/integration/page-rules-contract.test.ts:61`
-checks that the engine's answers are the model data's.
+(see "PageScope and rules"). The engine's answers are the model data's.
 
 **`via`: a single related record's fields.** `{ op: "via", field: "project",
 where: … }` holds when the record that a single-valued navigation leads to
@@ -169,8 +168,8 @@ none (`null`), its properties read as null, as on the server, so
 `health eq null` holds. A record that isn't there at all throws
 (`criteria/evaluate.ts:58`). A collection can't place a changed record from
 the record alone, so it refreshes, as for `any` and `all`. It also refreshes
-when the related set changes (see "Collection"). `tests/integration/via.test.ts`
-checks that the engine's answers are the fixture's. The shared filter channel
+when the related set changes (see "Collection"). The engine's answers are the
+fixture's. The shared filter channel
 uses nested `via` nodes for relationship paths.
 
 **Relative dates.** A comparison on a date field may take a `RelativeDate`
@@ -189,14 +188,12 @@ compiler and `matches` take resolved criteria only: an unresolved one reaches
 rules resolve at each fetch or evaluation, against their clock (see
 "Collection" and "PageScope and rules").
 
-**The differential test.** `tests/integration/criteria-differential.test.ts`
-runs every row of the truth table (`packages/data/test/truth-table.ts`) twice,
-through `matches()` and as `$filter` through the WebAssembly build of
-`aster-odata`'s engine; both must give the expected answer (`:35`). The
-property-comparison rows (`truth-table.ts:143–153`) cover nulls on one or
+**Agreement with the engine.** Every row of the criteria truth table gives the
+same answer through `matches()` and as `$filter` through the WebAssembly build
+of `aster-odata`'s engine. The property-comparison rows cover nulls on one or
 both sides, `not` over a null comparison, decimals across scales and beyond
-double precision, code-point order and instants across offsets. The same file
-checks that `sortComparator` orders rows exactly as `$orderby` does (`:54`).
+double precision, code-point order and instants across offsets.
+`sortComparator` orders rows exactly as `$orderby` does.
 
 **Invariants.**
 
@@ -230,8 +227,13 @@ the `DeltaEntry`s of that collection (`:180`). Each becomes an entry of
 - Every failure is an `ODataError` with status, code, per-field details
   (`fieldErrors()`) and, on 412, the server's current ETag (`odata/errors.ts:11`).
 - Writes send `If-Match` whenever an ETag is known, whatever `$metadata`
-  declares; without one nothing is sent, so an ETag-bearing set answers 428
-  instead of overwriting (`ifMatch`, `odata/source.ts:191`).
+  declares. An update never creates a record: the caller's `ifMatch` comes
+  first, then the record's ETag; with neither, a set that needs versions
+  (`Core.OptimisticConcurrency`, an empty list included) is refused with a
+  `VersionRequired` error and nothing is sent, metadata that can't say is
+  refused as `AmbiguousConcurrency`, and any other set gets `If-Match: *`, so a
+  deleted record is a 404 or 412. The client never invents a tag or reads the
+  record first (`ifMatch`, `odata/source.ts`).
 - A create sends only writable values that differ from what the server would
   store without them (`creatable`, `changes/changeset.ts:96`); an update
   sends only changed properties.
@@ -294,8 +296,7 @@ page rules read it as unknown, and edit models leave it alone.
   (`store/store.ts:76`), so refetches don't cause churn.
 - The record's signal and the listeners are updated in one `batch`
   (`store/store.ts:84`): collections have placed or removed the record before
-  any view or aggregate reads either
-  (`tests/integration/data-core.test.ts:213`).
+  any view or aggregate reads either.
 
 ## Collection
 
@@ -343,7 +344,6 @@ forgets the others, which may be stale; a collection never viewed refreshes
 everything it loaded. A collection that has forgotten pages isn't
 `complete`, so an aggregate over it is `undefined`: aggregates belong on
 collections loaded whole, or on `Groups`.
-`tests/integration/windowed.test.ts` covers each case.
 
 **Adjacent pages in one request.** A view that straddles two pages, or a
 refresh of the pages in view, asks for the missing pages together. Pages that
@@ -352,16 +352,14 @@ with `$skip` at its first page and `$top` of the whole run (`runsOf`,
 `collection/collection.ts:416`; `#loadPages`, `:314`; `#fetchPages`,
 `:353–357`). Each page of the run counts as in flight until the answer lands,
 so another `ensure` for one of them waits for that request instead of asking
-again (`:134–136`, `:336`). Two pages cost one round trip, not two in turn
-(`windowed.test.ts:71`, `:81`).
+again (`:134–136`, `:336`). Two pages cost one round trip, not two in turn.
 
 **Relative dates.** A filter may hold relative dates (see "Criteria"). The
 collection keeps the query symbolic, `collection.query.filter` unchanged, and
 resolves it against its `now` for each request and each local placement
 (`#resolved`, `collection/collection.ts:379`). A collection built by the
 context has the context's clock, `DataContext.connect(transport, { now })`
-(`context.ts:36`, `:61`), so a refresh a week later asks for the new week
-(`tests/integration/page-rules-contract.test.ts:100`).
+(`context.ts:36`, `:61`), so a refresh a week later asks for the new week.
 
 **Sort keys that are paths.** A sort key can be a path through single-valued
 navigations, `person/name` (`criteria/compile.ts:129`, `:154`). It's checked
@@ -387,7 +385,6 @@ related records that aren't in it, so every change to the set makes the
 collection stale, loaded or not (`:241–244`, `hasLambda`, `:436`). A save to
 one of those related sets does too, since it can move records in or out
 (`:225`, `relatedSets`, `:454`); a fetch there doesn't.
-`tests/integration/data-core.test.ts:70–114` covers each case.
 
 **Invariants.**
 
@@ -408,12 +405,11 @@ one of those related sets does too, since it can move records in or out
   into the collection moves the estimate by one, as it would a count. The
   grid shows "About 12,000 rows", rounded to two figures, with an
   `aria-rowcount` of -1 and the total as the grid's description
-  (`grid/grid.ts:154`). `packages/data/test/markers.test.ts` covers each case
-  with a stub transport.
+  (`grid/grid.ts:154`).
 - Responses from before a `refresh` or `setQuery` are dropped (generation
   counter, `:49`).
 - A failed refresh leaves `stale` and `error` set, with nothing unhandled
-  (`#goStale`, `:289`; `#fetchPages`, `:360`; `data-core.test.ts:344`).
+  (`#goStale`, `:289`; `#fetchPages`, `:360`).
 
 ## Aggregates and lookups
 
@@ -469,8 +465,6 @@ count (`:94`). `error` holds a failed request.
 - A field the set doesn't have throws when the groups are made.
 - Decimal and Int64 totals arrive as exact strings, in OData JSON form.
 - `dispose()` stops following the store and the query.
-- `data-core.test.ts:375` covers counts, totals, order and a recount after a
-  change.
 
 ## Selection
 
@@ -512,7 +506,7 @@ the current tab's collection (`apps/showcase/src/workspace/model.ts:120`).
   selected, so a detail view always has a record. Before the collection's
   first page, chosen keys are kept as they are (`:56`).
 - `records` reads each record's signal, so edits to selected records show
-  without reselecting (`page-rules.test.ts:52`).
+  without reselecting.
 
 ## EditModel
 
@@ -724,8 +718,7 @@ for the focused field (`apps/showcase/src/workspace/debug.ts:25`).
 - A key has one publisher per scope. Publishing a taken key throws, and so
   does a key with a dot (`:131–133`).
 - Reading is order-free: an unpublished key reads as `undefined`, and a rule
-  re-evaluates when it's published. Mount order and lazy panes don't matter
-  (`page-rules.test.ts:201`).
+  re-evaluates when it's published. Mount order and lazy panes don't matter.
 - Rules can't write to the scope, so they have no order and can't loop.
   Dependencies are the signals each `computed` read, not path matching.
 - A rule compares plain values only; a path to an object or array throws a
@@ -752,7 +745,6 @@ row counts as soon as it's added, a row marked for removal stops counting
 (`rows` is), or the rule throws; so does a path that isn't a list
 (`scope.ts:540`). The scope can type only the lists it publishes, so an `any`
 inside an `any` works in a query and throws in a rule (`scope.ts:299`).
-`tests/integration/page-rules-contract.test.ts:73` covers a single level.
 
 **Relative dates in rules.** A rule with a relative date resolves it against
 the scope's `now` each time the rule is evaluated (`scope.ts:298`), which is when
@@ -877,13 +869,10 @@ billable: { derived: [{ when: { op: "eq", field: "row.values.project.clientId", 
 input paths, result, current field value and whether the user overrode it.
 The demo debug panel shows this alongside state rules.
 
-`tests/integration/derived-values.test.ts` covers the cases, both kinds of
-field, existing records, drafts, loops and related paths.
-
 **Page inputs.** `inputPublication(ctx, set, key)` publishes the record a page
 was opened with as `key` and `record` (`publications.ts:72`). The key is plain
 text, so a page opened in another tab or window from the same address has the
-same input (`page-rules-contract.test.ts:197`).
+same input.
 
 ## ListEdit
 
@@ -1011,8 +1000,7 @@ changed (`#deltas`, `:211`), with `If-Match` set from the record's ETag:
   foreign key is the link's field, and the link field is left out. This nests
   to any depth, whatever the order the rows were added in (`:233–247`).
 
-The server applies the whole request or none of it
-(`tests/integration/record-edit.test.ts:174`). On success the record takes the
+The server applies the whole request or none of it. On success the record takes the
 response as its baseline and ETag, each list `accept`s, and the collections
 refresh to bring the new rows' keys (`:191–195`). The `RecordSave` has `ok`,
 `change` (what was sent; new rows have no key yet), `before` (the snapshot
@@ -1053,15 +1041,11 @@ It logs a save only when `ok` is true, with `before` and `change` as JSON
 **Invariants.**
 
 - A save is one request, and the store changes only after the server accepts
-  it. A refused child saves none of it, and the rest stays pending
-  (`record-edit.test.ts:174`).
+  it. A refused child saves none of it, and the rest stays pending.
 - The change set holds exactly what changed, by key: the record's fields, and
-  each child's add, update or removal; a field changed back by hand drops out
-  (`record-edit.test.ts:42`).
-- A draft survives `JSON.stringify` and resumes onto a fresh context
-  (`record-edit.test.ts:133`).
-- A replay never saves and has nothing pending but what the change did
-  (`record-edit.test.ts:104`).
+  each child's add, update or removal; a field changed back by hand drops out.
+- A draft survives `JSON.stringify` and resumes onto a fresh context.
+- A replay never saves and has nothing pending but what the change did.
 
 ## Queries that follow the page
 
@@ -1086,8 +1070,7 @@ const leads = ctx.collection(
 ```
 
 The listbox publishes `people`; the lists don't know it exists.
-`page-rules.test.ts:223` checks that a detail list never shows the last
-person's rows.
+A detail list never shows the last person's rows.
 
 **Invariants.**
 
@@ -1186,7 +1169,7 @@ fetch against its clock, through a hop too (`project/createdAt ge …`).
 - `consume` and `query` are signals: a contribution arriving, changing or
   leaving refetches only the collections it changes the query of.
 
-`tests/integration/shared-filters.test.ts` covers each rule. The demo's
+The demo's
 Reports page uses it with an `aster-slicer` ([elements.md](elements.md)).
 
 ### Saving shared filters with a screen
@@ -1312,8 +1295,7 @@ count (`:317`).
 - The tree's lines are the open levels' keys in order, so a view that loads
   each `TreeRow`'s `collection` by its `index` loads exactly what's shown.
 - A node is in one level at a time, the one under its current parent, however
-  it got there (`tests/integration/tree.test.ts`, with a run of random creates,
-  moves and deletes checked against the server).
+  it got there, including after random creates, moves and deletes.
 - Counts are asked under the level's own filter, so an opener means there is
   something to show.
 
@@ -1372,8 +1354,7 @@ sees them.
   error is rethrown (`#guard`, `:211`), so open edit models see the server's
   version.
 - Undo of a `Saved` is pinned to the version that save produced (`:178`), so
-  a change someone made since is a 412, not overwritten
-  (`data-core.test.ts:311`).
+  a change someone made since is a 412, not overwritten.
 
 The mock uses a private, server-maintained revision counter for sets declaring
 `Core.OptimisticConcurrency`, combined with the entity key in an opaque ETag.
@@ -1389,24 +1370,11 @@ retain and return the ETag unchanged, without interpreting its format.
 The data core talks to aster-odata's HTTP server through `fetchTransport`,
 as it talks to the mock through the mock's transport; nothing else changes.
 
-- `bun run test:http [memory|postgres|mariadb] [files]` runs
-  `tests/integration` against a live server (`scripts/test-http.ts`). It uses
-  aster-odata's harness (`harness/aster-ui`) in place: `@getaster/mock` is
-  replaced by a module that converts the fixture to DataSources and starts a
-  fresh server for each mock a test creates. `ASTER_ODATA_DIR` is the
-  aster-odata checkout (`../aster-odata` by default) and `ASTER_SERVER_BIN`
-  the server (its `target/debug/aster-server`; a release build is steadier on
-  a loaded machine). The SQL backends take `ASTER_SERVER_POSTGRES_URL` or
-  `ASTER_SERVER_MARIADB_URL`, scratch databases only: the run drops and
-  creates its tables. `OUT` gets `test.log`, `summary.txt`, every request and
-  response in `requests.jsonl`, and `server.log`. The harness converts
-  `ViewableWhen` into server rules. Current Web Data returns an exact count
-  for `$count=true`; it does not implement count thresholds, estimates or
-  `Prefer: aster.count=exact`. The client's estimate support also serves other
-  compatible services. The mock's `countEstimate` option simulates that
-  extension for top-level reads; it is not a Web Data server capability.
-  Estimated-count scenarios belong to mock/client tests, not the current HTTP
-  server contract.
+- Current Web Data returns an exact count for `$count=true`; it does not
+  implement count thresholds, estimates or `Prefer: aster.count=exact`. The
+  client's estimate support also serves other compatible services. The mock's
+  `countEstimate` option simulates that extension for top-level reads; it is
+  not a Web Data server capability.
 - `bun scripts/demo-server.ts [--port 8080]` serves the demo's whole seed
   (`fixtures/aster/demo.ts`) from aster-server in memory, with CORS open and
   `Reseed`. The demo opened with `?server=http://127.0.0.1:8080/odata` then
@@ -1416,8 +1384,8 @@ as it talks to the mock through the mock's transport; nothing else changes.
   WebTransport with SSE fallback is the agreed direction; client integration
   awaits the server event and reconnect contract.
 
-These repository commands are integration-test tooling. They do not establish
-production readiness for an application or its identity provider.
+These repository commands are demo tooling. They do not establish production
+readiness for an application or its identity provider.
 
 ## Implementation boundaries
 

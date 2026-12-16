@@ -2,7 +2,7 @@ import { metadata, data } from "./mail-mock.js";
 import { Authentication, AuthenticationError, Command, DataContext, PageScope } from "@getaster/data";
 import { Composite, absoluteTime, actionIcons, asterComponents, asterMessages, compositeElement, compositeTypes as t, defineCompositeRegistry, defineCompositeRenderer, defineElement, elementProperty, provideScope, sidebarItems } from "@getaster/elements";
 import { richHtmlToMarkdown } from "@getaster/elements-preview/rich-text";
-import { effect, signal } from "@preact/signals-core";
+import { effect, signal, untracked } from "@preact/signals-core";
 import { html, render } from "lit-html";
 import { createMockService } from "@getaster/mock";
 import { attachmentList, mailWorkspaceType, friendlyError, validRecipients } from "./mail-model.js";
@@ -414,6 +414,7 @@ try {
     <aside class="mail-folders">${place("folders")}</aside>
     <aster-split class="mail-split" .label=${"Resize message list"} .min=${280} .max=${460} .size=${360} .narrow=${"single"}
       .start=${html`<section class="mail-list" aria-label="Message list">
+        <div class="mail-resume" hidden></div>
         <div class="mail-search"><aster-field id="search" .label=${"Search this folder"} .placeholder=${"Search this folder…"} .keyboard=${"search"}></aster-field>
           <div class="mail-filters" role="group" aria-label="Filter messages">
             <button type="button" data-filter="all" aria-pressed="true">All</button>
@@ -536,6 +537,10 @@ try {
     ` : "", sendArea);
   });
   instance.lifetime.defer(stopSend);
+  // Narrow composition gives the whole viewport to the draft; CSS keys off this attribute.
+  instance.lifetime.defer(effect(() => {
+    host.toggleAttribute("data-composing", !!model.currentDraft.value && split.narrowed && split.active === "end");
+  }));
   let lastRowKey;
   const draftList = host.querySelector(".mail-drafts");
   const draftRow = ({ subject, to, body }, open) => {
@@ -564,6 +569,37 @@ try {
         originalDrafts.set(model.newDraft(draft), draft);
       }))}
     </ul>`, draftList);
+  });
+  // On a phone the open drafts live in the hidden reading pane; offer them where a person returns to.
+  const resume = host.querySelector(".mail-resume");
+  // One draft shows its row; several collapse behind one button so the message list keeps the screen.
+  const resumeOpen = signal(false);
+  let resumeOpener = null;
+  const stopResume = effect(() => {
+    const drafts = model.sessions.value.filter(session => session.kind === "draft");
+    const show = split.narrowed && split.active === "start" && model.folder.value !== "Drafts" && drafts.length > 0;
+    resume.hidden = !show;
+    const many = drafts.length > 1;
+    const expanded = many && resumeOpen.value;
+    // aster-allow native-button: a resume row is a block of icon, two lines of text and a chevron; aster-button has one label line and no trailing slot.
+    const row = draft => html`<li><button type="button" class="mail-draft-row mail-resume-row" data-draft=${draft.id}
+      aria-label=${`${text("Continue draft")}: ${draft.subject.value || text("New message")}`}
+      @click=${() => { resumeOpener = draft.id; resumeOpen.value = false; model.active.value = draft.id; showPane("end", { focus: true }); }}>
+      <span class="mail-resume-icon">${actionIcons.edit}</span>
+      <span class="mail-resume-text"><strong class="mail-resume-action">${text("Continue draft")}</strong>
+        <span class="mail-draft-subject" dir="auto">${draft.subject.value || text("New message")}</span>
+        <small>${text("Draft retained in this session")}</small></span>
+      <svg class="mail-resume-chevron" viewBox="0 0 16 16" aria-hidden="true" data-mirror><path d="m6 3 5 5-5 5"/></svg>
+    </button></li>`;
+    // aster-allow native-button: the drafts disclosure is the same block row, with aria-expanded; aster-button cannot hold the second line or chevron.
+    render(!show ? "" : html`${many ? html`<button type="button" class="mail-draft-row mail-resume-row mail-resume-toggle"
+      aria-expanded=${String(expanded)} aria-controls="mail-resume-list" aria-label=${`${text("Drafts")}: ${drafts.length}`}
+      @click=${() => { resumeOpen.value = !resumeOpen.peek(); }}>
+      <span class="mail-resume-icon">${actionIcons.edit}</span>
+      <span class="mail-resume-text"><strong class="mail-resume-action">${text("Drafts")} (${drafts.length})</strong>
+        <small>${text("Saved for this session")}</small></span>
+      <svg class="mail-resume-chevron mail-resume-disclosure" viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+    </button>` : ""}<ul id="mail-resume-list" ?hidden=${many && !expanded}>${drafts.map(row)}</ul>`, resume);
   });
   const filterButtons = [...host.querySelectorAll("[data-filter]")];
   for (const button of filterButtons) button.addEventListener("click", () => { model.selection.clear(); model.filter.value = button.dataset.filter; });
@@ -600,6 +636,10 @@ try {
         const heading = host.querySelector('[role="tabpanel"]:not([hidden]) h2');
         if (heading) { heading.tabIndex = -1; heading.focus({ preventScroll: true }); }
       } else {
+        const draftRow = resumeOpener && !resume.hidden ? resume.querySelector(`[data-draft="${resumeOpener}"]`) : null;
+        const opener = draftRow?.closest("[hidden]") ? resume.querySelector(".mail-resume-toggle") : draftRow;
+        resumeOpener = null;
+        if (opener) { opener.focus({ preventScroll: true }); return; }
         const rows = [...grid.querySelectorAll('[role="row"][data-key]')];
         const matching = rows.find(row => row.dataset.key === lastRowKey);
         const row = matching ?? rows[0];
@@ -615,10 +655,12 @@ try {
   addEventListener("popstate", navigateHistory);
   instance.lifetime.defer(() => removeEventListener("popstate", navigateHistory));
   const stopPane = effect(() => {
-    if (model.active.value !== "welcome") showPane("end", { focus: true });
+    // Only an activation changes the pane; Back and resizing must not reopen it.
+    if (model.active.value !== "welcome") untracked(() => showPane("end", { focus: true }));
   });
   instance.lifetime.defer(stopPane);
   instance.lifetime.defer(stopDraftList);
+  instance.lifetime.defer(stopResume);
   instance.lifetime.defer(stopFilters);
   instance.lifetime.defer(stopCurrent);
   const visualViewport = globalThis.visualViewport;

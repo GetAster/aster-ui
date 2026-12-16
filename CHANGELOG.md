@@ -1,8 +1,51 @@
 # Release notes
 
 Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
-`@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number is derived
-from the commit count at the release commit (see `VERSION`).
+`@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
+steps on the main branch since the release line began (see `VERSION`).
+
+## 0.7.1
+
+Aster UI 0.7 lets people choose how densely their screen is packed: Dense, Standard, Light and Consumer, at page level or for any part of it, with text that follows through a small set of type roles. `@getaster/data` makes OData updates safer: an update can no longer recreate a record someone else deleted, and the client follows the service's edit links and refuses answers it cannot read. Right-to-left layout in the showcase and documentation now follows `dir`, whatever the language.
+
+### Breaking changes
+
+- **`ODataSource.update` without a version** (`@getaster/data`).
+  - *Before:* an update for a record the client held no ETag for was sent with no precondition. A service that treats PATCH as an upsert could then recreate a record someone else had deleted.
+  - *Now:* the client never sends an unconditional update.
+    - If the entity set declares `Core.OptimisticConcurrency`, including as an empty list, nothing is sent. The call fails with a 428 `ODataError` coded `VersionRequired`.
+    - If the annotation is present but is not a list the client can read, nothing is sent. The call fails with status 0 and the code `AmbiguousConcurrency`.
+    - Otherwise the client sends `If-Match: *`, so a record that is gone is answered 404 or 412 and never created.
+    
+    A tag the service issued is always sent, even when the set declares no annotation.
+  - *Migrate:* read the record before updating it so the client holds its ETag, or pass `ifMatch`. Handle `VersionRequired` by reloading the record.
+- **Tracked-query removals can carry an `id` instead of a `key`** (`@getaster/data`). A delta entry whose `@id` is not a key predicate is reported as `{ kind: "remove", id }` with no `key`. Code that reads `change.key` on every removal must also handle `change.id`.
+
+### Added
+
+- **Densities:**
+  - Set `data-density` (`dense`, `standard`, `comfortable` or `consumer`) on the page or on any element. Every token is recalculated at that boundary.
+  - Form, Section, Window, Dialog and Dashboard take a `density` property.
+  - `comfortable` is shown to people as "Light". `consumer` uses 3rem controls and `rem` text that follows the browser's font size.
+  - `densityOf`, `normaliseDensity`, `DENSITY_ALIASES` and `TYPE_ROLES` are exported.
+  - See the new density and typography guide.
+- **Type roles:** `--aster-type-title`, `-panel`, `-section`, `-record`, `-support`, `-label`, `-value` and `-action`, with matching `--aster-line-*` tokens. They replace local font sizes.
+- **aster-lint:**
+  - The new `css-font-size` rule recommends a type role where a stylesheet sets a fixed font size. It is advisory: it never fails a run unless you opt in with `--error css-font-size`, or `errors: ["css-font-size"]` from code.
+  - The lint also accepts the documented loading-screen properties.
+- **OData edit links:** the client keeps the `@odata.editLink` the service sends, as `StoredRecord.editLink`, and sends update, delete, bound actions and reloads there. A link outside the service root fails with `InvalidEditLink` before anything is sent.
+- **Colours in the ECharts adapter:** `echartsAdapter` accepts any CSS colour in a chart option, including relative colours, `oklch()`, `color-mix()` and `var()`. Colours are recalculated when the theme or scheme changes.
+
+### Fixed
+
+- A 2xx answer that is cut off or is not a JSON object fails with an `ODataError` coded `InvalidResponse`. Nothing is stored, and an edit being saved stays as typed.
+- Operation members (`#Namespace.Operation`) are left out of records and never sent back in a write.
+- Metadata: `$Include` aliases, properties redefined in a derived type, and `Scale` values `floating` and `variable` are read correctly.
+- Rich text no longer splits a word when Enter is pressed during an IME composition.
+- Charts in which a hovered bar used a CSS relative colour lost its fill and ignored clicks. They now keep both.
+- On phones, Mail keeps several drafts, Back and Compose usable on narrow screens. The tab bar scrolls with chevrons only when it overflows, and repeated taps no longer zoom.
+- The showcase and documentation builds keep `:dir()` and logical offsets, so right-to-left layout follows `dir` rather than the page language. The package stylesheets were not affected.
+- The `@getaster/mock` engine is built from Aster Web Data 0.5.8, which refuses numbers with huge decimal exponents.
 
 ## 0.6.85
 

@@ -22,6 +22,24 @@ export function searchText(value: string): string {
     .replace(/[`#*_>|]/g, "").replace(/\s+/g, " ").trim();
 }
 
+/**
+ * An `embed` block puts a same-site example page in the guide: `src:` is a relative
+ * `.html` path, `title:` its accessible name. The frame's height is fixed by the stylesheet.
+ */
+function renderEmbed(text: string): string {
+  const fields = new Map<string, string>();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^(src|title):\s*(.+?)\s*$/.exec(line);
+    if (match) fields.set(match[1]!, match[2]!);
+    else if (line.trim()) throw new Error(`Unsupported embed line: ${line}`);
+  }
+  const src = fields.get("src");
+  const title = fields.get("title");
+  if (!src || !title) throw new Error("An embed block needs src and title");
+  if (/^[a-z][\w+.-]*:|^\/|\\/i.test(src) || !/^[\w./-]+\.html(?:\?[\w=&-]*)?$/.test(src)) throw new Error(`An embed src must be a relative .html path: ${src}`);
+  return `<figure class="doc-embed"><iframe src="${esc(src)}" title="${esc(title)}" loading="lazy"></iframe><figcaption><a href="${esc(src.replace(/[?&]embedded=1\b/, "").replace(/\?$/, ""))}">Open in its own page</a></figcaption></figure>\n`;
+}
+
 export async function renderMarkdown(markdown: string, options: MarkdownOptions = {}): Promise<MarkdownPage> {
   const ids = new Set<string>();
   const headings: { id: string; text: string; level: number }[] = [];
@@ -34,6 +52,7 @@ export async function renderMarkdown(markdown: string, options: MarkdownOptions 
     },
     renderer: {
       code(token) {
+        if (token.lang?.trim() === "embed") return renderEmbed(token.text);
         if (token.lang?.trim() !== "diagram") return false;
         if (!options.renderDiagram) throw new Error("Diagram blocks need a diagram renderer");
         return options.renderDiagram(parseDiagram(token.text));

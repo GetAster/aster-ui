@@ -103,6 +103,9 @@ their collections as needed.
 | `Prefer: return=representation` | Sent on create and update, so the answer is the stored record |
 | `<navigation>@delta` | A deep update of owned child collections, in the same PATCH |
 | `error` object with `details` | Read into [[class:ODataError]] and its [[object:ErrorDetail]] list |
+| `@odata.editLink` (or `@editLink`) | Kept with the record ([[attr:StoredRecord.editLink]]); writes go there |
+| `#Namespace.Operation` members of an entity | Operation advertisements, not properties: left out of the record, so never sent in a write |
+| A 2xx body that is cut off or is not one JSON object | An [[class:ODataError]] with code `InvalidResponse` and the response's status; nothing is stored, and an edit that was being saved stays as typed |
 
 The `AsterData` terms are aster-odata's vocabulary (`Aster.Data.V1`). A
 server that doesn't send them works too: counts are then taken as exact and no
@@ -506,7 +509,10 @@ successful action that changes data.
 - `changes`: the properties to send, and only those. Leave out computed
   fields yourself ([[staticMethod:writable]]).
 - `by`: optional; the writer, as for [[method:DataContext.create]].
-- `ifMatch`: optional; an ETag to send instead of the stored record's.
+- `ifMatch`: optional; an ETag to send instead of the stored record's. The
+  precondition is this one if given, else the stored record's ETag, else the
+  rule under [[method:ODataSource.update]] (`If-Match: *`, or a refusal where
+  versions are needed).
 - `deltas`: optional; changes to owned child collections by navigation name,
   sent in the same PATCH as `<navigation>@delta`. Each entry is
   `{ removed: keyValues }`, `{ values }` for an existing child (its key and
@@ -838,7 +844,11 @@ Resolves to the entries in the order the service sent them (upserts, and
 removals with their reason when there is one) and the successor link from the
 final page. A removal is identified by its key properties when it carries them
 (aster-odata sends them beside `@id`, written as a read writes them, so an
-Int64 key may be digits or a string) and otherwise by `@id`. When the key
+Int64 key may be digits or a string) and otherwise by `@id`. An `@id` that is
+not a key predicate is opaque: the entry carries `id` and no `key`, and the
+tracked query matches it to the row that arrived with that `@id`; one that
+names no row it holds is ignored. Link objects (`$link`, `$deletedLink`) are
+skipped, since a tracked read never expands a navigation. When the key
 properties and a usable entity ID disagree on a key component the reader can
 compare, the read fails with a
 [[class:TrackingProtocolError]] (`"identity"`) rather than guess which row to
@@ -1074,13 +1084,18 @@ try {
 
 The HTTP status. The ones the data core and its edit models treat specially
 are 404 (gone), 409 ([[attr:ODataError.isDuplicate]]), 412
-([[attr:ODataError.isConflict]]) and 428 (an update or delete without
-`If-Match` on a set that needs one).
+([[attr:ODataError.isConflict]]) and 428 (a write the service wants a version
+for; an update the client holds no version for is refused with a 428 coded
+`VersionRequired` before it is sent).
 
 ## attr:ODataError.code
 
 The service's error code, such as `ServiceUnavailable`. When the body had no
 error object, the status as text (`"503"`).
+
+The client raises a few codes of its own, without a request or for an answer
+it cannot use: `VersionRequired` and `AmbiguousConcurrency` (an update it holds
+no version for), `InvalidEditLink` and `InvalidResponse`.
 
 ## attr:ODataError.target
 
@@ -1256,8 +1271,23 @@ record as the server stored it.
 
 - `set`, `key`: the record ([[type:KeyValues]]).
 - `changes`: the properties to send.
-- `etag`: sent as `If-Match`. With `undefined` no `If-Match` is sent, and a
-  set that requires one answers 428.
+- `etag`: sent as `If-Match`; a tag the server issued is sent even when the set
+  declares no `Core.OptimisticConcurrency`. An update never creates a record,
+  so with `undefined` the precondition depends on the set:
+  - the set has `Core.OptimisticConcurrency` (an empty list included): nothing
+    is sent, and the call fails with a 428 [[class:ODataError]] coded
+    `VersionRequired`, because the record's version is not known;
+  - the annotation is there but is not a list of properties, so the client
+    can't tell whether versions are needed: nothing is sent, and the call fails
+    with a status 0 `ODataError` coded `AmbiguousConcurrency`;
+  - otherwise `If-Match: *` is sent, so a record that is gone is answered 404
+    or 412, never created.
+
+  The client never makes up a tag, never takes one from a property name and
+  never reads the record first. A service that answers 428 even to
+  `If-Match: *` fails the call with a 428 `VersionRequired` as well, and the
+  record is unchanged. The record is addressed by its edit link when the
+  service sent one, else by its full key.
 - `deltas`: optional owned-collection changes by navigation name, as
   described under [[method:DataContext.update]]. A navigation the type
   doesn't have throws an `Error`.
@@ -1453,6 +1483,15 @@ holds `null` here, which means "not yours to see", not empty.
 ## attr:StoredRecord.etag
 
 The version the server gave. Update and delete send it as `If-Match`.
+
+## attr:StoredRecord.editLink
+
+The edit URL the service sent (`@odata.editLink` or `@editLink`), as sent.
+Update, delete, bound actions and reloads of the record go there instead of to
+the key-convention URL. It must resolve inside the service root, by the rule
+for continuation links; a link outside it fails the operation with an
+[[class:ODataError]] (code `InvalidEditLink`, status 0) before anything is sent. An answer without an edit
+link leaves the stored one in place after a save.
 
 ## attr:StoredRecord.known
 

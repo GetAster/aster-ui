@@ -40,6 +40,8 @@ export const eastAsianMessages = {
   "Reply all": ["回复全部", "全員に返信"],
   "Forward": ["转发", "転送"],
   "Send message": ["发送邮件", "メールを送信"],
+  "Continue draft": ["继续草稿", "下書きを続ける"],
+  "Saved for this session": ["已为本次会话保存", "このセッション用に保存済み"],
   "Draft retained in this session": ["草稿已保留在本次会话中", "下書きはこのセッションに保持されています"],
   "No messages match. Clear search or choose All.": ["没有符合条件的邮件。请清除搜索条件或选择“全部”。", "条件に一致するメールがありません。検索をクリアするか、「すべて」を選択してください。"],
   "This folder is empty.": ["此文件夹为空。", "このフォルダーは空です。"],

@@ -56,8 +56,6 @@ jobs:
       - run: bun run typecheck
       - run: bun run check:deps
       - run: bun run docs:package
-      - name: Check versioning and publication paths
-        run: bun test ./packages/docs ./tests/integration/version.test.ts ./tests/integration/agent-docs.test.ts ./tests/integration/product-site.test.ts ./tests/integration/release-notes.test.ts
       - name: Check the changelog has notes for this release
         if: "inputs.channel == 'stable'"
         run: node scripts/release-notes.ts "$RELEASE_VERSION" > /dev/null

@@ -1,7 +1,7 @@
 {
   "license": "Apache-2.0",
-  "sha256": "380b68131d3b4aa8694a8d5ee81df1a01607b339be3403f571cfa88fb678525d",
-  "bytes": 5457946,
+  "sha256": "b337e7f9dab6b1e043670de0a2dd0fe6933969bd7df8565cbc27abac26cfbd3b",
+  "bytes": 5518904,
   "compiler": "rustc 1.100.0 (0ef1bc386 2026-11-09)",
   "format": "wasm32-wasip1",
   "dependencies": [
@@ -529,7 +529,7 @@
     },
     {
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "license": "MIT OR Apache-2.0",
       "notices": [
         "licenses/62c7a1e35f564068-LICENSE-APACHE",

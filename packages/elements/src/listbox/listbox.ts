@@ -37,7 +37,7 @@ export class Listbox extends AsterElement {
   readonly #collection = this.prop<Collection | undefined>(undefined);
   readonly #selection = this.prop<Selection | undefined>(undefined);
   readonly #publish = this.prop("");
-  readonly #row = this.prop<RowRenderer>(() => nothing);
+  readonly #row = this.prop<RowRenderer | undefined>(undefined);
   readonly #empty = this.prop<View>(nothing);
   readonly #label = this.prop("");
   readonly #chrome = this.prop<ListboxChrome>({});
@@ -75,8 +75,9 @@ export class Listbox extends AsterElement {
       }),
     );
   }
+  /** Draws a row; without one, a row shows the record's `titleField` as its name. */
   get renderRow(): RowRenderer {
-    return this.#row.value;
+    return this.#row.value ?? ((entity, key) => this.#nameRow(entity, key));
   }
   set renderRow(v: RowRenderer) {
     this.#row.value = v;
@@ -128,7 +129,7 @@ export class Listbox extends AsterElement {
     const all = collection.keys.value;
     const items = collection.items.value;
     const selected = this.#selection.value?.key.value;
-    const row = this.#row.value;
+    const row = this.renderRow;
     const rows = all.flatMap((k, i) => (k === undefined ? [] : [{ key: k, entity: items[i] }]));
     const keys = rows.map((r) => r.key);
     const empty = collection.count.value === 0;
@@ -154,6 +155,11 @@ export class Listbox extends AsterElement {
     if (!selection) return;
     selection.select(key);
     requestAnimationFrame(() => this.rowFor(key)?.scrollIntoView({ block: "nearest" }));
+  }
+
+  #nameRow(entity: Entity, key: KeyText): View {
+    const field = (this.#collection.peek() ?? this.#selection.peek()?.collection)?.type.titleField;
+    return html`<span data-role="name">${String((field ? entity[field] : undefined) ?? key)}</span>`;
   }
 
   #id(key: KeyText): string {

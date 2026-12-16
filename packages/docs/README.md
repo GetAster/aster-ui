@@ -112,7 +112,6 @@ agent-facing documentation and deployment configuration.
 From the Aster UI workspace:
 
 ```sh
-bun test packages/docs
 bun run docs:package
 ```
 

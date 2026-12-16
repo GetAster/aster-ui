@@ -1,2 +1,2 @@
 [serve.static]
-plugins = ["./scripts/composite-yaml-plugin.ts"]
+plugins = ["./scripts/composite-yaml-plugin.ts", "./apps/showcase/build/keep-dir-plugin.ts"]

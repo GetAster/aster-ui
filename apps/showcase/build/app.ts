@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { keepDirSelectors, restoreDirSelectors } from "../../../packages/docs/src/build/direction-selectors.ts";
 import compositeYamlPlugin from "../../../scripts/composite-yaml-plugin.ts";
 
 export async function buildShowcaseApp(ROOT: string, OUT: string, production: { conditions: string[]; define: Record<string, string> }): Promise<void> {
@@ -28,10 +29,11 @@ export async function buildShowcaseApp(ROOT: string, OUT: string, production: { 
     outdir: join(OUT, "aster"),
     minify: true,
     splitting: true,
-    plugins: [compositeYamlPlugin, externalFonts],
+    plugins: [compositeYamlPlugin, externalFonts, keepDirSelectors],
     ...production,
   });
   if (!built.success) throw new AggregateError(built.logs, "The demo didn't build");
+  restoreDirSelectors(built.outputs);
   for (const asset of built.outputs) {
     if (asset.path.endsWith(".css") && /data:(?:font\/|[^,]*;base64,d09GMg)/i.test(await asset.text())) {
       throw new Error("The showcase stylesheet must reference separate font files");

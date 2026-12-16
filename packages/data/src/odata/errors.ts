@@ -108,3 +108,10 @@ export function versionUnconfirmed(cause: unknown): ODataError {
   error.cause = cause;
   return error;
 }
+
+/** A 2xx answer whose body is not the one JSON object the format requires (cut off, or another JSON type); the whole response is in error. */
+export function invalidResponse(status: number, reason: string, cause?: unknown): ODataError {
+  const error = new ODataError(status, "InvalidResponse", `The service's answer could not be read: ${reason}.`);
+  if (cause !== undefined) error.cause = cause;
+  return error;
+}

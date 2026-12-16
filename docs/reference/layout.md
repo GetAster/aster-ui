@@ -158,6 +158,19 @@ section.chrome = { titleBar: true, status: "always" };
 section.footer = html`<aster-button .label=${"Save"}></aster-button>`;
 ```
 
+## attr:Section.density
+
+This container's own density, as `"dense"`, `"standard"`, `"comfortable"` or
+`"consumer"` (`"compact"` still means `"dense"`). It reflects to
+`data-density` on the host, so everything inside follows it until a nearer
+scope sets another. `undefined`, the default, inherits. It never changes the
+saved workspace preference. Any other value throws a `RangeError`; YAML
+composition rejects it with the same list of choices.
+
+```ts
+section.density = "comfortable";
+```
+
 ## attr:Section.heading
 
 The title, as text. It is the button's label and the region's accessible name.

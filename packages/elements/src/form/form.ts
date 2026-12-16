@@ -33,6 +33,7 @@ import {
   type FormPolicy,
 } from "./policy.ts";
 import { defineMessages, messagesOf } from "../messages/messages.ts";
+import { setDensity, type Density } from "../styles/density.ts";
 
 const FORM_TEXT = defineMessages("aster.form", {
   problem: "There is 1 problem",
@@ -113,6 +114,14 @@ export interface FormSubmitDetail {
 export class Form extends AsterElement {
   readonly #fieldPresentation = this.prop<FieldPresentations>({});
   /** Shared display overrides by field and semantic type. */
+  /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
+  get density(): Density | undefined {
+    return (this.getAttribute("data-density") as Density | null) ?? undefined;
+  }
+  set density(v: Density | undefined) {
+    setDensity(this, v);
+  }
+
   get fieldPresentation(): FieldPresentations { return this.#fieldPresentation.value; }
   set fieldPresentation(value: FieldPresentations) {
     validateFieldPresentations(value);

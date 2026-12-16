@@ -1,9 +1,10 @@
 import { html, nothing } from "lit-html";
 import { ifDefined } from "lit-html/directives/if-defined.js";
-import { inlineSign, inlineStep } from "../base/direction.ts";
+import { inlineStep } from "../base/direction.ts";
 import { AsterElement, define, each, read, uid, type Bindable, type View } from "../base/element.ts";
 import "../caret/caret-group.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { overflowStrip, type OverflowStrip } from "./overflow.ts";
 
 const TABS_TEXT = defineMessages("aster.tabs", {
   scrollBackward: "Scroll tabs backward",
@@ -31,8 +32,7 @@ export class Tabs extends AsterElement {
   readonly #activation = this.prop<"automatic" | "manual">("automatic");
   readonly #overflow = this.prop(false);
   readonly #visited = new Set<string>();
-  #observer: ResizeObserver | undefined;
-  #resizeFrame = 0;
+  #strip: OverflowStrip | undefined;
   #selected: string | undefined;
   #focusAfterClose = false;
 
@@ -112,9 +112,8 @@ export class Tabs extends AsterElement {
 
   #panelId(value: string): string { return `${this.#tabId(value)}-panel`; }
 
-  #scroll(direction: number): void {
-    const viewport = this.querySelector<HTMLElement>(".aster-tabs-viewport");
-    if (viewport) viewport.scrollBy({ left: direction * viewport.clientWidth * inlineSign(this), behavior: "instant" });
+  #scroll(direction: 1 | -1): void {
+    this.#strip?.page(direction);
   }
 
   #close(value: string): void {
@@ -127,18 +126,11 @@ export class Tabs extends AsterElement {
   }
 
   #revealSelected(): void {
-    const tab = this.querySelector(".aster-tabs")?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (tab) this.#reveal(tab);
+    this.#strip?.reveal();
   }
 
-  /** Reveal within the strip without scrolling the containing page or panel. */
   #reveal(tab: HTMLElement): void {
-    const viewport = this.querySelector<HTMLElement>(".aster-tabs-viewport");
-    if (!viewport) return;
-    const visible = viewport.getBoundingClientRect();
-    const target = tab.getBoundingClientRect();
-    const left = target.left < visible.left ? target.left - visible.left : Math.max(0, target.right - visible.right);
-    if (left) viewport.scrollBy({ left, behavior: "instant" });
+    this.#strip?.revealItem(tab);
   }
 
   #focusSelected(): void {
@@ -153,18 +145,12 @@ export class Tabs extends AsterElement {
 
   protected override updated(): void {
     const viewport = this.querySelector<HTMLElement>(".aster-tabs-viewport")!;
-    if (!this.#observer) {
-      this.#observer = new ResizeObserver(() => {
-        if (this.#resizeFrame) return;
-        this.#resizeFrame = requestAnimationFrame(() => {
-          this.#resizeFrame = 0;
-          this.#overflow.value = viewport.scrollWidth > viewport.parentElement!.clientWidth + 1;
-          this.#revealSelected();
-        });
-      });
-      this.#observer.observe(viewport);
-      this.#observer.observe(this.querySelector(".aster-tabs")!);
-    }
+    this.#strip ??= overflowStrip({
+      viewport,
+      content: this.querySelector(".aster-tabs")!,
+      selected: () => this.querySelector(".aster-tabs")?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]'),
+      onOverflow: (overflow) => { this.#overflow.value = overflow; },
+    });
     const active = this.#active(read(this.#items.peek()));
     if (active !== this.#selected) {
       this.#selected = active;
@@ -183,10 +169,8 @@ export class Tabs extends AsterElement {
     super.disconnectedCallback();
     this.#panel?.removeAttribute("aria-labelledby");
     this.#panel = null;
-    this.#observer?.disconnect();
-    this.#observer = undefined;
-    cancelAnimationFrame(this.#resizeFrame);
-    this.#resizeFrame = 0;
+    this.#strip?.dispose();
+    this.#strip = undefined;
   }
 
   #choose(value: string): void {

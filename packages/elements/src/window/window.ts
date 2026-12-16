@@ -23,6 +23,7 @@ import {
   type WindowState,
 } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { setDensity, type Density } from "../styles/density.ts";
 
 const WINDOW_TEXT = defineMessages("aster.window", {
   move: "Move {title}",
@@ -90,6 +91,14 @@ export class Window extends AsterElement {
   #generation = 0;
   #beforeClose: (() => boolean | Promise<boolean>) | undefined;
   #dragEnd: (() => void) | undefined;
+
+  /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
+  get density(): Density | undefined {
+    return (this.getAttribute("data-density") as Density | null) ?? undefined;
+  }
+  set density(v: Density | undefined) {
+    setDensity(this, v);
+  }
 
   get heading(): string { return this.#heading.value; }
   set heading(v: string) { this.#heading.value = v; }

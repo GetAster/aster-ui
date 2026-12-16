@@ -33,12 +33,22 @@ export const TOKEN_NAMES: readonly string[] = Object.values(TOKENS).flat().map((
 
 /**
  * Sizes that follow density rather than identity: control height, a tighter
- * control for grids, vertical padding of grid cells and listbox rows, of
- * single-line rows, and of panels and bars, and the gap between fields. `base.css` defines them for each density.
+ * control for grids, vertical and inline padding of grid cells, vertical padding of
+ * single-line rows, and of panels and bars, the gap between fields, the step added to text sizes, and the trim taken from line heights. `base.css` defines them for each density.
  */
-export const DENSITY = ["ctl", "ctl-tight", "pad-y", "row-y", "pad", "gap"] as const;
-export const DENSITIES = ["compact", "standard", "comfortable"] as const;
-export const DENSITY_NAMES: readonly string[] = DENSITY.map((t) => `--aster-${t}`);
+export const DENSITY = ["ctl", "ctl-tight", "pad-y", "pad-x", "row-y", "pad", "gap", "type-step", "line-trim"] as const;
+/**
+ * Text sizes by role, resolved at each density boundary. Each has a line-height
+ * token, `--aster-line-<role>`. Identities keep their faces, weights and colours.
+ */
+export const TYPE_ROLES = ["title", "panel", "section", "record", "support", "label", "value", "action", "action-2"] as const;
+export const TYPE_ROLE_NAMES: readonly string[] = TYPE_ROLES.flatMap((r) => [`--aster-type-${r}`, `--aster-line-${r}`]);
+
+/** `dense` is the Compact appearance, `consumer` is chosen only on request. */
+export const DENSITIES = ["dense", "standard", "comfortable", "consumer"] as const;
+/** Names an earlier release accepted, with the density each one now means. */
+export const DENSITY_ALIASES = { compact: "dense" } as const;
+export const DENSITY_NAMES: readonly string[] = [...DENSITY.map((t) => `--aster-${t}`), ...TYPE_ROLE_NAMES];
 
 /**
  * Component styling options, by component. Unlike [[TOKENS]] an identity

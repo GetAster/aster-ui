@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Density and typography — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 760px; margin: auto; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+#sample { display: grid; gap: var(--aster-gap); padding: var(--aster-pad); margin-block: 16px; border: 1px solid var(--aster-rule, currentColor); border-radius: 8px; background: var(--aster-surface); }
+#sample h2 { margin: 0; font-size: var(--aster-type-section); line-height: var(--aster-line-section); }
+#sample p { margin: 0; color: var(--aster-text-2); font-size: var(--aster-type-support); line-height: var(--aster-line-support); }
+.fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); gap: var(--aster-gap); }
+.form-sample { display: grid; gap: var(--aster-gap); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--aster-gap); align-items: center; }
+#table aster-grid { block-size: 14rem; }
+body.embedded h1, body.embedded #theme-row { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>Density and typography</h1>
+<div class="appearance" id="theme-row"><aster-choice id="theme"></aster-choice><aster-choice id="scheme"></aster-choice></div>
+<div class="appearance"><span id="density-label">Density</span><aster-choice id="density"></aster-choice></div>
+<div id="sample" data-density="standard">
+<h2 id="sample-title">Project details</h2>
+<p>One form, one list, the same data. Only the density changes.</p>
+<div id="form" class="form-sample"></div>
+<div id="table"></div>
+</div>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./density.js"></script></body></html>

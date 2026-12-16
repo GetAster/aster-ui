@@ -1,22 +1,23 @@
 #!/usr/bin/env bun
-// aster-lint [--theme <file>]… [--allowances] [path…]: checks an application's
+// aster-lint [--theme <file>]… [--error <recommendation>]… [--allowances] [path…]: checks an application's
 // templates, HTML and CSS for native controls Aster provides as elements, and
 // for CSS that restyles Aster or bypasses its theme tokens. Rules and the
 // aster-allow comment that silences one are in docs/guide/aster-lint.md.
 // Exits 1 on blocking findings, 2 on a usage error. Recommendations are advisory.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
+import { RECOMMENDATIONS, kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
 
 const SKIP = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 
 function usage(message: string): never {
-  console.error(`${message}\nusage: aster-lint [--theme <file>]… [--allowances] [path…]`);
+  console.error(`${message}\nusage: aster-lint [--theme <file>]… [--error <recommendation>]… [--allowances] [path…]`);
   process.exit(2);
 }
 
 const args = process.argv.slice(2);
 const themes = new Set<string>();
+const errors = new Set<string>();
 const paths: string[] = [];
 let listAllowances = false;
 for (let i = 0; i < args.length; i++) {
@@ -26,6 +27,12 @@ for (let i = 0; i < args.length; i++) {
       const file = args[++i];
       if (!file) usage("--theme needs a file");
       themes.add(resolve(file));
+      break;
+    }
+    case "--error": {
+      const rule = args[++i];
+      if (!rule || !RECOMMENDATIONS.has(rule)) usage(`--error names a recommendation: ${[...RECOMMENDATIONS].join(", ")}`);
+      errors.add(rule);
       break;
     }
     case "--allowances": listAllowances = true; break;
@@ -55,7 +62,7 @@ const allowances: Allowance[] = [];
 let checked = 0;
 for (const root of paths) for (const file of files(root)) {
   const name = relative(process.cwd(), file) || file;
-  const report = lintSource(name, readFileSync(file, "utf8"), { theme: themes.has(resolve(file)) });
+  const report = lintSource(name, readFileSync(file, "utf8"), { theme: themes.has(resolve(file)), errors: [...errors] });
   if (!report) continue;
   checked++;
   findings.push(...report.findings);

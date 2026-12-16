@@ -22,7 +22,7 @@ aster-tabs { display: block; min-width: 0; }
 .finance-list h2, .finance-list-head h2 { margin: 0 0 8px; font-size: 1rem; }
 .finance-list-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
 .finance-list-head h2 { margin: 0; }
-.invoice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: 4px 8px 4px 12px; box-sizing: border-box; }
+.invoice-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; width: 100%; padding: calc(var(--aster-row-y) / 3 + 2px) calc(var(--aster-pad-x) - 4px) calc(var(--aster-row-y) / 3 + 2px) var(--aster-pad-x); box-sizing: border-box; }
 .invoice-row > strong { font-variant-numeric: tabular-nums; }
 .invoice-row-who, .invoice-row-due { grid-column: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--aster-text-2); font-size: .85rem; }
 .invoice-row-status { grid-column: 2; grid-row: 1 / 3; align-self: center; }
@@ -33,7 +33,8 @@ aster-tabs { display: block; min-width: 0; }
 .finance-note:empty { display: none; }
 
 /* The invoice, as a page */
-.paper { max-width: 860px; padding: clamp(18px, 4vw, 40px); border: 1px solid var(--aster-rule); border-radius: var(--aster-r-card); background: var(--aster-surface); box-shadow: var(--aster-e1); display: grid; gap: 24px; min-width: 0; }
+/* aster-allow css-token: the paper keeps standard type at any density; a data-density scope would also resize the invoice editor's rows and controls. */
+.paper { --aster-type-step: 0px; --aster-line-trim: 0; font-size: var(--aster-font-size); line-height: var(--aster-line); max-width: 860px; padding: clamp(18px, 4vw, 40px); border: 1px solid var(--aster-rule); border-radius: var(--aster-r-card); background: var(--aster-surface); box-shadow: var(--aster-e1); display: grid; gap: 24px; min-width: 0; }
 .paper-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
 .paper-head h2 { margin: 2px 0 0; font-size: 2rem; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .paper-parties { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 20px 32px; }

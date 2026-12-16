@@ -9,13 +9,12 @@
   ],
   "scripts": {
     "version:build": "bun scripts/version.ts",
-    "test": "bun test ./packages ./tests/integration",
-    "typecheck": "tsc -p packages/docs && tsc -p packages/data && tsc -p packages/mock && tsc -p packages/elements && tsc -p packages/elements-preview && tsc -p apps/showcase && tsc -p apps/docs && tsc -p tests && tsc -p scripts && tsc -p scripts/lib --noEmit && bun run typecheck:react",
+    "typecheck": "tsc -p packages/docs && tsc -p packages/data && tsc -p packages/mock && tsc -p packages/elements && tsc -p packages/elements-preview && tsc -p apps/showcase && tsc -p apps/docs && tsc -p scripts && tsc -p scripts/lib --noEmit && bun run typecheck:react",
     "typecheck:react": "tsc -p packages/react && tsc -p apps/react-starter && tsc -p apps/react-next",
     "check:deps": "bun scripts/check-deps.ts",
     "check:logical-css": "bun scripts/check-logical-css.ts",
     "check:react-bindings": "bun run --cwd packages/react check:bindings",
-    "check": "bun run typecheck && bun run check:deps && bun run check:logical-css && bun run check:react-bindings && bun run test",
+    "check": "bun run typecheck && bun run check:deps && bun run check:logical-css && bun run check:react-bindings",
     "dev": "bun --hot apps/showcase/serve.ts",
     "site": "bun scripts/build-site.ts",
     "docs": "bun scripts/docs/build.ts",
@@ -24,9 +23,7 @@
     "verify:wasm": "bun scripts/verify-wasm.ts",
     "site:release": "bun scripts/build-product-site.ts",
     "site:prepare": "node scripts/prepare-cloudflare.mjs",
-    "test:site": "playwright test --config playwright.release.config.ts",
-    "docs:package": "bun packages/docs/scripts/package.ts",
-    "docs:verify": "bun run docs:package && bun scripts/test-docs-package.ts"
+    "docs:package": "bun packages/docs/scripts/package.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",

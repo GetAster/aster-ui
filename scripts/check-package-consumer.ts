@@ -62,7 +62,7 @@ void [bindings, registerAsterElements, useCollection];
   const manifest = JSON.parse(readFileSync(join(elements, "package.json"), "utf8"));
   // Every control subpath, resolved from the installed tarball: exports, types, registration and size.
   const entries: Record<string, { tags: string[]; budget: number }> =
-    JSON.parse(readFileSync(join(root, "packages/elements/test/fixtures/entries.json"), "utf8"));
+    JSON.parse(readFileSync(join(root, "packages/elements/tools/entries.json"), "utf8"));
   const pattern = manifest.exports["./*"];
   if (pattern?.types !== "./dist/entries/*.d.ts" || pattern?.import !== "./dist/entries/*.js") throw new Error("Missing control subpath pattern");
   const entryFiles: string[] = [];

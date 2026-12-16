@@ -68,9 +68,9 @@ export const CompositeField = bindElement<
 
 export const Dashboard = bindElement<
   InstanceType<typeof Elements.Dashboard>,
-  "label",
+  "density" | "label",
   { "widgeterror": CustomEvent<unknown>; "layouterror": CustomEvent<unknown>; "layoutchange": CustomEvent<unknown> }
->("aster-dashboard", ["label"], ["widgeterror", "layouterror", "layoutchange"]);
+>("aster-dashboard", ["density", "label"], ["widgeterror", "layouterror", "layoutchange"]);
 
 export const DateField = bindElement<
   InstanceType<typeof Elements.DateField>,
@@ -80,9 +80,9 @@ export const DateField = bindElement<
 
 export const Dialog = bindElement<
   InstanceType<typeof Elements.Dialog>,
-  "content" | "bodyLayout" | "presentation" | "labelledBy" | "title" | "header" | "footer" | "showCloseButton" | "modal" | "dismissOnEscape" | "dismissOnBackdrop" | "initialFocus",
+  "density" | "content" | "bodyLayout" | "presentation" | "labelledBy" | "title" | "header" | "footer" | "showCloseButton" | "modal" | "dismissOnEscape" | "dismissOnBackdrop" | "initialFocus",
   { "open": CustomEvent<unknown>; "close": CustomEvent<unknown> }
->("aster-dialog", ["content", "bodyLayout", "presentation", "labelledBy", "title", "header", "footer", "showCloseButton", "modal", "dismissOnEscape", "dismissOnBackdrop", "initialFocus"], ["open", "close"]);
+>("aster-dialog", ["density", "content", "bodyLayout", "presentation", "labelledBy", "title", "header", "footer", "showCloseButton", "modal", "dismissOnEscape", "dismissOnBackdrop", "initialFocus"], ["open", "close"]);
 
 export const Disclosure = bindElement<
   InstanceType<typeof Elements.Disclosure>,
@@ -110,9 +110,9 @@ export const FilterBuilder = bindElement<
 
 export const Form = bindElement<
   InstanceType<typeof Elements.Form>,
-  "fieldPresentation" | "model" | "sections" | "headingLevel" | "policy" | "readOnly" | "disabled" | "chrome" | "columns" | "titleOrientation" | "showInlineErrors" | "errorSummary" | "autoFocus" | "features" | "validateOn" | "saveOnEnter",
+  "density" | "fieldPresentation" | "model" | "sections" | "headingLevel" | "policy" | "readOnly" | "disabled" | "chrome" | "columns" | "titleOrientation" | "showInlineErrors" | "errorSummary" | "autoFocus" | "features" | "validateOn" | "saveOnEnter",
   { "form-submit": CustomEvent<FormSubmitDetail> }
->("aster-form", ["fieldPresentation", "model", "sections", "headingLevel", "policy", "readOnly", "disabled", "chrome", "columns", "titleOrientation", "showInlineErrors", "errorSummary", "autoFocus", "features", "validateOn", "saveOnEnter"], ["form-submit"]);
+>("aster-form", ["density", "fieldPresentation", "model", "sections", "headingLevel", "policy", "readOnly", "disabled", "chrome", "columns", "titleOrientation", "showInlineErrors", "errorSummary", "autoFocus", "features", "validateOn", "saveOnEnter"], ["form-submit"]);
 
 export const Grid = bindElement<
   InstanceType<typeof Elements.Grid>,
@@ -182,9 +182,9 @@ export const RuleEditor = bindElement<
 
 export const Section = bindElement<
   InstanceType<typeof Elements.Section>,
-  "heading" | "actions" | "disabled" | "open" | "body" | "level" | "summary" | "chrome" | "collapsible" | "canClose" | "footer",
+  "density" | "heading" | "actions" | "disabled" | "open" | "body" | "level" | "summary" | "chrome" | "collapsible" | "canClose" | "footer",
   { "close": CustomEvent<unknown>; "section-toggle": CustomEvent<unknown> }
->("aster-section", ["heading", "actions", "disabled", "open", "body", "level", "summary", "chrome", "collapsible", "canClose", "footer"], ["close", "section-toggle"]);
+>("aster-section", ["density", "heading", "actions", "disabled", "open", "body", "level", "summary", "chrome", "collapsible", "canClose", "footer"], ["close", "section-toggle"]);
 
 export const Select = bindElement<
   InstanceType<typeof Elements.Select>,
@@ -284,6 +284,6 @@ export const VerticalLayout = bindElement<
 
 export const Window = bindElement<
   InstanceType<typeof Elements.Window>,
-  "heading" | "content" | "managed" | "preserveContent" | "beforeClose" | "chrome" | "showHeader" | "showTitle" | "showCloseButton" | "showMinimizeButton" | "showMaximizeButton" | "showResizer" | "showFoldButton" | "folded" | "showFooter" | "showStatusBar" | "footer" | "status" | "initialPlacement" | "modal" | "dismissOnEscape" | "keepInParentRect" | "snapDistance" | "autoCenter",
+  "density" | "heading" | "content" | "managed" | "preserveContent" | "beforeClose" | "chrome" | "showHeader" | "showTitle" | "showCloseButton" | "showMinimizeButton" | "showMaximizeButton" | "showResizer" | "showFoldButton" | "folded" | "showFooter" | "showStatusBar" | "footer" | "status" | "initialPlacement" | "modal" | "dismissOnEscape" | "keepInParentRect" | "snapDistance" | "autoCenter",
   { "placementchange": CustomEvent<unknown>; "statechange": CustomEvent<unknown>; "activate": CustomEvent<unknown>; "closeerror": CustomEvent<unknown>; "close": CustomEvent<unknown> }
->("aster-window", ["heading", "content", "managed", "preserveContent", "beforeClose", "chrome", "showHeader", "showTitle", "showCloseButton", "showMinimizeButton", "showMaximizeButton", "showResizer", "showFoldButton", "folded", "showFooter", "showStatusBar", "footer", "status", "initialPlacement", "modal", "dismissOnEscape", "keepInParentRect", "snapDistance", "autoCenter"], ["placementchange", "statechange", "activate", "closeerror", "close"]);
+>("aster-window", ["density", "heading", "content", "managed", "preserveContent", "beforeClose", "chrome", "showHeader", "showTitle", "showCloseButton", "showMinimizeButton", "showMaximizeButton", "showResizer", "showFoldButton", "folded", "showFooter", "showStatusBar", "footer", "status", "initialPlacement", "modal", "dismissOnEscape", "keepInParentRect", "snapDistance", "autoCenter"], ["placementchange", "statechange", "activate", "closeerror", "close"]);

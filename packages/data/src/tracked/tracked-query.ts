@@ -103,6 +103,8 @@ export class TrackedQuery {
   readonly #onDispose: ((query: TrackedQuery) => void) | undefined;
   readonly #lifetime = new AbortController();
   readonly #rows = new Map<TrackedKey, TrackedRow>();
+  /** The entity id each row arrived with, for removals that name a row by id alone. */
+  #ids = new Map<TrackedKey, string>();
   readonly #records = signal<readonly TrackedRow[]>([]);
   readonly #status = signal<TrackedStatus>("rebaselining");
   readonly #mode = signal<TrackedMode>("tracked");
@@ -199,6 +201,7 @@ export class TrackedQuery {
     this.#lifetime.abort(new DOMException("tracked query disposed", "AbortError"));
     this.#cursor = undefined;
     this.#rows.clear();
+    this.#ids.clear();
     this.#records.value = [];
     this.#onDispose?.(this);
   }
@@ -248,11 +251,16 @@ export class TrackedQuery {
     const read = await this.#source.trackedRead(this.#query, { signal, ...(this.#options.limits ? { limits: this.#options.limits } : {}) });
     alive();
     const next = new Map<TrackedKey, TrackedRow>();
-    for (const row of read.rows) next.set(row.key, this.#row(row));
+    const ids = new Map<TrackedKey, string>();
+    for (const row of read.rows) {
+      next.set(row.key, this.#row(row));
+      if (row.id !== undefined) ids.set(row.key, row.id);
+    }
     const removed = [...this.#rows.keys()].filter((k) => !next.has(k)).map((key) => ({ key }));
     batch(() => {
       this.#rows.clear();
       for (const [k, row] of next) this.#rows.set(k, row);
+      this.#ids = ids;
       this.#cursor = read.tracked ? read.deltaLink : undefined;
       this.#mode.value = read.tracked ? "tracked" : "snapshot";
       this.#refusal.value = read.tracked ? undefined : read.refusal;
@@ -266,20 +274,27 @@ export class TrackedQuery {
     const delta = await this.#source.changes(link, { set: this.#definition.set, signal, ...(this.#options.limits ? { limits: this.#options.limits } : {}) });
     alive();
     const next = new Map(this.#rows);
+    const ids = new Map(this.#ids);
     const removed: TrackedRemoval[] = [];
     let upserted = 0;
     for (const c of delta.changes) {
       if (c.kind === "upsert") {
         next.set(c.row.key, this.#row(this.#merged(next.get(c.row.key), c.row)));
+        if (c.row.id !== undefined) ids.set(c.row.key, c.row.id);
         upserted++;
       } else {
-        next.delete(c.key);
-        removed.push({ key: c.key, ...(c.reason ? { reason: c.reason } : {}) });
+        // An id that names no row held is a removal of something this query never showed.
+        const key = c.key ?? [...ids].find(([, id]) => id === c.id)?.[0];
+        if (key === undefined) continue;
+        next.delete(key);
+        ids.delete(key);
+        removed.push({ key, ...(c.reason ? { reason: c.reason } : {}) });
       }
     }
     batch(() => {
       this.#rows.clear();
       for (const [k, row] of next) this.#rows.set(k, row);
+      this.#ids = ids;
       this.#cursor = delta.deltaLink;
       this.#publish();
     });
@@ -312,6 +327,7 @@ export class TrackedQuery {
     batch(() => {
       this.#cursor = undefined;
       this.#rows.clear();
+      this.#ids.clear();
       this.#records.value = [];
     });
   }

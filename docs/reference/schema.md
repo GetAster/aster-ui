@@ -51,7 +51,10 @@ values.
 A term is read from the document as `@Namespace.Term`, with the vocabulary's
 namespace replaced by the alias the document gives it in `$Reference`
 (`@Org.OData.Core.V1.Computed` is read as `Core.Computed`, and `@Core.Computed`
-stays as it is). A vocabulary the document doesn't declare in `$Reference` keeps
+stays as it is). A vocabulary the parser reads (Core, Validation,
+Capabilities and AsterData) that the document includes under another alias is
+still read under the usual name, so `$Alias: "Vocab"` and `@Vocab.Computed`
+read as `Core.Computed`. A vocabulary the document doesn't declare in `$Reference` keeps
 its full name, so `@Org.OData.Core.V1.Computed` is not recognised as
 `Core.Computed` without the reference. The parser keeps every annotation it
 finds in `annotations`, and lifts these into typed properties:
@@ -274,7 +277,8 @@ fractional-second digits of a time type. Absent when the server leaves it open.
 ## attr:Field.scale
 
 `$Scale`, a non-negative integer: the digits after the decimal point of a
-`Decimal`. Absent when the server leaves it open.
+`Decimal`. Absent when the server leaves it open, including `floating` and
+`variable`.
 
 ## attr:Field.title
 
@@ -565,7 +569,8 @@ The [[object:EntityType]] of its records.
 
 `true` when the set has `Core.OptimisticConcurrency` with an array value (the
 properties that make up the ETag): writes send `If-Match`, and aster-odata
-answers a write without one with 428. `false` when the annotation is missing, or
+answers a write without one with 428. An update with no tag held is refused by
+the client rather than sent. `false` when the annotation is missing, or
 is not an array.
 
 ## attr:EntitySet.nonFilterable

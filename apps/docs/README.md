@@ -46,11 +46,7 @@ The UI npm bundles exclude examples and documentation. The shared documentation
 runtime is distributed separately as `@getaster/docs`.
 
 The reusable package is documented in [packages/docs](../../packages/docs/README.md).
-Run `bun run docs:verify` to pack it, install it outside the workspace, and check
-its default runtime in a browser under a URL prefix.
-
-Browser checks cover search, API routes, colour preferences, mobile navigation,
-sidebar scroll retention, highlighted source, embedded examples and return focus.
+Run `bun run docs:package` to pack it.
 
 ## Agent-facing documentation
 
