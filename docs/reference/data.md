@@ -57,7 +57,9 @@ write, and the answer, with its new ETag, is what's stored. There is no
 optimistic update and no rollback to manage. A PATCH is sent asking for the
 representation; if the service answers 204 or sends no entity, the client reads
 the record once to get its saved state and ETag. The write itself is never
-sent again. A create answered without an entity (204, or 201 with no body) is
+sent again. When a deep update deletes a child record, DataContext removes it
+from the shared store and collections after the service accepts the update.
+Unlinking a record leaves it in the store. A create answered without an entity (204, or 201 with no body) is
 read from the `Location` or `OData-EntityId` the service names.
 
 ### Call a bound action
@@ -517,7 +519,42 @@ successful action that changes data.
   sent in the same PATCH as `<navigation>@delta`. Each entry is
   `{ removed: keyValues }`, `{ values }` for an existing child (its key and
   changed properties) or a new one, or `{ values, nested }` for a new child
-  with new children of its own.
+  with new children of its own. Say what an entry with `nested` is with
+  `mode`:
+  - `mode: "existing"`: the child exists, and its `nested` entries are changes
+    to its own collections, sent as `<navigation>@delta`. The service applies
+    exactly those and leaves their siblings alone (an empty list changes
+    nothing).
+  - `mode: "new"`: the child is new, and its `nested` entries are its initial
+    set, sent as plain arrays.
+  - No `mode`: an entry whose `values` hold no key property and no annotation
+    (no name containing `@`) is new. An entry with a non-null key property or
+    any annotation, `@odata.type` included, needs `mode` when `nested` holds a
+    navigation; without it the call throws before anything is sent. The
+    client never guesses that a child exists. A `removed`, `link` or `unlink`
+    inside the initial set of a new child throws too.
+  - Any other `mode` value, at any depth, throws before anything is sent.
+
+  ```ts
+  await ctx.update("Invoices", keyText([1]), {}, undefined, undefined, {
+    lines: [
+      // An existing line: its notes entries are changes; other notes stay.
+      { values: { Id: 3, Quantity: 7 }, mode: "existing",
+        nested: { notes: [{ removed: { Id: 31 } }, { values: { Text: "Checked" } }] } },
+      // A new line with a key you assign: its notes are its initial set.
+      { values: { Id: 90, Quantity: 1 }, mode: "new",
+        nested: { notes: [{ values: { Text: "First" } }] } },
+    ],
+  });
+  ```
+
+  Compatibility: calls without `nested`, and new children with no key
+  property or annotation, behave as before. An entry with a key property or
+  an annotation and `nested` but no `mode`, which used to send a plain array,
+  now throws; add `mode`. A plain array under an existing child is its full
+  replacement set: Web Data 0.6.1 deleted the members left out, and it
+  accepted a nested removal in such an array (200) while deleting the omitted
+  sibling instead of the removed one.
 
 Resolves to a [[object:Saved]] whose `change` records each sent field's old
 and new value. Rejects with an `Error` when the record isn't loaded, and with

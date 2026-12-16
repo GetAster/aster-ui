@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865"
+      "sha256": "7de1555df0c2700329e815b93b32c571c3ea54dc967b89e81ab73b9972b72d1d"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "f2c0a567ddf3551f2aba51bddfc11bd7462e1eecfe45d8032ad8ed7990179a93"
+      "sha256": "fffded56eb867bcda5ef448111aef6b59489cb8e51104007ef05d3d90c3a33f7"
     },
     {
       "path": "LICENSE",
@@ -1099,7 +1099,7 @@
     },
     {
       "path": "docs/reference/data.md",
-      "sha256": "06f8eb3fce212f8ff35da799772782ced844c22c32bfe57f47ebf02dc0a6153e"
+      "sha256": "ccc765158ebfc223e4f46a77860ec1c30440e0cefbb3cb32f122320d511785a1"
     },
     {
       "path": "docs/reference/editing.md",
@@ -1295,7 +1295,7 @@
     },
     {
       "path": "packages/data/src/context.ts",
-      "sha256": "5c6d3faaa38da408fd2fbbf4abb37b880ebdaf18882a08958b5f62a6063d13c0"
+      "sha256": "60b548f1c6c9cec675f2930b1cc8940810f7fa7260905a41c85a600ab43dae0f"
     },
     {
       "path": "packages/data/src/criteria/ast.ts",
@@ -1331,7 +1331,7 @@
     },
     {
       "path": "packages/data/src/edit/record-edit.ts",
-      "sha256": "82ad9b87f2e695093a63a01e0e6d64c9d4717fcdae315bc8c6ae454dfe1eccf2"
+      "sha256": "a279587681d4b95c7c6d0e86a2962a645bd93384bdc03182623507db96449c05"
     },
     {
       "path": "packages/data/src/entity-sets.ts",
@@ -1363,7 +1363,7 @@
     },
     {
       "path": "packages/data/src/odata/source.ts",
-      "sha256": "6adb2d534f67586a1a732668e32822b5d391986e73eea22a0593b818b4ba1293"
+      "sha256": "ba9c61f6d958a06bc8413b9d2fbd86c3cff46b0f8fe1c248b365d688a5ef70ae"
     },
     {
       "path": "packages/data/src/odata/tracking.ts",
@@ -2607,7 +2607,7 @@
     },
     {
       "path": "packages/mock/wasm/ARTIFACT.json",
-      "sha256": "973b6149a6d80b767d5380d777adf6eab43fbd11beae3141558b3da84d3263d7"
+      "sha256": "61d2e3dddc373b6a86093631de4b2e68dae1e486710978aa3ead19505ca4ec5d"
     },
     {
       "path": "packages/mock/wasm/NOTICE",
@@ -2883,7 +2883,7 @@
     },
     {
       "path": "packages/mock/wasm/odata_mock.wasm",
-      "sha256": "b337e7f9dab6b1e043670de0a2dd0fe6933969bd7df8565cbc27abac26cfbd3b"
+      "sha256": "a23300a9856f5ea22aab507b69b608378662a5b0ad79d2b53452ccc1e59fe2ea"
     },
     {
       "path": "packages/react/NOTICE",

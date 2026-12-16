@@ -4,6 +4,27 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.7.4
+
+`@getaster/data` fixes deep updates that change a child's own collections. Such a change is now sent as a list of changes, so the service leaves the other members alone, and a child the update deletes disappears from every view. `@getaster/mock` is built from Aster Web Data 0.6.1.
+
+### Breaking changes
+
+- **Nested collections in a deep update say whether their child is new or existing** (`@getaster/data`, `DataContext.update` and `ODataSource.update` with `deltas`).
+  - *Before:* an entry's `nested` collections were always sent as plain arrays. Under a child that already exists, a plain array is the full set of its members, so a service could delete every member the array left out, including the siblings of a member you meant to remove.
+  - *Now:* an entry with `nested` takes `mode`.
+    - `mode: "existing"` sends each nested collection as `<navigation>@delta`, and the service applies exactly those changes.
+    - `mode: "new"` sends it as the new child's initial set.
+    - Without `mode`, an entry whose values hold no key property and no annotation is still treated as new. An entry with a key property or any annotation (such as `@id` or `@odata.type`) and a nested navigation throws before anything is sent, as does any other `mode` value. So does a removal, link or unlink in a new child's initial set.
+
+    Edit models are unaffected: they mark the new rows they nest.
+  - *Migrate:* add `mode: "existing"` to entries for children that exist, and `mode: "new"` to new children whose key you assign. Entries without `nested` need no change. See `DataContext.update` in the data reference for an example.
+
+### Fixed
+
+- A child deleted through a deep update now leaves the shared store and every collection over that child set once the service accepts the update, as after `DataContext.remove`. An open form on it shows it as deleted. An unlinked record stays, and nothing is removed when the save fails.
+- The `@getaster/mock` engine is built from Aster Web Data 0.6.1. Keys and computed values in an update body are now ignored instead of refused, and an update with `If-Match: *` to a deleted record is answered 412.
+
 ## 0.7.1
 
 Aster UI 0.7 lets people choose how densely their screen is packed: Dense, Standard, Light and Consumer, at page level or for any part of it, with text that follows through a small set of type roles. `@getaster/data` makes OData updates safer: an update can no longer recreate a record someone else deleted, and the client follows the service's edit links and refuses answers it cannot read. Right-to-left layout in the showcase and documentation now follows `dir`, whatever the language.

@@ -296,14 +296,14 @@ export class RecordEdit {
     for (const [name, list] of Object.entries(this.owned)) {
       const type = list.type;
       const entries: DeltaEntry[] = [];
-      const created = new Map<string, { values: Entity; nested: Record<string, DeltaEntry[]> }>();
+      const created = new Map<string, { values: Entity; nested: Record<string, DeltaEntry[]>; mode: "new" }>();
       for (const row of list.rows.peek()) {
         if (row.removing) {
           const e = { removed: keyFromText(row.id) };
           entries.push(e);
           behind.set(e, row);
         } else if (row.isNew) {
-          const e = { values: creatable(type, row.edit.values.peek()), nested: {} };
+          const e = { values: creatable(type, row.edit.values.peek()), nested: {}, mode: "new" as const };
           created.set(row.id, e);
           behind.set(e, row);
         } else if (row.edit.dirty.peek()) {

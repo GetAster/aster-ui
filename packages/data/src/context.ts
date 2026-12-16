@@ -1,4 +1,4 @@
-import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
+import { batch, computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import { creatable, invert, writable, type ChangeSet, type FieldChange } from "./changes/changeset.ts";
 import { Collection, type CollectionOptions } from "./collection/collection.ts";
 import { Summary } from "./collection/summary.ts";
@@ -318,11 +318,28 @@ export class DataContext {
     }
     // An answer without an edit link doesn't move the record; its edit URL is unchanged.
     if (record.editLink === undefined && before.editLink !== undefined) record = { ...record, editLink: before.editLink };
-    this.store.put(set, record, save(by));
+    batch(() => {
+      this.store.put(set, record, save(by));
+      // The service has committed, so a child deleted by the deep update is gone for every view, as after `remove`. An unlink is not a deletion.
+      if (deltas) this.#evictRemoved(set, deltas, by);
+    });
     if (unconfirmed) this.#unconfirmed.add(id);
     const fieldChanges: Record<string, FieldChange> = {};
     for (const [name, to] of Object.entries(changes)) fieldChanges[name] = { from: before.entity[name] ?? null, to };
     return { key, record, change: { kind: "update", set, key: keyFromText(key), changes: fieldChanges }, ...(unconfirmed ? { unconfirmed: true } : {}) };
+  }
+
+  /** Removes from the store each record a committed deep update deleted, at any depth. */
+  #evictRemoved(set: string, deltas: Deltas, by: object | undefined): void {
+    const type = this.schema.set(set).type;
+    for (const [nav, entries] of Object.entries(deltas)) {
+      const target = type.navigation(nav)?.target;
+      if (!target) continue;
+      for (const entry of entries) {
+        if ("removed" in entry) this.store.remove(target, keyText(entry.removed), save(by));
+        else if ("values" in entry && entry.nested) this.#evictRemoved(target, entry.nested, by);
+      }
+    }
   }
 
   /**

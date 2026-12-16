@@ -326,17 +326,41 @@ export class ODataSource {
     }
   }
 
-  /** Encode a reference change or an owned child's edit in an `@delta`. */
+  /**
+   * Encode a reference change or an owned child's edit in an `@delta`. An
+   * entry's `nested` collections are written by its `mode`. `"existing"`: the
+   * child exists, so each is `<navigation>@delta` (a plain array there is the
+   * full replacement set, which deletes the members it omits and may not carry a
+   * removal; OData 4.01 JSON 15.2, Protocol 11.4.3.1). `"new"`: each is the new
+   * child's initial set, a plain array (Web Data refuses `@delta` there). With
+   * no mode the entry is new only when its values hold no key property and no
+   * annotation (an existing child can be addressed by either, e.g. `@id`); with
+   * one of them and `nested` it is refused rather than guessed. A mode other
+   * than `"new"` or `"existing"` is refused. A removal, link or unlink can't be
+   * in an initial set.
+   */
   #deltaEntry(set: string, entry: DeltaEntry): unknown {
     if ("removed" in entry) return { "@removed": { reason: "deleted" }, "@id": this.#entityUrl(set, entry.removed) };
     if ("link" in entry) return { "@id": this.#entityUrl(set, entry.link) };
     if ("unlink" in entry) return { "@removed": { reason: "changed" }, "@id": this.#entityUrl(set, entry.unlink) };
     const type = this.schema.set(set).type;
     const out: Record<string, unknown> = { ...entry.values };
-    for (const [nav, children] of Object.entries(entry.nested ?? {})) {
+    if (entry.mode !== undefined && entry.mode !== "new" && entry.mode !== "existing") {
+      throw new Error(`${type.name}: mode must be "new" or "existing", not ${JSON.stringify(entry.mode)}. Nothing was sent.`);
+    }
+    const nested = Object.entries(entry.nested ?? {});
+    const keyed = type.key.some((k) => entry.values[k] != null) || Object.keys(entry.values).some((k) => k.includes("@"));
+    if (nested.length && entry.mode === undefined && keyed) {
+      throw new Error(`${type.name}: an entry with nested collections and a key property or an annotation (such as @id or @odata.type) needs a mode. Set mode: "existing" (its nested entries are changes) or mode: "new" (they are its initial set). Nothing was sent.`);
+    }
+    const existing = entry.mode === "existing";
+    for (const [nav, children] of nested) {
       const target = type.navigation(nav)?.target;
       if (!target) throw new Error(`${type.name} has no navigation ${nav}`);
-      out[nav] = children.map((c) => this.#deltaEntry(target, c));
+      if (!existing && children.some((c) => "removed" in c || "link" in c || "unlink" in c)) {
+        throw new Error(`${type.name}.${nav}: a removal, link or unlink can't go in a new child's initial set (a plain array is the full set, and the service would delete the members left out). Set mode: "existing" on the entry if the child already exists. Nothing was sent.`);
+      }
+      out[existing ? `${nav}@delta` : nav] = children.map((c) => this.#deltaEntry(target, c));
     }
     return out;
   }
@@ -458,10 +482,14 @@ export class ODataSource {
 
 /**
  * One change in a deep update: write or delete an owned child, or link or
- * unlink an existing record in a collection.
+ * unlink an existing record in a collection. `nested` holds the entry's own
+ * children. `mode` says what the entry is: `"new"`, whose `nested` entries
+ * are its initial set, or `"existing"`, whose `nested` entries are changes to
+ * its collections. Without it an entry with no key property and no annotation
+ * is new, and one with either and `nested` is refused.
  */
 export type DeltaEntry =
-  | { readonly values: Entity; readonly nested?: Readonly<Record<string, readonly DeltaEntry[]>> }
+  | { readonly values: Entity; readonly nested?: Readonly<Record<string, readonly DeltaEntry[]>>; readonly mode?: "new" | "existing" }
   | { readonly removed: KeyValues }
   | { readonly link: KeyValues }
   | { readonly unlink: KeyValues };
