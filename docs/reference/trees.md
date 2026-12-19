@@ -61,7 +61,17 @@ changes the order. An insertion line shows the new position. The grip menu
 offers **Move up** and **Move down** when a neighbour is loaded. With
 `reparent: false`, moves are limited to siblings.
 
-While dragging, the label names the destination. A drop onto the current
+While dragging, a translucent picture of the row follows the pointer,
+above the finger on touch, with a label under it naming the destination.
+The row stays faint in its place, and the target row or insertion line is
+drawn over the picture. Over a target that would accept the row, the
+picture's first column takes the indent the row would have there, with a
+small guide at that level: one level in under a new parent, the same level
+for a reorder, fewer levels when outdented or dropped at the top. A refused
+target leaves the picture at its own indent. The other columns stay in
+place. The picture is hidden from assistive technology.
+After a drop, the picture stays where it was let go until the move is
+saved and shown. A drop onto the current
 parent leaves the row where it is. A refused or failed drop shows a toast.
 Reparenting saves through [[attr:GridTree.saveReparent]] when supplied.
 The built-in save uses [[method:Tree.move]]. After a successful save the

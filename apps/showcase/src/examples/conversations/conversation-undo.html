@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Undo send across conversations</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <link rel="stylesheet" href="../lib/aster-ui-preview.css">
+  <style>
+    body { margin: 0; background: var(--aster-page); color: var(--aster-text); }
+    .undo-demo { display: grid; grid-template-columns: minmax(10rem, 14rem) minmax(0, 1fr); max-width: 960px; block-size: calc(100dvh - 32px); margin: 16px auto; border: 1px solid var(--aster-rule); }
+    .undo-demo nav { display: grid; align-content: start; gap: 2px; padding: 8px; border-inline-end: 1px solid var(--aster-rule); }
+    .undo-demo nav button { padding: 8px 10px; border-radius: var(--aster-r-ctl); text-align: start; }
+    .undo-demo nav button[aria-current="true"] { background: var(--aster-accent-soft); font-weight: 600; }
+    .undo-demo nav button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+    @media (max-width: 640px) { .undo-demo { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); } .undo-demo nav { grid-auto-flow: column; border-inline-end: 0; border-block-end: 1px solid var(--aster-rule); } }
+  </style>
+</head>
+<body>
+  <div class="undo-demo">
+    <nav aria-label="Conversations"></nav>
+    <aster-conversation-pane></aster-conversation-pane>
+  </div>
+  <aster-toaster></aster-toaster>
+  <script type="module" src="./conversation-undo.js"></script>
+</body>
+</html>

@@ -429,9 +429,15 @@ form.showInlineErrors = false;
 
 Sugar for `chrome.errorSummary`. Default `false`. When on, the model's field
 errors are listed above the sections in a `role="alert"` region, each a button
-that focuses its field (opening a collapsed section if needed). The model's
-[[attr:EditModel.formError]] is included. A control's own validation, such as
-a date outside its bounds, stays under the control and isn't listed.
+that focuses its field (opening a collapsed section if needed). A control's own
+validation, such as a date outside its bounds, stays under the control and
+isn't listed.
+
+A failed save is shown whether this is on or off: the form places an
+[[class:Problems]] surface above the sections, with a heading worded from the
+model's [[attr:EditModel.outcome]], links to the fields to fix and the
+recovery the outcome allows. `errorSummary` governs only the list of the
+form's own checks before saving.
 
 ```ts
 form.errorSummary = true;
@@ -446,6 +452,20 @@ the errors clear, so typing doesn't lose focus. The same move is available as
 
 ```ts
 form.autoFocus = true;
+```
+
+## attr:Form.personal
+
+Server codes whose messages are written for the person, shown as written when
+a save fails. Default `[]`: a message that no editable field takes is not
+shown; the person sees the wording for the kind of failure and the server's
+text goes to the console. A message a field the person can edit takes is
+always shown, on the field. `"all"` shows every server message as written, as
+forms did before this default.
+
+```ts
+form.personal = ["NoCustomer", "NotOffered"];
+form.personal = "all";   // every server message as written
 ```
 
 ## attr:Form.features
@@ -497,6 +517,197 @@ form.addEventListener("form-submit", (event) => {
   if (!form.model?.dirty.value) event.preventDefault();
 });
 ```
+
+## class:Problems
+
+`aster-problems`: the action surface for a save. Place it once, beside the
+action that saves. It shows one heading worded from the outcome, links to the
+problems a person can fix where they are, and the recovery the outcome allows:
+**Check status**, **Sign in** and **Copy reference**. It stays until the next
+outcome, a successful save or [[method:Problems.dismiss]], and it is the one
+live region for the outcome. [[class:Form]] places one itself.
+
+A problem is claimed by a rendered, editable field bound to its target (an
+element with `data-field`, such as a bound [[class:Field]]), or by a
+destination that holds the field. Anything else is not fixable here: its
+server text is shown only when its code is in [[attr:Problems.personal]], and a
+development warning names it in the console.
+
+[Try each kind of failure](../playground/save-outcomes.html) in a wizard, a
+grid and a toolbar action.
+
+Sending again is never a second button. The surface's own action is the retry:
+enable it with [[attr:Problems.canRetry]], which is `false` while the outcome
+is unknown and unchecked.
+
+```ts
+problems.model = request;
+problems.destinations = () => [
+  { id: "problem", label: "Problem", fields: ["summary", "description"] },
+  { id: "category", label: "Category", fields: ["request_type_id"] },
+];
+problems.aliases = { install_type: "dep_architecture" };
+problems.reveal = (destination) => wizard.go(destination.id);
+problems.actions = { check: () => lookUp(request), signIn: () => auth.start() };
+```
+
+Default wording is in the `aster.outcome` message catalog:
+
+Only the service's proof that a write didn't apply (`applied: "no"`) is worded
+as not saved. Without it the heading says the result couldn't be confirmed,
+whatever the status, so the person checks before trying again.
+
+| Outcome | Heading |
+|---|---|
+| Fields to fix | Check 1 problem before saving. / Check {count} problems before saving. |
+| Proven not applied: a server failure | We couldn’t save your changes. Something went wrong on our side. |
+| Proven not applied: busy, unavailable, a limit or a dependency | We couldn’t save your changes. The service is busy or unavailable. Try again shortly. |
+| Not proven either way: no answer, a 5xx, or a refusal nobody here can fix | We couldn’t confirm whether your changes were saved. Check before trying again. |
+| Signed out | Sign in again to continue. |
+| Forbidden | the server's message when its code is personal, else: You don’t have access to do this. |
+| Saved, but not reloaded | Saved, but we couldn’t load the updated record. |
+| Conflict or gone, in a run of writes | Your {record} was changed by someone else. Reload it to see the changes. / Your {record} no longer exists. |
+
+With [[attr:Problems.wording]] `"action"`, the save sentences become "We
+couldn’t complete the action.", "We couldn’t confirm whether the action
+finished. Check before trying again." and "Done, but we couldn’t load the
+updated record." Steps a run didn't attempt are added after the heading
+whatever became of the failed one: "The next step wasn’t attempted."
+
+Override any key through the page's messages, for example
+`"aster.outcome.ourSide"`.
+
+### Checks before saving
+
+[[class:Problems]] reports what a write returned. A check that stops the
+save before anything is sent stays the application's: the first invalid
+step, a missing password, or files that haven't finished uploading. Say it
+in the page's own status near the action, and send nothing:
+
+```ts
+async function raise() {
+  const failed = uploads.filter(u => u.state === "failed").length;
+  const pending = uploads.filter(u => u.state === "uploading").length;
+  if (failed) return say(failed === 1 ? "1 file hasn’t uploaded. Retry or remove it." : `${failed} files haven’t uploaded. Retry or remove them.`, firstFailedRow());
+  if (pending) return say(pending === 1 ? "1 file is still uploading." : `${pending} files are still uploading.`);
+  problems.outcome = await runWrites([{ write: () => request.save() }]);
+}
+```
+
+A file still uploading is a state, not a failure: word and style it as one.
+Link the failure to the file's row, where Retry and Remove are.
+
+## staticMethod:showOutcome
+
+`showOutcome(toaster, outcome, { personal?, host?, wording? })` shows a failed write that
+has no surface of its own, such as an action run from a toolbar, as an error
+toast that stays until dismissed. It says what kind of failure it was, any
+message whose code is in `personal`, and the reference with **Copy
+reference**. It returns the toast's id, or `undefined` when `outcome` isn't a
+failure. `host` supplies the page's messages. `wording` is `"action"` by
+default; pass `"save"` when the toast reports saved changes.
+
+```ts
+const run = await runWrites([{ write: () => ctx.action("Deployments", "Portal.restart", {}, { key }) }]);
+if (!run.ok) problems ? (problems.outcome = run) : showOutcome(toaster, run, { personal: ["NotRunning"] });
+```
+
+When the action belongs to a form or wizard, give the run to that surface's
+[[class:Problems]] instead, so its problems link to the fields.
+
+## attr:Problems.model
+
+The [[class:EditModel]] being saved. Its [[attr:EditModel.outcome]] and field
+errors are shown unless [[attr:Problems.outcome]] is set.
+
+## attr:Problems.outcome
+
+A [[object:WriteOutcome]] or the [[object:WriteRun]] from
+[[staticMethod:runWrites]], shown instead of the model's. For a run, the heading
+reflects the first failed write, named by its `record`, and says how many
+later writes weren't attempted.
+
+```ts
+problems.outcome = await runWrites([{ write: () => saveDeployment(), record: "deployment" }, { write: () => request.save() }]);
+```
+
+## attr:Problems.destinations
+
+A function returning the [[object:ProblemDestination]] list, re-read whenever
+the surface renders, so conditional steps come and go. Default: none.
+
+## attr:Problems.aliases
+
+Server targets mapped to the field a person edits for them, such as a derived
+value: `{ install_type: "dep_architecture" }`.
+
+## attr:Problems.personal
+
+Server codes whose messages are written for the person, or `"all"`. Default
+`[]`. See [[attr:Form.personal]].
+
+## attr:Problems.actions
+
+A [[object:ProblemActions]]. **Check status** is offered while the outcome is
+unknown and a `check` is given; **Sign in** when sign-in has ended and a
+`signIn` is given.
+
+## attr:Problems.reveal
+
+Shows a destination, such as going to a step. It may return a promise; the
+field is focused once it settles and the field has rendered.
+
+## attr:Problems.wording
+
+`"save"` (default) or `"action"`: whether the outcome is worded as saving
+changes or as running an action. Use `"action"` when the surface reports an
+action such as Restart.
+
+## attr:Problems.autoFocus
+
+Default `true`. After a failure, focus moves to the heading, or to the only
+problem's field when it is the one problem and is on screen. Focus is never
+taken from a control being edited.
+
+## attr:Problems.origin
+
+Read-only. The destination and field of the last link followed, or
+`undefined`.
+
+## attr:Problems.canRetry
+
+Read-only. Whether the surface's own action may send again: `false` while the
+outcome is unknown and unchecked, and when it must not be retried.
+
+## method:Problems.returnTo
+
+Reveals the destination the last followed link came from and clears
+[[attr:Problems.origin]]. Call it from your own step navigation, such as
+**Next** on the step the person was sent to. Resolves `false` when there is
+no origin.
+
+## method:Problems.marks
+
+Returns problems per destination id, as a `Map`, for marking steps or tabs.
+[[class:Steps]] reads it when given this element as `problems`; for tabs, put
+the count in [[attr:TabItem.problems]].
+
+## method:Problems.dismiss
+
+Hides the current outcome until the next one.
+
+## event:Problems.problems-change
+
+Fired once per new outcome. `detail` is `{ outcome, canRetry }`.
+
+## object:ProblemDestination
+
+A place in the layout that holds fields: `id`, `label` (used in links, such as
+"Category · Topic: …") and `fields`, the field names it holds now.
+
+## object:ProblemActions
+
+`check` and `signIn`, each a function.
 
 ## object:FormPolicy
 

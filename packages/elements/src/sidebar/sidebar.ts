@@ -3,6 +3,7 @@ import { html, nothing } from "lit-html";
 import { Preferences } from "@getaster/data";
 import { inlineStep } from "../base/direction.ts";
 import { each, uid, type View } from "../base/element.ts";
+import { motionAt } from "../motion.ts";
 import { preferencesOf } from "../preferences/scope.ts";
 import "../caret/caret-group.ts";
 import { defineElement, elementProperty } from "../composition/element.ts";
@@ -78,7 +79,7 @@ function revealCurrent(root: HTMLElement): void {
   const current = row?.querySelector<HTMLElement>('[aria-current="page"], summary[aria-current="true"]');
   if (!row || !current || row.scrollWidth <= row.clientWidth) return;
   const box = row.getBoundingClientRect(), item = current.getBoundingClientRect();
-  const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+  const behavior = motionAt(row) === "off" ? "instant" : "smooth";
   if (item.left < box.left) row.scrollBy({ left: item.left - box.left, behavior });
   else if (item.right > box.right) row.scrollBy({ left: item.right - box.right, behavior });
 }

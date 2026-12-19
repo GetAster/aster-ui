@@ -1,5 +1,5 @@
 import type { EditModel, Field as FieldMeta, FieldState, Value } from "@getaster/data";
-import { maskedValueError } from "./text-config.ts";
+import { maskedValueError } from "./masked-error.ts";
 import { DEFAULT_STATE } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, uid, type View } from "../base/element.ts";
@@ -74,6 +74,10 @@ export abstract class BoundField extends AsterElement {
   readonly #showErrors = this.prop(true);
   readonly #validateOn = this.prop<ValidateOn>("submit");
   readonly #uid = uid("aster-field");
+  /** The message a field with no model shows under its control; its subclass sets and clears it. */
+  protected readonly standaloneError = this.prop<string | undefined>(undefined);
+  /** Whether the owning form or fieldset disables the control. */
+  protected readonly formDisabled = this.prop(false);
 
   /** Host restrictions only narrow this control; shared policy belongs to the edit session. */
   get hostReadOnly(): boolean { return this.#hostReadOnly.value; }
@@ -182,6 +186,18 @@ export abstract class BoundField extends AsterElement {
 
   protected abstract control(c: ControlContext): View;
 
+  /**
+   * A save outcome is announced once, by the summary that presents it, so a
+   * field showing one of its messages stays quiet. Validation while typing
+   * still alerts.
+   */
+  #announcedBySummary(model: EditModel | undefined, name: string, message: string | undefined): boolean {
+    const outcome = model?.outcome.value;
+    if (!outcome || message === undefined || !outcome.problems.some(p => p.target === name && p.message === message)) return false;
+    if (this.closest("aster-form, aster-grid")) return true;
+    return [...document.querySelectorAll<HTMLElement & { model?: unknown }>("aster-problems")].some(el => el.model === model);
+  }
+
   /** Control-specific validation supplements the model's errors. */
   protected validation(_meta: FieldMeta | undefined, _value: Value | undefined): string | undefined { return undefined; }
 
@@ -190,6 +206,9 @@ export abstract class BoundField extends AsterElement {
 
   /** True when the control draws a shown label itself, on its own line, instead of the head above. */
   protected labelBeside(): boolean { return false; }
+
+  /** For a field with no model: `true` is required, `false` is optional and says so, `undefined` is neither. */
+  protected standaloneRequired(): boolean | undefined { return undefined; }
 
   /** Whether the heading can describe this field as optional. */
   protected showsOptional(_meta: FieldMeta): boolean { return true; }
@@ -239,10 +258,13 @@ export abstract class BoundField extends AsterElement {
     const name = this.#field.value;
     const meta = model?.type.field(name);
     const sharedState = model && meta ? model.state(name).value : DEFAULT_STATE;
+    const standalone = model === undefined;
+    const requested = standalone ? this.standaloneRequired() : undefined;
     const state = {
       ...sharedState,
+      ...(standalone ? { required: requested === true } : {}),
       readOnly: sharedState.readOnly || this.#hostReadOnly.value,
-      enabled: sharedState.enabled && !this.#hostDisabled.value,
+      enabled: sharedState.enabled && !this.#hostDisabled.value && !(standalone && this.formDisabled.value),
       reasons: {
         ...sharedState.reasons,
         ...(this.#hostReadOnly.value ? { readOnly: sharedState.reasons.readOnly ?? FIELD_TEXT.text(this, "readOnlyHere") } : {}),
@@ -254,7 +276,7 @@ export abstract class BoundField extends AsterElement {
     const hidden = model?.hidden.value.has(name) ?? false;
     const concealed = this.concealsValue();
     const value = model?.values.value[name];
-    const message = model?.errors.value[name]?.[0] ?? this.validation(meta, value);
+    const message = model?.errors.value[name]?.[0] ?? this.validation(meta, value) ?? (standalone ? this.standaloneError.value : undefined);
     const error = concealed && message !== undefined ? maskedValueError(value, state.required && !hidden, messagesOf(this)) : message;
     const pending = model && meta ? model.pending(name).value : false;
     const hint = this.#hint.value;
@@ -311,7 +333,7 @@ export abstract class BoundField extends AsterElement {
     return html`${this.#labelled.value && !beside
         ? html`<div class="aster-field-head">
             <label class="aster-field-label" id=${`${this.#uid}-label`} for=${this.#uid}>${label}</label>
-            ${meta && this.showsOptional(meta) && !state.required && !state.readOnly ? html`<span class="aster-optional">${FIELD_TEXT.text(this, "optional")}</span>` : nothing}
+            ${(meta ? this.showsOptional(meta) && !state.required : requested === false) && !state.readOnly ? html`<span class="aster-optional">${FIELD_TEXT.text(this, "optional")}</span>` : nothing}
             ${revert}
           </div>`
         : nothing}
@@ -321,6 +343,6 @@ export abstract class BoundField extends AsterElement {
       ${changed ? html`<span class="aster-sr-only" id=${pendingId}>${pendingText}</span>` : nothing}
       ${reason && reasonId && !reasonShared ? html`<p class="aster-hint" id=${reasonId}>${reason}</p>` : nothing}
       ${disabledReason && disabledId && !disabledShared ? html`<p class="aster-hint" id=${disabledId}>${disabledReason}</p>` : nothing}
-      ${showErrors && error && errorId ? html`<p class="aster-error" id=${errorId} role="alert">${error}</p>` : nothing}`;
+      ${showErrors && error && errorId ? html`<p class="aster-error" id=${errorId} role=${this.#announcedBySummary(model, name, message) ? nothing : "alert"}>${error}</p>` : nothing}`;
   }
 }

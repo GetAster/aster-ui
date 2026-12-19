@@ -47,10 +47,11 @@ export class Groups {
   readonly status: ReadonlySignal<"loading" | "idle" | "error"> = this.#status;
 
   readonly #now: () => number;
+  readonly #zone: string;
 
   #resolved(filter: Criteria): Criteria {
     const type = this.#source.schema.set(this.#query.set).type;
-    return resolveRelative(filter, type, this.#now(), relatedOf(this.#source.schema, type));
+    return resolveRelative(filter, type, this.#now(), relatedOf(this.#source.schema, type), this.#zone);
   }
 
   constructor(
@@ -61,9 +62,11 @@ export class Groups {
     aggregates: readonly Aggregate[] = [],
     now: () => number = Date.now,
     active?: ReadonlySignal<boolean>,
+    zone = "UTC",
   ) {
     this.#source = source;
     this.#now = now;
+    this.#zone = zone;
     this.field = field;
     this.#aggregates = aggregates;
     const follow = "set" in query ? undefined : query;

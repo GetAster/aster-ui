@@ -3,6 +3,7 @@ import { apply, type ChangeSet } from "../changes/changeset.ts";
 import type { Collection } from "../collection/collection.ts";
 import type { DataContext } from "../context.ts";
 import { ODataError } from "../odata/errors.ts";
+import { writeOutcome, type WriteOutcome } from "./outcome.ts";
 import type { Entity, EntityType, Value } from "../schema/model.ts";
 import { keyFromText, keyText, keyValues, type KeyText } from "../store/keys.ts";
 import { editPublication } from "../scope/edit-publication.ts";
@@ -16,8 +17,10 @@ export interface ListRow {
   readonly isNew: boolean;
   /** Marked for deletion, to happen on save. */
   readonly removing: boolean;
-  /** Why the last attempt to delete it failed. */
+  /** Why the last attempt to delete it failed, with the server's text. Elements word [[attr:ListRow.removeOutcome]] instead. */
   readonly removeError?: string;
+  /** The outcome of the last attempt to delete it, when it failed. */
+  readonly removeOutcome?: WriteOutcome;
   /** A new row's fields that take another new row's key on save, by field: that row's id. */
   readonly links?: Readonly<Record<string, string>>;
 }
@@ -39,12 +42,20 @@ export interface ListEditOptions extends EditOptions {
   readonly fieldRules?: Readonly<Record<string, FieldRules>>;
   /** The page scope `fieldRules` read beyond the row. Default: a scope of its own. */
   readonly scope?: PageScope;
+  /**
+   * Whether `save()` goes on with the other rows after a write that failed
+   * without the service refusing it (a lost network, say), instead of
+   * rethrowing. A refusal never stops the others. Default `false`.
+   */
+  readonly continueAfterFailure?: boolean;
 }
 
 export interface ListSaveResult {
   readonly saved: readonly ChangeSet[];
-  /** Rows whose write failed; they stay pending with the error on them. */
+  /** Rows whose write failed or didn't run; they stay pending with the error on them. */
   readonly failed: readonly string[];
+  /** What each row in `failed` reports, by row id, when it says more than its field errors. */
+  readonly outcomes: ReadonlyMap<string, WriteOutcome>;
 }
 
 /** A list edit's working state, enough to resume it after a reload. Plain data. */
@@ -80,13 +91,15 @@ export class ListEdit {
   readonly collection: Collection | undefined;
   readonly #ctx: DataContext;
   readonly #options: ListEditOptions;
+  /** The key each new row got when it was created, by its `new:<n>` id, for the links of rows created later. */
+  readonly #createdKeys = new Map<string, Value>();
   /** The scope rows' rules read when no `scope` is given. */
   #scope: PageScope | undefined;
   readonly #existing: ReadonlySignal<readonly Existing[]>;
   readonly #edits = new Map<KeyText, EditModel>();
   readonly #new = signal<readonly { id: string; edit: EditModel; links: Readonly<Record<string, string>> }[]>([]);
   readonly #removing = signal<ReadonlySet<string>>(new Set());
-  readonly #removeErrors = signal<ReadonlyMap<string, string>>(new Map());
+  readonly #removeErrors = signal<ReadonlyMap<string, { readonly message: string; readonly outcome: WriteOutcome }>>(new Map());
   readonly #busy = signal(false);
   readonly #errorSource = signal<ReadonlySignal<readonly string[]> | undefined>(undefined);
   #replay = false;
@@ -132,7 +145,7 @@ export class ListEdit {
         edit: untracked(() => this.#editFor(key)),
         isNew: false,
         removing: removing.has(key),
-        ...(errors.has(key) ? { removeError: errors.get(key)! } : {}),
+        ...(errors.has(key) ? { removeError: errors.get(key)!.message, removeOutcome: errors.get(key)!.outcome } : {}),
       }));
       const added = this.#new.value.map(({ id, edit, links }) => ({ id, edit, isNew: true, removing: false, links }));
       const rows = [...existing, ...added];
@@ -260,51 +273,71 @@ export class ListEdit {
 
   /**
    * Applies the changes one write at a time: deletions, then updates, then
-   * creations. A failed write leaves its row pending with the error on its
-   * edit model, and the rest still go. Not atomic: that needs `$batch`.
+   * creations. A refused write leaves its row pending with the error on its
+   * edit model, and the rest still go. A failure the service didn't answer is
+   * rethrown unless `continueAfterFailure` is set. A new row linked to a new
+   * row that wasn't created isn't sent. Not atomic: that needs `$batch`.
    */
   async save(): Promise<ListSaveResult> {
-    if (this.#replay || this.#busy.peek()) return { saved: [], failed: [] };
+    if (this.#replay || this.#busy.peek()) return { saved: [], failed: [], outcomes: new Map() };
     this.#busy.value = true;
     const saved: ChangeSet[] = [];
     const failed: string[] = [];
+    const outcomes = new Map<string, WriteOutcome>();
+    const goOn = this.#options.continueAfterFailure === true;
+    const failure = (id: string, outcome: WriteOutcome | undefined) => {
+      failed.push(id);
+      if (outcome) outcomes.set(id, outcome);
+    };
+    /** A row's save, with a failure the service didn't answer kept as its outcome when going on. */
+    const attempt = async (id: string, edit: EditModel) => {
+      try {
+        const result = await edit.save();
+        if (!result) failure(id, edit.outcome.peek());
+        return result;
+      } catch (e) {
+        if (!goOn) throw e;
+        failure(id, edit.outcome.peek());
+        return undefined;
+      }
+    };
     try {
       for (const id of [...this.#removing.peek()]) {
         try {
           saved.push(await this.#ctx.remove(this.set, id));
           this.restore(id);
         } catch (e) {
-          if (!(e instanceof ODataError)) throw e;
-          failed.push(id);
-          this.#setRemoveError(id, `Couldn’t delete it: ${e.message}`);
+          if (!(e instanceof ODataError) && !goOn) throw e;
+          const outcome = writeOutcome(e, this.type);
+          failure(id, outcome);
+          this.#setRemoveError(id, { message: `Couldn’t delete it: ${e instanceof Error ? e.message : String(e)}`, outcome });
         }
       }
       for (const row of this.rows.peek()) {
         if (row.removing || !row.edit.dirty.peek() || row.isNew) continue;
-        const result = await row.edit.save();
+        const result = await attempt(row.id, row.edit);
         if (result) saved.push(result.change);
-        else failed.push(row.id);
       }
-      const created = new Map<string, Value>();
       for (const { id, edit, links } of [...this.#new.peek()]) {
-        for (const [field, other] of Object.entries(links)) {
-          const key = created.get(other);
-          if (key !== undefined) edit.set(field, key);
-        }
-        const result = await edit.save();
-        if (!result) {
-          failed.push(id);
+        // A link fills from a row created in this save or an earlier one; anything else (a row that failed,
+        // was removed, or was committed where it can't be found) has no key, and the row would be created unlinked.
+        const keys = Object.entries(links).map(([field, other]) => [field, this.#createdKeys.get(other)] as const);
+        if (keys.some(([, key]) => key === undefined)) {
+          failure(id, { applied: "no", category: "unknown", retry: "safe", problems: [] });
           continue;
         }
+        for (const [field, key] of keys) edit.set(field, key!);
+        const result = await attempt(id, edit);
+        if (!result) continue;
         saved.push(result.change);
-        created.set(id, keyFromText(result.key)[0]!);
+        this.#createdKeys.set(id, keyFromText(result.key)[0]!);
         this.#edits.set(result.key, edit);
         this.#new.value = this.#new.peek().filter((r) => r.id !== id);
       }
     } finally {
       this.#busy.value = false;
     }
-    return { saved, failed };
+    return { saved, failed, outcomes };
   }
 
   /**
@@ -373,10 +406,10 @@ export class ListEdit {
     return edit;
   }
 
-  #setRemoveError(id: string, message: string | undefined): void {
+  #setRemoveError(id: string, error: { readonly message: string; readonly outcome: WriteOutcome } | undefined): void {
     const next = new Map(this.#removeErrors.peek());
-    if (message === undefined) next.delete(id);
-    else next.set(id, message);
+    if (error === undefined) next.delete(id);
+    else next.set(id, error);
     this.#removeErrors.value = next;
   }
 

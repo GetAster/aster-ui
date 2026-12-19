@@ -127,7 +127,7 @@ title bar or on-screen keyboard covering it:
 
 | Property | Value |
 |---|---|
-| `--aster-inset-top` | The larger of the top safe area and `--aster-measured-title-bar` |
+| `--aster-inset-top` | The largest of the top safe area, `--aster-measured-title-bar` and `--aster-measured-pan` |
 | `--aster-inset-right` | The right safe area |
 | `--aster-inset-bottom` | The larger of the bottom safe area and `--aster-measured-keyboard` |
 | `--aster-inset-left` | The left safe area |
@@ -139,11 +139,19 @@ so `getComputedStyle(document.documentElement)` returns them in pixels.
 
 Two kinds of input feed them:
 
-- `--aster-measured-keyboard` and `--aster-measured-title-bar` are
-  measurements. The keyboard value is the height the on-screen keyboard hides,
-  measured while a dialog or an anchored overlay is open and an editable
-  element inside it has focus, and removed when focus leaves or the overlay
-  closes. The title bar value is the bottom edge of a fixed or sticky
+- `--aster-measured-keyboard`, `--aster-measured-pan` and
+  `--aster-measured-title-bar` are measurements. While a dialog or an anchored
+  overlay is open and an editable element inside it has focus, the keyboard
+  value is the part of the layout viewport below what the person can see (the
+  on-screen keyboard), and the pan value is the part above it: iOS Safari pans
+  the page up to show a focused field rather than shrinking it, which hides
+  the top of a dialog. Both come from the visual viewport against the layout
+  viewport's height, count nothing while the page is zoomed, ignore a reading
+  with no visible height (as mid-rotation), and are removed when focus leaves
+  or the overlay closes. When a press takes focus from the field, they stay
+  until the press is over, so the layout does not move before its click lands. A layout that resizes itself for the keyboard
+  (`interactive-widget=resizes-content`) hides nothing, so nothing is
+  measured twice. The title bar value is the bottom edge of a fixed or sticky
   `aster-title-bar`. Write them only through `claimInset()`. Each claim
   sets its own value; the property holds the largest value among live claims,
   and is removed once no live claim has set one:
@@ -256,6 +264,7 @@ const { Dialog } = await import("@getaster/elements/dialog");
 | `@getaster/elements/meter` | `Meter` |
 | `@getaster/elements/number-field` | `NumberField` |
 | `@getaster/elements/picker` | `PickerOptions`, `Picker` |
+| `@getaster/elements/problems` | `OUTCOME_TEXT`, `Problems`, `failedOutcome`, `problemsView`, `showOutcome` |
 | `@getaster/elements/progress-status` | `ProgressStatus`, `progressPolicyOf`, `provideProgressPolicy` |
 | `@getaster/elements/radio-group` | `RadioGroup` |
 | `@getaster/elements/rule-editor` | `RuleEditor` |
@@ -268,6 +277,7 @@ const { Dialog } = await import("@getaster/elements/dialog");
 | `@getaster/elements/split` | `Split` |
 | `@getaster/elements/stack` | `HorizontalLayout`, `Stack`, `VerticalLayout` |
 | `@getaster/elements/status-icon` | `StatusIcon` |
+| `@getaster/elements/steps` | `Steps` |
 | `@getaster/elements/switch` | `Switch` |
 | `@getaster/elements/tabs` | `Tabs` |
 | `@getaster/elements/tile-grid` | `TileGrid` |
@@ -280,14 +290,24 @@ const { Dialog } = await import("@getaster/elements/dialog");
 
 ### Limits
 
-- Text, dates and numbers are formatted for `en-GB` and the calendar starts
-  on Monday; there is no localisation, right-to-left layout or high-contrast
-  identity yet.
-- Elements need current Chromium, Firefox or Safari: they rely on the Popover
-  API, CSS anchor positioning, `<dialog>` and `inert`, with no fallback for
-  older engines.
-- Bound controls aren't form-associated custom elements: read values from
-  the edit model, not from a `<form>`'s `FormData`.
+- Without page settings, text, dates and numbers are formatted for `en-GB`
+  and the calendar starts on Monday. A page changes that with
+  [[attr:PageScope.regional]] formats and chooses its language with
+  [[staticMethod:createMessages]] catalogs; direction follows the page's `dir`
+  (see [[staticMethod:languageDirection]]). Field titles and other metadata
+  text keep the service's language.
+- There is no separate high-contrast identity. Under forced colours the
+  elements use system colours.
+- Elements need a current Chromium, Firefox or Safari. They rely on the
+  Popover API, CSS anchor positioning, relative colour syntax, subgrid,
+  container queries, `:has()`, cascade layers, `<dialog>` and `inert`. An
+  engine without them gets no fallback; [[staticMethod:platformSupport]] names
+  the missing features so an app can say so (see "Supported platforms").
+- Only [[class:Field]] and [[class:Choice]] are form-associated custom
+  elements, and only when they have no edit model: inside a `<form>` they
+  take part in `FormData`, validation and `reset`. Bound controls and the
+  other elements aren't: read their values from the edit model, not from a
+  `<form>`'s `FormData`.
 
 ## class:AsterElement
 
@@ -499,14 +519,251 @@ being given is removed, unless the host has since set it to something else.
 html`<div ${styles({ "anchor-name": "--menu", "--depth": 2 })}></div>`;
 ```
 
+## staticMethod:setMotion
+
+Turns motion off for the whole app, for a kiosk or a test run, or lifts
+that switch. `"on"` doesn't override the operating system's reduced-motion
+setting or a person's choice through [[staticMethod:followMotion]].
+
+- `motion`: `"on"` or `"off"`.
+
+```ts
+import { setMotion } from "@getaster/elements";
+
+setMotion("off");
+```
+
+## staticMethod:followMotion
+
+Call once at startup to offer people a choice, as
+[[staticMethod:followScheme]] does for Dim. The choice is `"off"`, which
+reduces motion in this tab, or `"system"`, which follows the operating
+system again. It survives reloads and back-forward navigation in the tab.
+There is no `"on"`: it couldn't override the operating system, so it
+would mean the same as `"system"`.
+
+| Option | Behaviour |
+|---|---|
+| `storageKey` | Defaults to `aster-ui-motion`. Give independent apps on the same origin different keys. |
+| `onChange` | Receives the page's motion, `"on"` or `"off"`, on initialisation and whenever it changes. |
+
+The result has `choice` (`"off"` or `"system"`), `choose(value)` and
+`dispose()`. Present it as one checkbox:
+
+```ts
+import { followMotion } from "@getaster/elements";
+
+const motion = followMotion();
+reduceMotion.checked = motion.choice === "off";
+reduceMotion.addEventListener("change", () => motion.choose(reduceMotion.checked ? "off" : "system"));
+```
+
+## staticMethod:motionAt
+
+Returns `"on"` or `"off"` for an element, by the same rules as the CSS
+factors (below). Check it before starting a Web Animation or a smooth scroll.
+
+- `element`: defaults to the document's root element.
+- `effect`: optional, a [[type:MotionEffect]]. That effect must also be on
+  at `element` (see Effects under [[staticMethod:motionAt]]).
+
+```ts
+import { motionAt } from "@getaster/elements";
+
+panel.scrollIntoView({ behavior: motionAt(panel) === "on" ? "smooth" : "instant" });
+if (motionAt(list, "reorder") === "on") playMyReorder(list);
+```
+
+### The preference
+
+One preference governs every Aster animation. It is on by default and
+follows the operating system. Each source below can only turn motion off,
+and the first three win over everything after them:
+
+1. The operating system asks for reduced motion.
+2. The app turns motion off with [[staticMethod:setMotion]].
+3. The person turns it off for the tab through [[staticMethod:followMotion]].
+4. A composition whose definition sets `appearance: { motion: off }` turns
+   it off for everything it shows (see [[class:Composite]]).
+5. An element's [[attr:AsterElement.motion]] turns it off for its subtree,
+   or back on below an ancestor's `"off"`. The nearest element that sets
+   it decides.
+6. Otherwise it is on.
+
+### Effects
+
+Some animations are effects that can be turned off by themselves while the
+rest of the motion plays. Each is a [[type:MotionEffect]]:
+
+| Effect | What plays |
+|---|---|
+| `reorder` | Records move to their new places, or crossfade, when a deliberate sort, filter or grouping rearranges them, a grid group opens or closes, or a saved edit moves a row (see [[staticMethod:deliberate]] and [[class:Grid]]). |
+| `switch` | Two views of the same records crossfade around the selected record (see [[staticMethod:switchViews]]). |
+
+An effect plays only where motion plays. Within that, the nearest element
+that sets the effect decides, and it is on when none does. A composition's
+`appearance.motion` sets the effects its components inherit (see
+[[class:Composite]]); a component's own [[attr:AsterElement.motion]] can
+turn an effect back on below it, or off. No effect setting can restore
+motion that is off.
+
+```yaml
+appearance:
+  motion:
+    effects: { switch: off }      # the whole app switches views at once
+children:
+  devices:
+    type: Grid
+    props:
+      motion: { effects: { switch: on } }   # except this one
+```
+
+Motion explains a change; it never delays one. The change is committed to
+the DOM, focus and ARIA first, and nothing is made inert while an
+animation plays. When motion turns off, Aster's running animations in that
+scope finish at once.
+
+### In CSS
+
+Every Aster duration is multiplied by two factors, so a
+custom theme's durations are kept when motion is on and become `0s` when
+it is off. Multiply your own durations by them to follow the same switch:
+
+```css
+.invoice-row { transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
+```
+
+`--aster-motion` is `0` or `1`, set by the nearest element with a `motion`
+of its own. `--aster-motion-page` is internal: it is `0` everywhere when
+the operating system, the app or the session turns motion off, and
+throughout a composition whose appearance turns it off. Animations
+that don't use the factors are yours, and Aster never stops them.
+
+### In script
+
+Call `motionAt` before starting an animation, or follow `motion` in a custom component's [[object:ComponentEnvironment]].
+
+## attr:AsterElement.motion
+
+Motion for this element and everything inside it. Every Aster element has
+it, and it is available as a YAML property on every component.
+
+- `"inherit"` (default): follows the nearest ancestor that sets it.
+- `"off"`: no Aster motion here or below.
+- `"on"`: motion again below an ancestor's `"off"`, such as one grid that
+  should animate inside a panel that doesn't. It never overrides the
+  operating system, the app's [[staticMethod:setMotion]] or the session's
+  choice.
+
+```ts
+panel.motion = "off";
+grid.motion = "on";
+```
+
+Give a [[object:MotionOptions]] object to set single effects as well; a
+scalar is shorthand for `{ enabled }`. The property reads back as set.
+
+```ts
+tiles.motion = { effects: { reorder: "off" } };          // tiles stop moving, everything else plays
+table.motion = { enabled: "on", effects: { switch: "on" } };
+```
+
+```yaml
+props:
+  motion: { effects: { reorder: off } }
+```
+
+An unknown effect or value is refused with its path, such as
+`aster-tile-grid.motion.effects.fade: expected inherit, off or on, or { enabled, effects: { reorder, switch } } with those values`.
+YAML validation reports the same path with a more specific reason, such as
+`effects.fade: unknown effect; expected reorder or switch`.
+
+The contextual hierarchy preview takes the same values. Its entry effect is
+a separate `entry` property
+([guide](../guide/fields-and-layouts.md#preview-contextual-navigation));
+for compatibility, setting its `motion` to `"none"` or `"slide"` sets
+`entry` and leaves its motion setting unchanged.
+
+## type:MotionEffect
+
+`"reorder"` or `"switch"`: an animation that can be turned off by itself.
+See Effects under [[staticMethod:motionAt]].
+
+## object:MotionOptions
+
+The structured form of [[attr:AsterElement.motion]].
+
+- `enabled`: `"inherit"` (default), `"off"` or `"on"`, as the scalar form.
+- `effects`: for each [[type:MotionEffect]], `"inherit"` (default), `"off"`
+  or `"on"`.
+
+## object:AppMotionOptions
+
+The structured form of a composition's `appearance.motion`.
+
+- `enabled`: `"system"` (default) or `"off"`, as the scalar form.
+- `effects`: for each [[type:MotionEffect]], `"on"` or `"off"`; what the
+  composition's components inherit.
+
+## constant:motionContract
+
+The `motion` property contract every registered component gets from
+[[staticMethod:compositeElement]]. A component that replaces `motion` with
+its own contract can accept these values too by calling
+`motionContract.validate(value)`, which returns true or throws with the path
+of the mistake, and reusing `motionContract.schema`.
+
+## staticMethod:switchViews
+
+Switches between two views of the same records, such as a table and tiles.
+Call it in place of removing the outgoing view, then call `into` on the
+result once the incoming view is in the document with focus and selection
+in place.
+
+- `outgoing`: the view being replaced. It leaves the document at once.
+- `options.anchor`: optional, the key of the record to keep still, usually
+  the selected one. Aster's collection views mark each record with its key
+  as `data-key`.
+
+Where the `switch` effect plays at `outgoing` (see Effects under [[staticMethod:motionAt]]), a
+still picture of the outgoing view stays over the incoming one, inert and
+hidden from assistive technology, and fades out while the incoming records
+fade in. The anchor record is there at once. Nothing moves, scales or
+staggers. Otherwise the switch is instant. A newer switch in the same
+container ends the previous one, and the still picture never outlives a
+second.
+
+```ts
+import { switchViews } from "@getaster/elements";
+
+async function show(next: HTMLElement, previous: HTMLElement) {
+  const change = switchViews(previous, { anchor: selection.keys.value.at(-1) });
+  outlet.append(next);
+  await next.focusKey?.(activeKey);
+  change.into(next);
+}
+```
+
+## object:ViewSwitch
+
+What [[staticMethod:switchViews]] returns.
+
+## method:ViewSwitch.into
+
+Plays the change into `incoming`. Call it after the incoming view is in the
+document, focused and selected; the motion never delays any of that. If a
+newer switch has started, or `incoming` isn't in the document, it ends the
+change without playing it.
+
 ## staticMethod:morph
 
-Use it for a change of layout that should read as one shape becoming
-another, such as a dialog moving to its next step ([[method:Dialog.showView]]
-uses it). Give the container a CSS `view-transition-name` so it morphs
-rather than cross-fades. With no View Transitions support in the browser,
-or with `prefers-reduced-motion: reduce`, `change` runs at once with no
-animation.
+Runs `change` inside a document view transition, so a container with a CSS
+`view-transition-name` morphs rather than cross-fades. The browser applies
+the change asynchronously, after capturing the old state, and the page
+takes no input until the transition ends, so prefer committing the change
+directly and animating with Web Animations. With no View Transitions
+support, or when motion is off at the root (see [[staticMethod:motionAt]]),
+`change` runs at once with no animation.
 
 - `change`: the DOM change, run synchronously, such as setting a signal
   that an element renders from.
@@ -522,11 +779,11 @@ morph(() => {
 ## staticMethod:setScheme
 
 Sets `data-scheme` on the document's root element, which the identities'
-dark rules key on. Through [[staticMethod:morph]], so reduced motion turns
-the cross-fade off.
+dark rules key on. The change is immediate; the page's colours then fade
+over `--aster-t-scheme`, which is `0s` when motion is off.
 
 - `scheme`: `"light"` or `"dark"`.
-- `animate`: `false` to switch without the cross-fade, for example when
+- `animate`: `false` to switch without the fade, for example when
   applying a saved choice at start-up. Default `true`.
 
 Use [[staticMethod:followScheme]] to track the system and remember a manual choice across pages.
@@ -564,8 +821,8 @@ On a `pageshow` event with `persisted` set, the page has returned from the brows
 
 ## staticMethod:claimInset
 
-Claims one of the measured viewport inputs, `"--aster-measured-keyboard"` or
-`"--aster-measured-title-bar"`. Returns an `InsetClaim` with `set(px)`, which
+Claims one of the measured viewport inputs, `"--aster-measured-keyboard"`,
+`"--aster-measured-pan"` or `"--aster-measured-title-bar"`. Returns an `InsetClaim` with `set(px)`, which
 sets the claim's value in CSS pixels, and `release()`, which gives the claim
 up. See [viewport insets](#viewport-insets).
 
@@ -935,15 +1192,18 @@ stored value through [[staticMethod:normaliseDensity]]. Without the attribute th
 standard, or comfortable on a coarse pointer (a touch screen). Density
 belongs to the person, so keep their choice rather than tying it to a theme.
 
+Set it with [[staticMethod:setDensity]] and keep the person's choice
+yourself:
+
 ```ts
-import { DENSITIES } from "@getaster/elements";
+import { normaliseDensity, setDensity, type Density } from "@getaster/elements";
 
-type Density = (typeof DENSITIES)[number];
-
-function setDensity(d: Density): void {
-  document.documentElement.dataset.density = d;
+function chooseDensity(d: Density): void {
+  setDensity(document.documentElement, d);
   localStorage.setItem("density", d);
 }
+
+setDensity(document.documentElement, normaliseDensity(localStorage.getItem("density")));
 ```
 
 ## constant:DENSITY_ALIASES
@@ -953,12 +1213,13 @@ Earlier density names and the one each now means: `{ compact: "dense" }`.
 ## constant:TYPE_ROLES
 
 The text roles: `title`, `panel`, `section`, `record`, `support`, `label`,
-`value`, `action` and `action-2`. Each has `--aster-type-<role>` for its size
+`value`, `action`, `action-2` and `reading`. Each has `--aster-type-<role>` for its size
 and `--aster-line-<role>` for its line height, set by every density. Shared
 renderers use them (field label, hint and error, section and panel headings,
 buttons, record names and details in list, tile and picker rows), so callers
-set no font sizes. A reading surface such as an article, an email body or
-invoice paper keeps its own scale.
+set no font sizes. `reading`, for text read at length such as a conversation's
+messages, is the theme's body size with a looser line height, plus the
+density's type step.
 
 ## staticMethod:normaliseDensity
 
@@ -967,6 +1228,20 @@ alias, and `undefined` for anything else. Use it on a stored preference.
 
 ```ts
 normaliseDensity("compact"); // "dense"
+```
+
+## staticMethod:setDensity
+
+`setDensity(element, density)` sets an element's own `data-density`, so it
+and everything inside it take that density; `undefined` removes it, and the
+element inherits again. It accepts the names in [[constant:DENSITIES]] and
+the aliases, and throws a `RangeError` for anything else. It stores nothing:
+keeping the person's choice is the application's. Containers with a
+`density` property, such as a form, section or dialog, set it the same way.
+
+```ts
+setDensity(document.documentElement, "comfortable");
+setDensity(panel, undefined); // inherit again
 ```
 
 ## staticMethod:densityOf
@@ -1050,8 +1325,11 @@ application CSS.
 
 Import `actionIcons` from `@getaster/elements` for familiar toolbar and row
 actions, including `copy`, `refresh`, `columns`, `edit`, `remove`, `sort`,
-`filter`, `advancedFilter`, `grip`, `save`, `revert` and `cancel`. Each SVG relies on
-the containing control to supply its accessible name.
+`filter`, `advancedFilter`, `grip`, `save`, `revert` and `cancel`, and `table`
+and `tiles` for switching a collection between a table and tiles. Each SVG
+relies on the containing control to supply its accessible name. See them all,
+with their names, and a working table and tiles switch in
+[Share data between table and tile views](../guide/shared-collection-views.md#switch-views-with-the-table-and-tiles-icons).
 
 Prefer these icons for compact toolbars and repeated row actions. Keep visible
 text for decisions, outcomes and dialog confirmations. Choose Save presentation
@@ -1061,6 +1339,18 @@ for its context rather than treating every Save action alike.
 import { actionIcons } from "@getaster/elements";
 html`<aster-button .icon=${actionIcons.refresh} .label=${"Refresh"}
   .labelled=${false} @click=${refresh}></aster-button>`;
+```
+
+For a view switch, use two toggle buttons in a labelled group, with
+`pressed` on the current view:
+
+```ts
+html`<div role="group" aria-label="View">
+  <aster-button .icon=${actionIcons.table} .label=${"Table"} .labelled=${false}
+    .pressed=${view === "table"} @click=${() => show("table")}></aster-button>
+  <aster-button .icon=${actionIcons.tiles} .label=${"Tiles"} .labelled=${false}
+    .pressed=${view === "tiles"} @click=${() => show("tiles")}></aster-button>
+</div>`;
 ```
 
 Button's `label` remains its accessible name and hover text when `labelled` is

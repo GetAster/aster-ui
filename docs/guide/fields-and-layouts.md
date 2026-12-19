@@ -271,8 +271,12 @@ example's source includes these handlers directly; replace the simulated
 provider with your authorized service or data-layer adapter.
 
 Use `navigationVisible=false` when supplying a toolbar around the hierarchy.
-`motion="slide"` enables a short directional entry transition; the default is
-`none`, and reduced-motion preferences disable it automatically. Neither option
+`entry="slide"` enables a short directional entry transition; the default is
+`none`. It plays only where motion is on: not under reduced motion, the app's
+or session's switch, an off composition appearance, or a `motion` of `off` on
+the hierarchy or an ancestor. The hierarchy's `motion` takes the shared
+`inherit`, `off` and `on`; the older `motion="slide"` and `motion="none"` still
+set `entry`. Neither option
 handles routing or grants access to files. The example does not read local files.
 
 Folders-only mode demonstrates eligibility separately from existing selection:

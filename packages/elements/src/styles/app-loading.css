@@ -6,6 +6,7 @@
   .aster-app-loading {
     box-sizing: border-box; min-block-size: var(--aster-app-loading-min-size, 100dvh); display: grid; place-content: center; justify-items: center;
     gap: 20px; padding: var(--aster-pad, 16px); color: var(--aster-text-2); text-align: center;
+    /* motion: exempt. The screen paints before any module loads and without base.css, so it follows the OS setting itself. */
     animation: aster-app-loading-in 300ms ease-out var(--aster-app-loading-delay, 250ms) both;
   }
   .aster-app-loading p { margin: 0; }
@@ -13,6 +14,7 @@
   /* Each part enters from its own --aster-app-loading-from transform, in --aster-app-loading-step order, holds, then fades. */
   .aster-app-loading-part {
     transform-box: fill-box; transform-origin: center;
+    /* motion: exempt. As above. */
     animation: aster-app-loading-part var(--aster-app-loading-cycle, 2.4s) cubic-bezier(.2, .7, .2, 1)
       calc(var(--aster-app-loading-step, 0) * var(--aster-app-loading-stagger, 120ms)) infinite both;
   }
@@ -23,10 +25,15 @@
     92%, 100% { opacity: 0; transform: none; }
   }
   @keyframes aster-app-loading-pulse { 50% { opacity: .55; } }
+  /* Under reduced motion, or a page that turned motion off, the mark pulses instead. */
   @media (prefers-reduced-motion: reduce) {
     .aster-app-loading-part { animation: none; }
+    /* motion: exempt. The pulse is the reduced form. */
     .aster-app-loading-mark { animation: aster-app-loading-pulse 2s ease-in-out infinite; }
   }
+  :root[data-motion=off] .aster-app-loading-part { animation: none; }
+  /* motion: exempt. As above. */
+  :root[data-motion=off] .aster-app-loading-mark { animation: aster-app-loading-pulse 2s ease-in-out infinite; }
   /* A host that cannot start sets data-failed: the mark stops, the waiting text gives way to
      .aster-app-loading-failure, and the .aster-app-loading-retry button appears. Both are page
      markup, so a failure needs no module, and the button is styled here for the same reason. */

@@ -150,8 +150,9 @@ submenus and focus return follow that component's contract. Menu entries and
 
 ## attr:TileGrid.empty
 
-A [[type:View]] shown when the collection reports zero records. Default a
-paragraph saying "No records.". Loading and not-yet-loaded messages are separate.
+A [[type:View]] or plain text shown when the collection reports zero records.
+Default a paragraph saying "No records.". Loading and not-yet-loaded messages
+are separate. In YAML, give text.
 
 ## attr:TileGrid.layout
 
@@ -221,6 +222,13 @@ selected. A failed page supplies a Retry loading tiles button; failed keyboard
 navigation leaves focus at its origin until retry succeeds. A newer navigation,
 query, disconnect or focus leaving the component supersedes delayed focus work.
 Loading uses `aria-busy`; page scrolling does not announce each successful page.
+
+A new query (a sort, a filter, a projection) keeps the last tiles on screen
+until its result arrives, so a quick change shows no page of placeholders.
+While held, the tiles take no clicks, keys or menus, and the grid is busy and
+says it is loading. If the result takes more than 400 ms, a thin bar across the
+top shows that it is still loading. A first page that fails shows the failure
+and the retry button where the tiles were.
 
 DOM drafts must live outside the tile: virtual rows can unmount, and reflow may
 recreate a tile in a different row. Record keys prevent state reuse for a different
@@ -355,6 +363,14 @@ when its key remains loaded. For an unloaded known position use `focusIndex`.
 Both controls publish compatible selection values, so only the connected one
 should publish under a given scope key. Sorting preserves selected membership
 and pick order; filter changes retain the usual membership-checking semantics.
+
+Offer the switch with the `table` and `tiles` [[constant:actionIcons]] as a
+pair of toggle buttons, and make it with [[staticMethod:switchViews]], which
+crossfades the two views around the selected record. A query change made
+inside [[staticMethod:deliberate]] moves the tiles on screen to their new
+places. These are the `switch` and `reorder` effects; nothing moves when
+motion is off, and either can be turned off by itself, for example
+`tiles.motion = { effects: { reorder: "off" } }` (see [[staticMethod:motionAt]]).
 
 
 ## attr:TileGrid.policy

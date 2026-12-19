@@ -217,7 +217,10 @@ export class FieldSelectionModel {
       const top = paths.length === 0;
       const fields = top && source.root
         ? source.root.map((option) => ({ path: option.path, label: option.label ?? this.#resolve(option.path).label, localLabel: option.label ?? this.#resolve(option.path).label }))
-        : type.fields.map((field) => ({ path: [...paths, field.name].join("/"), label: [...labels, field.title ?? field.name].join(" › "), localLabel: field.title ?? field.name }));
+        : type.fields.map((field) => {
+          const local = fieldLabel(type, field);
+          return { path: [...paths, field.name].join("/"), label: [...labels, local].join(" › "), localLabel: local };
+        });
       const rows: FieldSelectionRow[] = [];
       for (const field of inPlaces(fields)) {
         if (!this.#offers(field.path) || (!top && this.#isRoot(field.path))) continue;
@@ -407,4 +410,10 @@ export function fieldPathReachable(schema: Schema, entitySet: string, path: stri
     type = schema.set(navigation.target).type;
   }
   return !!type.field(parts.at(-1)!) && offered(path, { branch: false, collection: false });
+}
+
+/** A field's title, with its name added when another field of the type has the same title. */
+function fieldLabel(type: EntityType, field: EntityType["fields"][number]): string {
+  const title = field.title ?? field.name;
+  return field.title && type.fields.some((other) => other !== field && (other.title ?? other.name) === title) ? `${title} (${field.name})` : title;
 }

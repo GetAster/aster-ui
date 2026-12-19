@@ -2,7 +2,7 @@ import { planCommands, commandTargets } from "./commands.ts";
 import { asSchema, schemaProperty, compatibility, literalSchema, type Schema } from "./schema.ts";
 import type { ReadonlySignal } from "@preact/signals-core";
 import type { Command, Publication } from "@getaster/data";
-import { CompositeRegistry, snapshotContract, type CompositeResolver, type CompositeComponentType, type CompositeContract, type CompositeModelType, type CompositeProperty, type CompositeRenderer } from "./registry.ts";
+import { CompositeRegistry, motionSchema, snapshotContract, type CompositeResolver, type CompositeComponentType, type CompositeContract, type CompositeModelType, type CompositeProperty, type CompositeRenderer } from "./registry.ts";
 import { type CompositeType, type CompositeTypes } from "./contracts.ts";
 import { CompositeError, defineComposite, located, type CompositeDefinition, type CompositeSources } from "./definition.ts";
 import type { TemplateResult } from "lit-html";
@@ -256,6 +256,7 @@ export class CompositeAuthoring<S extends RegistryCatalog> {
         commands: { type: "object", properties: Object.fromEntries(Object.keys(d.commands ?? {}).map(key => [key, commandSchema(key)])), additionalProperties: commandSchema() },
         publish: { type: "object", additionalProperties: object({ ref: publications.length ? { enum: publications } : { not: {} } }, ["ref"]) },
         customize: { type: "object" }, layout: { $ref: "#/$defs/layout" },
+        appearance: object({ motion: { ...motionSchema(["system", "off"], ["on", "off"]), description: "off reduces motion for everything the composite shows; effects set what its components inherit" } }),
       }, ["version", "name", "model", "children", "layout"]);
     });
     return { $schema: "https://json-schema.org/draft/2020-12/schema", title: "Aster workspace", ...(branches.length ? { oneOf: branches } : { not: {} }), $defs: { layout: {

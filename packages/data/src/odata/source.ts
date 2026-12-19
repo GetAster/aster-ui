@@ -6,7 +6,7 @@ import type { Entity, Schema, Value } from "../schema/model.ts";
 import type { KeyValues } from "../store/keys.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { NetworkError, type Method, type ODataRequest, type ODataResponse, type Transport } from "../transport.ts";
-import { errorFromResponse, invalidResponse, ODataError, UnconfirmedWriteError } from "./errors.ts";
+import { accepted, errorFromResponse, invalidResponse, ODataError, UnconfirmedWriteError } from "./errors.ts";
 import { serviceLinks, type ContinuationResolver } from "./links.ts";
 import { control, toRecord } from "./records.ts";
 import {
@@ -72,7 +72,7 @@ export class ODataSource {
 
   static async connect(transport: Transport, options: ODataSourceOptions = {}): Promise<ODataSource> {
     const res = await transport({ method: "GET", url: "$metadata", headers: { accept: "application/json", "odata-maxversion": "4.01" } });
-    if (res.status !== 200) throw errorFromResponse(res.status, res.body);
+    if (res.status !== 200) throw errorFromResponse(res.status, res.body, undefined, res.headers["x-aster-operation-id"]);
     let csdl: unknown;
     try {
       csdl = JSON.parse(res.body);
@@ -275,7 +275,7 @@ export class ODataSource {
       JSON.stringify(parameters), ifMatch(options.ifMatch), options.signal,
     );
     if (res.status === 204) return undefined;
-    if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag);
+    if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"]);
     return this.#parse(res) as ActionResult;
   }
 
@@ -440,7 +440,9 @@ export class ODataSource {
 
   async #send(method: Method, url: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<ODataResponse> {
     const res = await this.#raw(method, url, body, headers, signal);
-    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag);
+    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"]);
+    // Asynchronous processing is never asked for: a 202 is work still pending, never a result.
+    if (res.status === 202) throw accepted(res.headers["x-aster-operation-id"]);
     return res;
   }
 
@@ -504,14 +506,15 @@ function ifMatch(etag: string | undefined): Record<string, string> {
 
 /** The service, or the metadata, needs a version check the client can't make: it holds no version token for the record. */
 function versionRequired(cause?: ODataError): ODataError {
-  const error = new ODataError(428, "VersionRequired", "This record's version is not known, so the change was not saved. Reload the record and try again.", [], undefined, cause?.etag);
+  const error = new ODataError(428, "VersionRequired", "This record's version is not known, so the change was not saved. Reload the record and try again.", [], undefined, cause?.etag,
+    cause ? { reference: cause.reference, notApplied: cause.notApplied } : { notApplied: true });
   if (cause) error.cause = cause;
   return error;
 }
 
 /** 410 and 429/503 get their own types; the rest are ordinary `ODataError`s. */
 function trackedError(res: ODataResponse, resolve: ContinuationResolver): ODataError {
-  const base = errorFromResponse(res.status, res.body, res.headers.etag);
+  const base = errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"]);
   switch (res.status) {
     case 410:
       return new DeltaExpiredError(base.code, base.message, within(resolve, res.headers.location));

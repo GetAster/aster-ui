@@ -66,6 +66,12 @@ them. `ListEditor` and `RuleEditor` never call `save()`: put the list in a
 - With a reason in `readOnlyReason`, the whole editor is text, the reason is
   shown above it, and nothing can be added, removed, reverted or moved; see
   [[attr:ListEditor.readOnlyReason]].
+- A row the person moves, with Alt+↑ or Alt+↓ or by dragging its handle,
+  slides to its new place, and the rows it passes slide the other way.
+  Removing a new row slides the rows after it up. Order, focus and the
+  announcement are the same at once; only the picture moves. This is the
+  `reorder` effect, so it follows the shared motion settings and the
+  editor's own [[attr:AsterElement.motion]].
 
 Each cell is the control [[staticMethod:controlFor]] picks from the field's
 metadata, bound to the row's [[class:EditModel]]; see [[group:fields]].
@@ -227,9 +233,9 @@ listbox.renderRow = (person, key) => html`<b>${person.name}</b> <small>${key}</s
 
 ## attr:Listbox.empty
 
-A template shown inside the list when the collection has loaded and its count is
-0. While the collection is still loading it shows nothing. Default `nothing`.
-Reactive.
+A template or plain text shown inside the list when the collection has loaded
+and its count is 0. While the collection is still loading it shows nothing.
+Default `nothing`. Reactive. In YAML, give text.
 
 ## attr:Listbox.label
 
@@ -379,10 +385,16 @@ marked for removal, named "Move" and the row's name, with
 `aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"`. There are two ways to move a row:
 
 - Drag the handle. A mouse lifts the row after 4 px of vertical movement. A touch
-  or pen lifts it by holding still first, so scrolling still works. A line shows
-  where the row will land among the rows not being removed. Letting go moves it
-  through [[method:ListEdit.move]]. Escape, an interrupted pointer, or a touch
-  let go outside the list leaves the order as it was.
+  or pen lifts it by holding still first, so scrolling still works. A
+  translucent picture of the row follows the pointer up and down, above the
+  finger on touch, while the row stays faint in its place. A line, drawn over
+  the picture, shows where the row will land among the rows not being removed.
+  Letting go moves it through [[method:ListEdit.move]], and the row slides from
+  the picture to its new place. Escape, an interrupted pointer, or a touch let
+  go outside the list leaves the order as it was, and the row returns from the
+  picture. The picture is hidden from assistive technology and holds nothing
+  that can take focus. With motion reduced or off it still follows the pointer,
+  and the row takes its place at once.
 - Alt+Up and Alt+Down on the handle move the row one place. At either end nothing
   happens.
 
@@ -426,6 +438,21 @@ document.body.append(editor);
 
 The [[class:ListEdit]] being edited. Default `undefined`: the element draws
 nothing. Reactive; setting another list replaces the rows at once.
+
+## attr:ListEditor.personal
+
+Server codes whose messages are written for the person, or `"all"`. Default
+`[]`: a row whose deletion failed says what kind of failure it was, such as
+"You don’t have access to delete it.", and the server's text is not shown. It
+says "Couldn’t delete it." only when the service proves the deletion didn't
+apply; otherwise "We couldn’t confirm whether it was deleted. Reload to
+check." For a listed code the row shows the server's message, after
+"Couldn’t delete it: " when the deletion is proven not applied. See
+[[attr:Form.personal]].
+
+```ts
+editor.personal = ["RowLocked"];
+```
 
 ## attr:ListEditor.columns
 
@@ -594,9 +621,9 @@ all editable.
 
 ## attr:ListEditor.empty
 
-A template shown below the table when the list has no rows (a row marked for
-removal still counts as a row). Default `nothing`. It is shown in a read-only
-editor too. Reactive.
+A template or plain text shown below the table when the list has no rows (a row
+marked for removal still counts as a row). Default `nothing`. It is shown in a
+read-only editor too. Reactive. In YAML, give text.
 
 ## object:ListColumn
 
@@ -783,6 +810,21 @@ document.body.append(editor);
 
 A [[class:ListEdit]] of clause rows. Default `undefined`: nothing is drawn.
 Reactive.
+
+## attr:RuleEditor.personal
+
+Server codes whose messages are written for the person, or `"all"`. Default
+`[]`: a row whose deletion failed says what kind of failure it was, such as
+"You don’t have access to delete it.", and the server's text is not shown. It
+says "Couldn’t delete it." only when the service proves the deletion didn't
+apply; otherwise "We couldn’t confirm whether it was deleted. Reload to
+check." For a listed code the row shows the server's message, after
+"Couldn’t delete it: " when the deletion is proven not applied. See
+[[attr:Form.personal]].
+
+```ts
+editor.personal = ["RowLocked"];
+```
 
 ## attr:RuleEditor.category
 

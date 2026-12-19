@@ -44,3 +44,14 @@ export function treeOutdentParents(tree: Tree, key: KeyText): readonly (KeyText 
   }
   return targets;
 }
+
+/** The zero-based level a child of `parent` sits at in the loaded tree. */
+export function treeChildLevel(tree: Tree, parent: KeyText | undefined): number {
+  const seen = new Set<KeyText>();
+  let level = 0;
+  for (let node = parent; node !== undefined && !seen.has(node); node = treeParent(tree, node)) {
+    seen.add(node);
+    level++;
+  }
+  return level;
+}

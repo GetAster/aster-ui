@@ -1,6 +1,8 @@
 import { DataContext, Selection } from "@getaster/data";
 import { effect } from "@preact/signals-core";
 import { html } from "lit-html";
+import { deliberate, switchViews } from "@getaster/elements";
+import { coordinatedSwitch } from "./view-switch.js";
 import { createMockService } from "@getaster/mock";
 
 export async function mountPagedTiles(metadata) {
@@ -59,48 +61,57 @@ export async function mountPagedTiles(metadata) {
   const scrollPositions = new Map();
   const current = () => mode === "tiles" ? grid : table;
   const scroller = (element) => element.querySelector(element === grid ? ".aster-tile-grid" : ".aster-grid-scroll");
+  const buttons = { table: document.querySelector("#fleet-table-view"), tiles: document.querySelector("#fleet-tiles-view") };
+  const showMode = () => { for (const [name, button] of Object.entries(buttons)) button.pressed = name === mode; };
+  // ?switch=coordinated tries an experimental variant that also moves the device names.
+  const change = new URLSearchParams(location.search).get("switch") === "coordinated" ? coordinatedSwitch : switchViews;
+  // The selected record that anchors the change: the focused one if it is selected, else the latest pick on screen.
+  const anchorOf = (view) => {
+    const picks = grid.selection.keys.peek();
+    if (picks.includes(view.activeKey)) return view.activeKey;
+    return [...picks].reverse().find((key) => view.querySelector(`[data-key="${CSS.escape(key)}"]`));
+  };
+  // Stays enabled while switching: a newer request supersedes an older one, so rapid switching settles on the last choice.
   async function switchView(next) {
     const request = ++switchRequest;
-    const control = document.querySelector("#fleet-view");
-    control.disabled = true;
-    try {
-      if (next === mode) return true;
-      if (mode === "table" && !(await table.finishEditing())) {
-        if (request === switchRequest) document.querySelector("#fleet-view").value = mode;
-        return false;
-      }
-      if (request !== switchRequest) return false;
-      const previous = current();
-      const key = previous.activeKey;
-      scrollPositions.set(mode, { query: collection.query, top: scroller(previous)?.scrollTop ?? 0 });
-      previous.remove();
-      mode = next;
-      const target = current();
-      document.querySelector("#fleet-out").append(target);
-      document.querySelector("#fleet-view").value = mode;
-      await new Promise(requestAnimationFrame);
-      if (request !== switchRequest || !target.isConnected) return false;
-      const saved = scrollPositions.get(mode);
-      if (saved?.query === collection.query && scroller(target)) scroller(target).scrollTop = saved.top;
-      if (key && collection.keys.value.includes(key)) {
-        if (mode === "table") await table.focusKey(key);
-        else grid.focusTile(key);
-      } else target.focus();
-      return true;
-    } finally {
-      if (request === switchRequest) control.disabled = false;
+    if (next === mode) { showMode(); return true; }
+    if (mode === "table" && !(await table.finishEditing())) {
+      if (request === switchRequest) showMode();
+      return false;
     }
+    if (request !== switchRequest) return false;
+    const previous = current();
+    const key = previous.activeKey;
+    scrollPositions.set(mode, { query: collection.query, top: scroller(previous)?.scrollTop ?? 0 });
+    const motion = change(previous, { anchor: anchorOf(previous) });
+    mode = next;
+    showMode();
+    const target = current();
+    document.querySelector("#fleet-out").append(target);
+    await new Promise(requestAnimationFrame);
+    if (request !== switchRequest || !target.isConnected) return false;
+    const saved = scrollPositions.get(mode);
+    if (saved?.query === collection.query && scroller(target)) scroller(target).scrollTop = saved.top;
+    if (key && collection.keys.value.includes(key)) {
+      if (mode === "table") await table.focusKey(key);
+      else grid.focusTile(key);
+    } else target.focus();
+    if (request === switchRequest) motion.into(target);
+    return true;
   }
-  document.querySelector("#fleet-view").disabled = false;
-  document.querySelector("#fleet-view").addEventListener("change", (e) => void switchView(e.detail));
+  for (const [name, button] of Object.entries(buttons)) {
+    button.disabled = false;
+    button.addEventListener("click", () => void switchView(name));
+  }
   document.querySelector("#fleet-online").disabled = false;
   document.querySelector("#fleet-online").addEventListener("change", (e) => {
     const { filter, ...query } = collection.query;
-    collection.setQuery({ ...query, ...(e.currentTarget.checked ? { filter: { op: "eq", field: "online", value: true } } : {}) });
+    const online = e.currentTarget.checked;
+    deliberate(() => collection.setQuery({ ...query, ...(online ? { filter: { op: "eq", field: "online", value: true } } : {}) }));
   });
   document.querySelector("#fleet-sort").disabled = false;
   document.querySelector("#fleet-sort").addEventListener("click", () => {
-    collection.setQuery({ ...collection.query, orderBy: (collection.query.orderBy ?? [{ field: "id" }]).map((sort) => ({ ...sort, descending: !sort.descending })) });
+    deliberate(() => collection.setQuery({ ...collection.query, orderBy: (collection.query.orderBy ?? [{ field: "id" }]).map((sort) => ({ ...sort, descending: !sort.descending })) }));
   });
   document.querySelector("#fleet-count").addEventListener("change", (e) => {
     countMode = e.detail;

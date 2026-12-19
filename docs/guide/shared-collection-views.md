@@ -43,9 +43,61 @@ Changing selection does not silently replace an open draft: the editor keeps the
 
 For inline grid editing, call `table.finishEditing()` before removing the table and honour a refused or failed save. This example uses a separate form and does not enable inline grid editing.
 
+## Switch views with the Table and Tiles icons
+
+Offer the switch as two icon toggle buttons in a group named "View". Each
+button's `label` is its accessible name and its tooltip, and `pressed` marks
+the current view. The buttons keep their size whichever view is showing, so
+the toolbar around them never shifts.
+
+```embed
+src: ../playground/action-icons.html?embedded=1
+title: The table and tiles icons as a view switch, and every action icon with its name
+```
+
+```ts
+import { actionIcons } from "@getaster/elements";
+
+tableButton.icon = actionIcons.table;
+tableButton.label = "Table";
+tableButton.labelled = false;
+tableButton.pressed = view === "table";
+tilesButton.icon = actionIcons.tiles;
+tilesButton.label = "Tiles";
+tilesButton.labelled = false;
+tilesButton.pressed = view === "tiles";
+```
+
+Replace the outgoing view through
+[switchViews](../reference/#staticMethod:switchViews), so the two views
+crossfade around the selected record, which stays still. Commit the switch,
+focus and selection first, then call `into`:
+
+```ts
+import { switchViews } from "@getaster/elements";
+
+const change = switchViews(previous, { anchor: selection.keys.value.at(-1) });
+outlet.append(next);
+await table.focusKey(activeKey);
+change.into(next);
+```
+
+Wrap the app's own query changes, such as an "Online only" check, in
+[deliberate](../reference/#staticMethod:deliberate) so the tiles move to
+their new places. Neither plays when motion is reduced, and neither delays
+the change, focus or selection. Each is an effect, `switch` and `reorder`,
+that an app or one component can turn off by itself, in TypeScript or YAML
+(see [Effects](../reference/#staticMethod:motionAt)):
+
+```ts
+tiles.motion = { effects: { reorder: "off" } };
+```
+
+See [actionIcons](../reference/#constant:actionIcons).
+
 ## Separate presentation from membership
 
-The platform and name controls change the collection’s query. Tile size changes CSS variables. A view switch replaces the mounted collection control while retaining the collection and selection objects. The example does not retain the old scroll position or active-cell focus when switching; those are separate view-state policies.
+The platform and name controls change the collection’s query. Tile size changes CSS variables. A view switch replaces the mounted collection control while retaining the collection and selection objects. The example keeps each view’s scroll position while the query is unchanged and moves focus to the active record when it is loaded in the other view; those are the example’s own view-state policies.
 
 ## Inspect and reuse the source
 

@@ -71,18 +71,21 @@ export const PAIRS: readonly (readonly [string, string, number])[] = [
   ["toast-error", "toast-bg", 3],
 ];
 
-/** The first `@layer aster.identity` block, so base and element rules in a composed sheet are ignored. */
+/** Every `@layer aster.identity` block, so base and element rules in a composed sheet are ignored. */
 function identityLayer(css: string): string {
   const text = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const start = /@layer\s+aster\.identity\s*\{/.exec(text)?.index;
-  if (start === undefined) return text;
-  const open = text.indexOf("{", start);
-  let depth = 0;
-  for (let i = open; i < text.length; i++) {
-    if (text[i] === "{") depth++;
-    else if (text[i] === "}" && --depth === 0) return text.slice(open + 1, i);
+  const blocks: string[] = [];
+  for (const match of text.matchAll(/@layer\s+aster\.identity\s*\{/g)) {
+    const open = text.indexOf("{", match.index);
+    let depth = 0;
+    let end = text.length;
+    for (let i = open; i < text.length; i++) {
+      if (text[i] === "{") depth++;
+      else if (text[i] === "}" && --depth === 0) { end = i; break; }
+    }
+    blocks.push(text.slice(open + 1, end));
   }
-  return text.slice(open + 1);
+  return blocks.length ? blocks.join("\n") : text;
 }
 
 /** The identities a theme file defines, from its `:root` rules. */
@@ -91,7 +94,8 @@ export function identities(css: string): Identity[] {
   const found = new Map<string, { light: Map<string, string>; dark: Map<string, string> }>();
   for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const selector = m[1]!.trim();
-    if (selector.startsWith("@") || !selector.includes(":root")) continue;
+    // The motion factor's absolute off applies to every element (`:root *`); it is not an identity.
+    if (selector.startsWith("@") || !selector.includes(":root") || selector.includes("*")) continue;
     const name = /\[data-identity="([^"]+)"\]/.exec(selector)?.[1] ?? "";
     const dark = /\[data-scheme="dark"\]/.test(selector);
     let entry = found.get(name);

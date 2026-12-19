@@ -202,7 +202,8 @@ function instantKey(v: Value, field: Field): readonly [number, number] {
       daysFromCivil(Number(m[1]), Number(m[2]), Number(m[3])) * 86400 +
       Number(m[4]) * 3600 +
       Number(m[5]) * 60 +
-      Number(m[6] ?? 0) -
+      // A leap second (:60) folds into :59, as the engine stores it.
+      Math.min(Number(m[6] ?? 0), 59) -
       offset;
     return [secs, nanos(m[7])] as const;
   });

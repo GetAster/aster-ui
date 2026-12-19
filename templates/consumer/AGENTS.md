@@ -4,6 +4,10 @@ This application is built with Aster UI. Read the `aster-ui` skill before
 changing a screen; `bun install` places it in `.claude/skills/aster-ui` and
 `.agents/skills/aster-ui`.
 
+- Before adding a new feature or capability, search the Showcase examples for
+  prior art by the task the user wants to accomplish: the Working examples in
+  https://ui.getaster.now/llms.txt. Inspect the closest one, check what the
+  installed version supports, and reuse the framework behaviour where it fits.
 - Every screen reads its records through the `DataContext`, including mockups
   and prototypes. Add data to the mock's metadata and seed in `src/mock.ts`;
   never put records into an element or write a static table.

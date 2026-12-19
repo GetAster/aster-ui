@@ -178,6 +178,21 @@ locally until the refresh it starts has been applied. While it is true the rows
 may be out of date. A refresh that fails leaves it `true` and sets
 [[attr:Collection.error]].
 
+## attr:Collection.deliberateChange
+
+Signal: the query change made inside [[staticMethod:deliberate]] that is
+waiting for its own result, or `undefined`. `ready` turns `true` in the
+same update that publishes that result to [[attr:Collection.keys]]. It goes
+back to `undefined` when a newer load starts (another query change or a
+refresh), the load is aborted or fails, 400 ms pass first, or a view calls
+[[method:Collection.takeDeliberate]]. Views that animate deliberate changes
+read it; applications use [[staticMethod:deliberate]] instead.
+
+## method:Collection.takeDeliberate
+
+For views: the deliberate change `id` has been shown, so it is no longer
+pending. Ignored when `id` isn't the current one.
+
 ## attr:Collection.complete
 
 Computed signal, `true` when [[attr:Collection.counted]] is true and every
@@ -330,6 +345,46 @@ this one has them loaded. Otherwise:
 
 Returns nothing and never throws; a refresh that fails is kept in `error`.
 
+## staticMethod:deliberate
+
+Marks the query changes `change` makes as asked for by a person, so a view
+showing the collection may animate from the old arrangement to the result.
+[[class:TileGrid]] moves the tiles on screen to their new places and fades in
+the ones that arrive; [[class:Grid]] slides nearby rows or crossfades a
+wholesale change. Wrap the changes your app makes in response to a person:
+
+```ts
+import { deliberate } from "@getaster/data";
+
+onlineOnly.addEventListener("change", () => deliberate(() => devices.setQuery({ ...devices.query, filter })));
+```
+
+Only the render of that change's own result can animate. A refresh, a live
+update or another collection that renders first shows without motion. The
+mark is dropped, and the result appears without motion, when a newer load
+starts, the load is aborted or fails, or 400 ms pass before the result
+arrives. Initial loads, refreshes and live updates are never deliberate.
+Returns what `change` returns. `@getaster/elements` re-exports it.
+
+## staticMethod:isDeliberate
+
+Whether the code running now is inside [[staticMethod:deliberate]]. For
+components that decide whether a change they are handed was asked for by a
+person, as [[class:Grid]] does when its `view` is set.
+
+```ts
+import { isDeliberate } from "@getaster/data";
+
+set order(value) { if (isDeliberate()) this.#rememberPlaces(); this.#order = value; }
+```
+
+## object:DeliberateChange
+
+What [[attr:Collection.deliberateChange]] holds.
+
+- `id`: the load the change started.
+- `ready`: that load's result is in [[attr:Collection.keys]].
+
 ## object:CollectionOptions
 
 The options of [[method:DataContext.collection]]. All optional.
@@ -348,8 +403,16 @@ back and forth, and don't set it below the number of pages one view can show.
 ## attr:CollectionOptions.now
 
 `() => number`, epoch milliseconds: the clock that [[object:RelativeDate]]s
-in the filter resolve against at each fetch and each local placement.
+in the filter resolve against. They resolve once when the query is set,
+refreshed or reloaded, and that value serves every page and local placement
+until the next, so paging past midnight never changes which records belong.
 [[method:DataContext.collection]] fills it with the context's clock; `Date.now`
+otherwise.
+
+## attr:CollectionOptions.dayZone
+
+Where relative dates in the filter count days, as [[attr:DataContext.dayZone]].
+[[method:DataContext.collection]] fills it with the context's; `"UTC"`
 otherwise.
 
 ## attr:CollectionOptions.exactCount
@@ -1092,6 +1155,9 @@ annotations. Decimal and Int64 remain exact strings; null remains null. An
 annotation conflicting with the declared type rejects the whole page before any
 canonical records are stored. Decimal, Int64, Duration and DateTimeOffset computed
 non-null values require response annotations. Null values may omit them.
+
+To show the names of related records in one column with Aster WebData's
+`AsterData.concat`, see [List related names in a grid column](../guide/related-names.md).
 
 `NavigatorOccurrence.compute` uses the same descriptors; aliases belong only to
 that occurrence. Its `fields`, `filter` and `orderBy` may refer to its own aliases.

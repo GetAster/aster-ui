@@ -2,6 +2,7 @@ import { computed, effect, signal, untracked, type ReadonlySignal, type Signal }
 import type { PageScope } from "@getaster/data";
 import { nothing, render, type TemplateResult } from "lit-html";
 import { repeat } from "lit-html/directives/repeat.js";
+import { cancelMotion, motionAt, motionFault, settleMotion, writeMotion, type MotionOptions, type MotionSetting } from "../motion.ts";
 
 export type View = TemplateResult | typeof nothing;
 
@@ -37,8 +38,25 @@ export abstract class AsterElement extends HTMLElement {
   #queued = false;
   #view: ReadonlySignal<View> | undefined;
   readonly #cleanups: (() => void)[] = [];
+  #motion: MotionSetting | MotionOptions = "inherit";
 
   protected abstract render(): View;
+
+  /**
+   * Motion for this element and everything inside it: `"inherit"` follows
+   * the nearest ancestor, `"off"` stops it, and `"on"` restores it below an
+   * ancestor's `"off"`. `{ enabled, effects }` also turns single effects
+   * off or back on for the subtree. The operating system's reduced-motion
+   * setting and the app's and session's off switches always win.
+   */
+  get motion(): MotionSetting | MotionOptions { return this.#motion; }
+  set motion(value: MotionSetting | MotionOptions) {
+    const fault = motionFault(value);
+    if (fault !== undefined) throw new TypeError(`${this.localName}.motion${fault && `.${fault}`}: expected inherit, off or on, or { enabled, effects: { reorder, switch } } with those values`);
+    this.#motion = typeof value === "string" ? value : Object.freeze({ ...value, ...(value.effects ? { effects: Object.freeze({ ...value.effects }) } : {}) });
+    writeMotion(this, value);
+    if (motionAt(this) === "off") settleMotion(this);
+  }
 
   /** Runs after each commit; geometry reads belong here. */
   protected updated(): void {}
@@ -63,6 +81,7 @@ export abstract class AsterElement extends HTMLElement {
   disconnectedCallback(): void {
     this.#dispose?.();
     this.#dispose = undefined;
+    cancelMotion(this);
     for (const cleanup of this.#cleanups.splice(0)) cleanup();
   }
 

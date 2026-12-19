@@ -24,6 +24,14 @@ export interface ToastOptions {
   readonly duration?: number | null;
   /** A determinate bar, 0 to 1. */
   readonly progress?: number;
+  /**
+   * When something happens on its own, in `Date.now()` milliseconds, such as
+   * a held message being sent. A thin bar shrinks towards it from the real
+   * time, and reads as the seconds left. Pausing the toaster delays only its
+   * dismissal, never the deadline; the caller dismisses the toast once the
+   * deadline passes.
+   */
+  readonly deadline?: number;
   /** Reuse a showing toast with the same message and variant. */
   readonly dedupe?: boolean;
   /** Called once with the reason the toast left. */
@@ -166,6 +174,11 @@ export function validateToastDuration(value: unknown, what = "duration"): number
 
 export function validateToastProgress(value: unknown): number {
   if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1) throw new RangeError("progress must be a number from 0 to 1");
+  return value;
+}
+
+export function validateToastDeadline(value: unknown): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) throw new TypeError("deadline must be a time in milliseconds");
   return value;
 }
 

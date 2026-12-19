@@ -8,10 +8,12 @@ const bulbIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.6 1
 type Text = (label: string, params?: Record<string, string>) => string;
 const english: Text = (label, params) => label.replace(/\{(\w+)\}/g, (key, name) => params?.[name] ?? key);
 
-export function themeSwitch({ theme, menu, select, tab = false, text = english }: {
+export function themeSwitch({ theme, menu, select, motion, tab = false, text = english }: {
   theme: Theme;
   menu: () => Menu | null;
   select: (theme: Theme) => void;
+  /** Offers "Reduce motion" below the themes: a session choice, like Dim. */
+  motion?: { readonly reduced: boolean; readonly select: (reduced: boolean) => void };
   tab?: boolean;
   text?: Text;
 }): View {
@@ -22,6 +24,10 @@ export function themeSwitch({ theme, menu, select, tab = false, text = english }
       kind: "radio", label: item.label, checked: item.id === theme,
       run: () => { select(item.id); target?.close(); },
     }));
+    if (motion) items.push({ kind: "separator" }, {
+      kind: "check", label: text("Reduce motion"), checked: motion.reduced,
+      run: () => { motion.select(!motion.reduced); target?.close(); },
+    });
     target?.openFrom(event.currentTarget as HTMLElement, items, text("Theme"));
   };
   return html`<aster-button class=${tab ? "tabbar-lamp" : "theme-switch"} .tone=${"quiet"} .size=${"sm"}
@@ -41,3 +47,4 @@ export function lampSwitch({ scheme, select, tab = false, text = english }: {
     .label=${text(tab && dim ? "Light" : "Dim")} .pressed=${dim}
     @click=${() => select(dim ? "light" : "dark")}></aster-button>`;
 }
+

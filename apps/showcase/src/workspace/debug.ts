@@ -42,6 +42,8 @@ function explain({ effect, rule, reason, holds, reads, cases, matched, value, ov
  * stand-in, and faults make the next save fail or every write slow. "Why"
  * shows the page rules behind the focused field's state, following focus.
  */
+let live: ReturnType<typeof setInterval> | undefined;
+
 export function debugPanel(setup: AppSetup, toaster: () => Toaster | null) {
   const { mock, model, ctx } = setup;
   const target = (): { id: number; entity: Entity } | undefined => {
@@ -81,6 +83,24 @@ export function debugPanel(setup: AppSetup, toaster: () => Toaster | null) {
         if (!t) return;
         const due = new Date(Date.parse(`${model.today}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
         await external("POST", "Tasks", { projectId: t.id, title: "Check the new figures", due, assigneeId: 2, done: false });
+      },
+    ],
+    [
+      "Live time updates",
+      () => {
+        if (live) {
+          clearInterval(live);
+          live = undefined;
+          toaster()?.show("Live time updates stopped");
+          return;
+        }
+        // Another user keeps changing the hours of entries on screen, as a busy team would.
+        live = setInterval(() => {
+          const rows = [...document.querySelectorAll<HTMLElement>("aster-grid.time-grid .aster-grid-row[data-key]:not([data-placeholder])")];
+          const key = rows[Math.floor(Math.random() * rows.length)]?.dataset.key;
+          if (key) void external("PATCH", `TimeEntries(${String(keyFromText(key)[0])})`, { hours: (Math.round(Math.random() * 15) + 1) / 2 });
+        }, 800);
+        toaster()?.show("Another user now changes the hours of entries on screen");
       },
     ],
     [

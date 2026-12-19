@@ -1,5 +1,5 @@
-import "@getaster/elements";
-import { DataContext, Selection } from "@getaster/data";
+import { switchViews } from "@getaster/elements";
+import { DataContext, Selection, deliberate } from "@getaster/data";
 import { effect, signal } from "@preact/signals-core";
 import { createMockService } from "@getaster/mock";
 
@@ -86,11 +86,20 @@ function syncGrouping(fields = fieldsOf(grid)) {
   scopeControl.disabled = fields.length > 0;
   if (fields.length) scopeControl.value = "query";
 }
+/** The grouped and flat grids swap places; the outgoing one fades out once the incoming one has rows to show. */
 function showGrid(next) {
   if (next === grid) return;
-  grid.remove(); grid = next;
+  const motion = switchViews(grid, { anchor: selection.keys.peek()[0] });
+  grid = next;
   document.querySelector("#out").append(grid);
   active.value = grid;
+  const shown = next;
+  const ready = () => {
+    if (grid !== shown) return;
+    if (shown.querySelector(".aster-grid-row[data-key], .aster-grid-empty, .aster-grid-failure")) motion.into(shown);
+    else requestAnimationFrame(ready);
+  };
+  requestAnimationFrame(ready);
 }
 effect(() => {
   const current = active.value;
@@ -117,7 +126,7 @@ groupingControl.addEventListener("change", async (e) => {
   if (value) {
     showGrid(grouped);
     const fields = value.split(",");
-    grouped.view = { ...grouped.view, groupBy: fields.length === 1 ? fields[0] : fields };
+    deliberate(() => { grouped.view = { ...grouped.view, groupBy: fields.length === 1 ? fields[0] : fields }; });
   } else {
     const { groupBy, ...flat } = grouped.view;
     grouped.view = flat;
@@ -129,8 +138,26 @@ groupingControl.addEventListener("change", async (e) => {
 onlineControl.addEventListener("change", (e) => {
   const filter = e.currentTarget.checked ? { op: "eq", field: "online", value: true } : undefined;
   const { filter: previous, ...query } = collection.query;
-  collection.setQuery({ ...query, ...(filter ? { filter } : {}) });
-  grouped.base = filter;
+  deliberate(() => {
+    collection.setQuery({ ...query, ...(filter ? { filter } : {}) });
+    grouped.base = filter;
+  });
+});
+// Another user changes the cost of devices on screen; their writes reach the store as a realtime channel would.
+mock.onChange((change) => { if (change.external) void ctx.reload(change.set, `[${change.key}]`, "external").catch(() => {}); });
+const liveControl = document.querySelector("#live");
+liveControl.label = "Live updates";
+liveControl.labelled = true;
+liveControl.labelPosition = "end";
+let live;
+liveControl.addEventListener("change", (e) => {
+  clearInterval(live);
+  live = e.currentTarget.checked ? setInterval(() => {
+    const rows = [...grid.querySelectorAll(".aster-grid-row[data-key]:not([data-placeholder]):not(.aster-grid-group)")];
+    const id = rows[Math.floor(Math.random() * rows.length)]?.dataset.key?.slice(1, -1);
+    if (id) void mock.external({ method: "PATCH", url: `Devices(${id})`, headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cost: (Math.round(Math.random() * 4000) / 100).toFixed(2) }) });
+  }, 900) : undefined;
 });
 document.querySelector("#change").addEventListener("click", async () => {
   try { await ctx.reload("Devices", "[1]"); await ctx.update("Devices", "[1]", { cost: "20.20" }); status.textContent = "First device cost updated."; }

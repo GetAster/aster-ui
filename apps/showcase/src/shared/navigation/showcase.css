@@ -11,7 +11,7 @@ main a { color:var(--aster-accent); text-underline-offset:4px; }
 .showcase-grouping aster-choice { width: min(17rem, 65vw); }
 /* Match the canvas to the page, including browser rubber-band overscroll. */
 html, body { background:var(--showcase-canvas, var(--aster-surface)); }
-body { transition:color 300ms ease; }
+body { transition:color calc(300ms * var(--aster-motion) * var(--aster-motion-page)) ease; }
 html:has(.mail-intro) { --showcase-canvas:var(--aster-sunk); }
 @media (max-width: 720px), (pointer: coarse) and (max-width: 1024px) {
   .showcase-nav-links { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; }
@@ -21,7 +21,7 @@ html:has(.mail-intro) { --showcase-canvas:var(--aster-sunk); }
 }
 
 html[data-embedded] body { height:auto; min-height:0!important; padding:20px; }
-html[data-embedded] .showcase-appearance:has(#scheme) { display:none; }
+html[data-embedded] .showcase-appearance:has(#scheme), html[data-embedded] .showcase-motion { display:none; }
 html[data-embedded] main > p:last-child:has(a[href="./"]) { display:none; }
 html[data-embedded][data-demo="windows"] body { min-height:820px!important; }
 @media(max-width:600px) { html[data-embedded] body { padding:12px; } }

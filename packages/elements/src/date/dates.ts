@@ -130,12 +130,15 @@ export function monthWeeks(value: string, weekStart = 1): string[][] {
 
 let now = () => Date.now();
 
-/** Sets where "today" comes from: an app with its own clock (frozen in tests) passes it here. */
+/** Sets where "today" comes from without a data context: an app with its own clock (frozen in tests) passes it here. */
 export function setClock(clock: () => number): void {
   now = clock;
 }
 
-/** Today as `YYYY-MM-DD`, in UTC like the dates themselves. */
-export function today(): string {
-  return new Date(now()).toISOString().slice(0, 10);
+/**
+ * Today as `YYYY-MM-DD`: in the context's day zone when there is a context,
+ * the same day its relative dates mean, otherwise in UTC by `setClock`.
+ */
+export function today(ctx?: { readonly dayChanged: { readonly value: string } }): string {
+  return ctx ? ctx.dayChanged.value : new Date(now()).toISOString().slice(0, 10);
 }

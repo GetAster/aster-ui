@@ -58,6 +58,13 @@ an integration failure. Transport or normal service errors remain separate.
 Machine-readable AuthenticationFailure. An individual caller AbortSignal keeps
 its own cancellation reason instead of being wrapped as AuthenticationError.
 
+## attr:AuthenticationError.status
+
+The status of the challenge this request itself received, such as `401`, or
+`undefined` when it was stopped without one: it never reached the service, or
+it waited on another request's recovery. A write whose error has status 401
+reports [[object:WriteOutcome]] `applied: "no"`.
+
 ## type:AuthenticationFailure
 
 `cancelled`, `timeout`, `failed`, `identity-changed`, `retry-limit`,

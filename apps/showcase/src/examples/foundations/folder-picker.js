@@ -125,7 +125,7 @@ export function createFolderPicker(host) {
         <aster-breadcrumbs .label=${"Folder location"} .maxVisible=${4} .items=${current.map(id => ({ id, label: nodes.get(id).name, activate: () => navigate(ancestorIds(id)) }))}></aster-breadcrumbs>
         <aster-progress-status .busy=${busy} .reserveSpace=${true} .pendingText=${"Opening folder…"} .completeText=${"Folder opened"}></aster-progress-status>
         ${error ? html`<div class="folder-load-error" role="alert"><p>${error}</p><aster-button .label=${"Retry opening folder"} @click=${() => navigate(failedRequest.path, failedRequest.mode)}></aster-button></div>` : nothing}
-        <aster-contextual-hierarchy .navigationVisible=${false} .motion=${"slide"}></aster-contextual-hierarchy>
+        <aster-contextual-hierarchy .navigationVisible=${false} .entry=${"slide"}></aster-contextual-hierarchy>
       </div>
       <aside class="folder-selection" aria-labelledby="folder-selection-heading">
         <h3 id="folder-selection-heading">Selected sources <span>${selected.size}</span></h3>

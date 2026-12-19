@@ -4,7 +4,7 @@
       "aster-accordion",
       "aster-section"
     ],
-    "budget": 14000
+    "budget": 15000
   },
   "bound-field": {
     "tags": [],
@@ -46,7 +46,7 @@
     "tags": [
       "aster-choice"
     ],
-    "budget": 14000
+    "budget": 20000
   },
   "command-bar": {
     "tags": [
@@ -87,7 +87,7 @@
     "tags": [
       "aster-dialog"
     ],
-    "budget": 15000
+    "budget": 17700
   },
   "disclosure": {
     "tags": [
@@ -106,7 +106,7 @@
       "aster-choice",
       "aster-field-selection"
     ],
-    "budget": 22500
+    "budget": 27500
   },
   "filter-builder": {
     "tags": [
@@ -123,6 +123,7 @@
       "aster-form",
       "aster-number-field",
       "aster-picker",
+      "aster-problems",
       "aster-radio-group",
       "aster-section",
       "aster-select",
@@ -131,7 +132,7 @@
       "aster-tooltip",
       "aster-tree-picker"
     ],
-    "budget": 66500
+    "budget": 69000
   },
   "grid": {
     "tags": [
@@ -158,7 +159,7 @@
       "aster-tree-navigator",
       "aster-tree-picker"
     ],
-    "budget": 136000
+    "budget": 136600
   },
   "list-editor": {
     "tags": [
@@ -176,7 +177,7 @@
       "aster-tooltip",
       "aster-tree-picker"
     ],
-    "budget": 68000
+    "budget": 68500
   },
   "listbox": {
     "tags": [
@@ -213,6 +214,12 @@
     ],
     "budget": 43000
   },
+  "problems": {
+    "tags": [
+      "aster-problems"
+    ],
+    "budget": 14000
+  },
   "progress-status": {
     "tags": [
       "aster-progress-status"
@@ -247,7 +254,7 @@
     "tags": [
       "aster-section"
     ],
-    "budget": 12500
+    "budget": 13500
   },
   "select": {
     "tags": [
@@ -302,6 +309,12 @@
     ],
     "budget": 14500
   },
+  "steps": {
+    "tags": [
+      "aster-steps"
+    ],
+    "budget": 11500
+  },
   "switch": {
     "tags": [
       "aster-switch"
@@ -320,7 +333,7 @@
       "aster-menu",
       "aster-tile-grid"
     ],
-    "budget": 22500
+    "budget": 23000
   },
   "toaster": {
     "tags": [
@@ -351,7 +364,7 @@
     "tags": [
       "aster-window"
     ],
-    "budget": 18500
+    "budget": 20000
   },
   "workspace": {
     "tags": [],

@@ -1,3 +1,5 @@
+/* The layer order every Aster sheet restates, so whichever loads first fixes it. */
+@layer aster.identity, aster.base, aster.elements, app;
 @import "./field-selection.css";
 @import "./app-loading.css";
 /* These variables are read only on their owning elements. */
@@ -84,17 +86,20 @@
     border-radius: 2px; background: var(--aster-indicator);
     box-shadow: 0 0 0 .5px oklch(from var(--aster-indicator) l c h / .3), 1px 0 6px oklch(from var(--aster-indicator) l c h / .35);
     opacity: var(--caret-opacity, 0); pointer-events: none; z-index: 1;
-    transition: top var(--aster-t-caret) var(--aster-ease), height var(--aster-t-caret) var(--aster-ease), opacity 120ms;
+    transition: top calc(var(--aster-t-caret) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), height calc(var(--aster-t-caret) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), opacity calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   aster-caret-group:not([axis="x"]) > .aster-caret { inset-inline-start: 0; }
   aster-caret-group[axis="x"] > .aster-caret {
     top: auto; bottom: -1px; left: var(--caret-pos, 0px); /* physical: offsetLeft measures from the left edge */
     width: var(--caret-size, 0px); height: 2px;
-    transition: left var(--aster-t-caret) var(--aster-ease), width var(--aster-t-caret) var(--aster-ease), opacity 120ms;
+    transition: left calc(var(--aster-t-caret) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), width calc(var(--aster-t-caret) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), opacity calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-caret[data-instant] { transition: none; }
   /* Forced colours replace backgrounds; the caret keeps the system highlight. */
-  @media (forced-colors: active) { .aster-caret { forced-color-adjust: none; background: Highlight; box-shadow: none; } }
+  @media (forced-colors: active) {
+  .aster-problem-count { border: 1px solid CanvasText; background: Canvas; color: CanvasText; }
+  .aster-step[data-state="current"] .aster-step-marker { border: 2px solid Highlight; background: Highlight; color: HighlightText; }
+ .aster-caret { forced-color-adjust: none; background: Highlight; box-shadow: none; } }
 
   /* ── nav ── */
   .aster-nav { display: grid; gap: 1px; }
@@ -103,7 +108,7 @@
     position: relative; display: flex; align-items: center; gap: 9px; width: 100%;
     padding: calc(var(--aster-row-y) - 1px) 8px; padding-inline-start: 12px; border-radius: var(--aster-r-ctl);
     color: var(--aster-text-2); text-align: start; user-select: none;
-    transition: color var(--aster-t-micro), background var(--aster-t-micro);
+    transition: color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-nav-item:hover { color: var(--aster-text); background: oklch(from var(--aster-text) l c h / .04); }
   .aster-nav-item[aria-current="page"], .aster-nav-item[aria-current="true"] { color: var(--aster-text); font-weight: var(--aster-weight-strong); }
@@ -145,13 +150,33 @@
   .aster-tab-close:hover, .aster-tabs-scroll:hover { background: var(--aster-sunk); color: var(--aster-text); }
   .aster-tabs-scroll[hidden], aster-tabs > [role="tabpanel"][hidden] { display: none; }
   aster-tabs > [role="tabpanel"] { padding-block: 16px; }
+  /* A count of problems after a tab or step label. */
+  .aster-problem-count { display: inline-grid; place-items: center; min-inline-size: 18px; block-size: 18px; margin-inline-start: 6px; padding-inline: 5px; border-radius: 9px; background: color-mix(in oklch, var(--aster-negative) 16%, transparent); color: var(--aster-negative); font-size: 11px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; vertical-align: 1px; }
+
+  /* ── steps ── */
+  aster-steps { display: block; min-inline-size: 0; }
+  .aster-steps { display: flex; flex-wrap: wrap; gap: 4px 2px; margin: 0; padding: 0; list-style: none; counter-reset: none; }
+  .aster-step { display: flex; align-items: center; min-inline-size: 0; }
+  .aster-step:not(:last-child)::after { content: ""; inline-size: 16px; block-size: 1px; margin-inline: 2px; background: var(--aster-rule); flex: none; }
+  .aster-step > button { display: inline-flex; align-items: center; gap: 8px; min-block-size: 32px; min-inline-size: 0; padding: 2px 10px 2px 4px; border: 0; border-radius: var(--aster-r-ctl); background: none; color: var(--aster-text-2); font: inherit; font-size: var(--aster-type-label); line-height: var(--aster-line-label); cursor: pointer; }
+  .aster-step > button:hover:not(:disabled) { background: var(--aster-sunk); color: var(--aster-text); }
+  .aster-step > button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+  .aster-step > button:disabled { opacity: .5; cursor: default; }
+  .aster-step-marker { display: inline-grid; place-items: center; flex: none; inline-size: 22px; block-size: 22px; border: 1px solid var(--aster-rule); border-radius: 50%; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .aster-step-marker svg { inline-size: 14px; block-size: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .aster-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aster-step[data-state="current"] > button { color: var(--aster-text); font-weight: 600; }
+  .aster-step[data-state="current"] .aster-step-marker { border-color: var(--aster-accent); background: var(--aster-accent); color: var(--aster-on-accent); }
+  .aster-step[data-state="done"] .aster-step-marker { border-color: var(--aster-accent); color: var(--aster-accent); }
+  .aster-step[data-problems] .aster-step-marker { border-color: var(--aster-negative); }
+  @media (pointer: coarse) { .aster-step > button { min-block-size: 44px; } }
   @media (pointer: coarse) {
     .aster-tabs [role="tab"], .aster-tab-close, .aster-tabs-scroll { min-width: 44px; min-height: 44px; }
   }
   .aster-tabs { display: flex; gap: 18px; }
   .aster-tabs [role="tab"] {
     padding: calc(var(--aster-row-y) + 1px) 5px calc(var(--aster-row-y) + 3px); margin-inline: -5px; border-radius: var(--aster-r-ctl);
-    color: var(--aster-text-3); font-weight: 520; transition: color var(--aster-t-micro);
+    color: var(--aster-text-3); font-weight: 520; transition: color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-tabs [role="tab"]:hover { color: var(--aster-text-2); }
   .aster-tabs [role="tab"][aria-selected="true"] { color: var(--aster-text); }
@@ -166,7 +191,7 @@
     height: calc(var(--aster-ctl) - 2px); padding: 0 11px; border-radius: var(--aster-r-ctl);
     background: var(--aster-surface); box-shadow: var(--aster-e1);
     font-weight: var(--aster-weight-strong); white-space: nowrap;
-    transition: transform var(--aster-t-micro) var(--aster-ease), box-shadow var(--aster-t-micro), background var(--aster-t-micro);
+    transition: transform calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), box-shadow calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-button:hover { box-shadow: var(--aster-e2); }
   .aster-button:active { transform: translate(.5px, 1px); box-shadow: var(--aster-ring); }
@@ -220,7 +245,7 @@
   .aster-button:disabled { opacity: .45; box-shadow: var(--aster-ring); cursor: not-allowed; transform: none; }
   .aster-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
   .aster-label-swap { display: inline-grid; justify-items: center; }
-  .aster-label-swap > * { grid-area: 1 / 1; transition: opacity 120ms; }
+  .aster-label-swap > * { grid-area: 1 / 1; transition: opacity calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-label-swap > [data-off] { visibility: hidden; opacity: 0; }
 
   /* ── field ── */
@@ -230,7 +255,7 @@
     font-size: var(--aster-type-value);
     flex: 1; display: flex; align-items: center; height: var(--aster-ctl); padding: 0 10px; min-width: 0;
     border-radius: var(--aster-r-ctl); background: var(--aster-sunk); box-shadow: var(--aster-well);
-    transition: box-shadow var(--aster-t-micro);
+    transition: box-shadow calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-field input { border: 0; outline: 0; background: none; width: 100%; min-width: 0; padding: 0; }
   .aster-field input::placeholder, .aster-field textarea::placeholder { color: var(--aster-text-3); }
@@ -259,10 +284,17 @@
   .aster-error {
     display: flex; gap: 6px; align-items: baseline; margin: 0;
     color: var(--aster-negative); font-size: calc(var(--aster-type-label) + .5px); line-height: var(--aster-line-label);
-    animation: aster-error-in 140ms var(--aster-ease);
+    animation: aster-error-in calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease);
   }
   .aster-error::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; translate: 0 -1px; }
   @keyframes aster-error-in { from { opacity: 0; transform: translateY(-2px); } }
+  @media (forced-colors: active) {
+    /* The frame's edge and the invalid mark are shadows and a fill; forced colours drop both, so draw them. */
+    .aster-field { border: 1px solid ButtonText; }
+    .aster-field:has([aria-invalid="true"]) { border-width: 2px; }
+    .aster-field:has(:disabled, [aria-disabled="true"]) { border-color: GrayText; }
+    .aster-error::before { background: CanvasText; }
+  }
 
   /* ── switch ── */
   aster-switch { display: block; border-bottom: 1px solid var(--aster-rule-2); }
@@ -275,12 +307,12 @@
   .aster-switch-row[data-disabled], .aster-switch-row[data-readonly] { cursor: default; }
   .aster-switch {
     position: relative; width: 28px; height: 16px; flex: none; border-radius: 999px;
-    background: var(--aster-sunk); box-shadow: var(--aster-well); transition: background var(--aster-t-micro);
+    background: var(--aster-sunk); box-shadow: var(--aster-well); transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-switch::after {
     content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 12px; height: 12px; border-radius: 50%;
     background: var(--aster-surface); box-shadow: var(--aster-ring), 1px 1px 2px oklch(from var(--aster-shadow) l c h / .25);
-    transition: translate 160ms var(--aster-ease);
+    transition: translate calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease);
   }
   .aster-switch[aria-checked="true"] { background: var(--aster-accent); box-shadow: 0 0 0 .5px oklch(from var(--aster-accent) calc(l - .1) c h); }
   .aster-switch[aria-checked="true"]::after { translate: 12px 0; }
@@ -289,7 +321,7 @@
   /* ── listbox ── */
   aster-listbox { display: block; }
   .aster-listbox:focus-visible { outline: none; }
-  .aster-option { position: relative; transition: background var(--aster-t-micro); }
+  .aster-option { position: relative; transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-option:hover { background: oklch(from var(--aster-text) l c h / .025); }
   .aster-listbox .aster-option[aria-selected="true"] { background: var(--aster-listbox-selected-fill); }
   .aster-listbox:focus-visible .aster-option[aria-selected="true"] { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
@@ -298,7 +330,7 @@
   @media (forced-colors: active) {
     .aster-listbox[data-caret="off"] .aster-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   }
-  .aster-flash { animation: aster-flash 1.2s var(--aster-ease); }
+  .aster-flash { animation: aster-flash calc(var(--aster-t-flash) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   @keyframes aster-flash { 0%, 30% { background: oklch(from var(--aster-accent) l c h / .2); } }
 
   /* ── ledger ── */
@@ -383,8 +415,8 @@
     padding: 0; border: 0; background: none; color: inherit; overflow: visible;
     max-width: calc(var(--aster-usable-width) - 32px); max-height: calc(var(--aster-usable-height) - 32px);
     opacity: 0; transform: translate(-3px, 6px);
-    transition: opacity var(--aster-t-morph) ease, transform var(--aster-t-morph) var(--aster-ease),
-      overlay var(--aster-t-morph) allow-discrete, display var(--aster-t-morph) allow-discrete;
+    transition: opacity calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) ease, transform calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease),
+      overlay calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) allow-discrete, display calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) allow-discrete;
   }
   /* A modal dialog centres in the usable rectangle, not the whole viewport. */
   .aster-dialog:modal:not([data-presentation="sheet"]) {
@@ -403,7 +435,7 @@
   @starting-style { .aster-dialog[open] { opacity: 0; transform: translate(-3px, 6px); } }
   .aster-dialog::backdrop {
     background: var(--aster-scrim); opacity: 0;
-    transition: opacity var(--aster-t-morph) ease, overlay var(--aster-t-morph) allow-discrete, display var(--aster-t-morph) allow-discrete;
+    transition: opacity calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) ease, overlay calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) allow-discrete, display calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) allow-discrete;
   }
   .aster-dialog[open]::backdrop { opacity: 1; }
   @starting-style { .aster-dialog[open]::backdrop { opacity: 0; } }
@@ -424,6 +456,11 @@
   .aster-dialog-close svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
   .aster-dialog-body[data-layout="padded"] { padding: var(--aster-pad) var(--dialog-inset); }
   .aster-dialog-footer { display: flex; justify-content: flex-end; gap: 8px; padding: 12px var(--dialog-inset); border-top: 1px solid var(--aster-rule-2); }
+  /* The question about unsaved edits takes the footer's place, so its actions sit where the dialog's actions were. */
+  .aster-unsaved { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; background: var(--aster-surface); }
+  .aster-unsaved-text { flex: 1 1 14em; margin: 0; display: flex; flex-direction: column; gap: 2px; }
+  .aster-unsaved-text > span { color: var(--aster-text-2); }
+  .aster-unsaved-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
   /*
    * A sheet: the same dialog from the bottom edge. Its scroller is two viewports tall, so its lower half is always
    * below the screen: a closed-position spacer, then the panel carrying a viewport of its own background below its
@@ -482,12 +519,12 @@
     .aster-sheet-scroller > .aster-dialog-panel { border: 1px solid CanvasText; }
     .aster-sheet-handle { color: ButtonText; }
   }
-  ::view-transition-group(aster-dialog-panel) { animation-duration: var(--aster-t-morph); animation-timing-function: var(--aster-ease); }
-  ::view-transition-old(aster-dialog-panel) { animation: 90ms ease both aster-vt-out; }
-  ::view-transition-new(aster-dialog-panel) { animation: var(--aster-t-ink) ease 80ms both aster-vt-in; }
+  ::view-transition-group(aster-dialog-panel) { animation-duration: calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)); animation-timing-function: var(--aster-ease); }
+  ::view-transition-old(aster-dialog-panel) { animation: calc(90ms * var(--aster-motion) * var(--aster-motion-page)) ease both aster-vt-out; }
+  ::view-transition-new(aster-dialog-panel) { animation: calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)) ease 80ms both aster-vt-in; }
   @keyframes aster-vt-out { to { opacity: 0; } }
   @keyframes aster-vt-in { from { opacity: 0; filter: blur(2px); transform: translateY(2px); } }
-  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: var(--aster-t-scheme); animation-timing-function: ease; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation-duration: calc(var(--aster-t-scheme) * var(--aster-motion) * var(--aster-motion-page)); animation-timing-function: ease; }
 
   /* ── toast: a small stack at a logical corner or edge ── */
   .aster-toasts {
@@ -501,20 +538,31 @@
   .aster-toast-group { display: flex; flex-direction: inherit; gap: 8px; align-items: inherit; max-inline-size: 100%; }
   .aster-toast-group:not(:has(.aster-toast)) { display: none; }
   .aster-toast {
-    display: flex; align-items: center; gap: 8px; max-inline-size: 100%; padding: calc(var(--aster-pad) - 4px) 13px; border-radius: var(--aster-r-card);
+    position: relative; display: flex; align-items: center; gap: 8px; max-inline-size: 100%; padding: calc(var(--aster-pad) - 4px) 13px; border-radius: var(--aster-r-card);
     background: var(--aster-toast-bg); color: var(--aster-toast-text); box-shadow: var(--aster-e2);
-    pointer-events: auto; user-select: none; transition: opacity var(--aster-t-ink), translate var(--aster-t-morph) var(--aster-ease);
+    pointer-events: auto; user-select: none; transition: opacity calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)), translate calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease);
   }
   @starting-style { .aster-toast { opacity: 0; translate: 0 var(--shift); } }
+  /* Time left before something happens on its own: set a second ahead and eased there with motion, the current value without. */
+  .aster-toast-time {
+    position: absolute; inset-inline: 12px; inset-block-end: 3px; block-size: 2px; border-radius: 999px;
+    background: oklch(from var(--aster-toast-text) l c h / .15);
+  }
+  .aster-toast-time-fill {
+    --toast-m: calc(var(--aster-motion) * var(--aster-motion-page));
+    display: block; block-size: 100%; border-radius: inherit; background: var(--aster-toast-mark);
+    inline-size: calc((var(--toast-next) * var(--toast-m) + var(--toast-left) * (1 - var(--toast-m))) * 100%);
+    transition: inline-size calc(1s * var(--aster-motion) * var(--aster-motion-page)) linear;
+  }
+  @starting-style { .aster-toast-time-fill { inline-size: calc(var(--toast-left) * 100%); } }
   .aster-toast-text { min-inline-size: 0; overflow-wrap: anywhere; }
   .aster-toast-mark { display: grid; flex: none; color: var(--aster-toast-mark); }
   .aster-toast[data-variant="success"] .aster-toast-mark { color: var(--aster-toast-success); }
   .aster-toast[data-variant="warning"] .aster-toast-mark { color: var(--aster-toast-warning); }
   .aster-toast[data-variant="error"] .aster-toast-mark { color: var(--aster-toast-error); }
   .aster-toast-mark svg { inline-size: 16px; block-size: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-  .aster-toast-spin { animation: aster-toast-spin 900ms linear infinite; }
+  .aster-toast-spin { animation: aster-toast-spin calc(900ms * var(--aster-motion) * var(--aster-motion-page)) linear infinite; }
   @keyframes aster-toast-spin { to { rotate: 1turn; } }
-  @media (prefers-reduced-motion: reduce) { .aster-toast-spin { animation: none; } }
   .aster-toast-progress {
     flex: none; inline-size: 7rem; block-size: 4px; border: 0; border-radius: 999px; overflow: hidden; appearance: none;
     background: oklch(from var(--aster-toast-text) l c h / .22); color: var(--aster-toast-mark);
@@ -531,6 +579,8 @@
   @media (forced-colors: active) {
     .aster-toast { border: 1px solid CanvasText; }
     .aster-toast-progress { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+    .aster-toast-time { forced-color-adjust: none; background: CanvasText; }
+    .aster-toast-time-fill { background: Highlight; }
     .aster-toast-progress::-webkit-progress-value { background: Highlight; }
     .aster-toast-progress::-moz-progress-bar { background: Highlight; }
   }
@@ -635,7 +685,7 @@
     padding: calc(var(--aster-pad) - 2px) var(--aster-pad);
     border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl);
     background: var(--aster-surface);
-    transition: background var(--aster-t-micro), border-color var(--aster-t-micro);
+    transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), border-color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-radio-group[data-appearance="cards"] .aster-radio:hover:not(:has(input:disabled)) { border-color: var(--aster-text-3); }
   .aster-radio-group[data-appearance="cards"] .aster-radio:has(input:checked) { background: var(--aster-accent-soft); border-color: var(--aster-accent); }
@@ -669,7 +719,7 @@
   .aster-meter-track { position: relative; block-size: 8px; overflow: hidden; border-radius: 999px; background: var(--aster-sunk); box-shadow: var(--aster-well); }
   .aster-meter-bar {
     position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: calc(var(--fill) * 100%); border-radius: inherit;
-    background: var(--meter-tone); transition: inline-size var(--aster-t-ink) var(--aster-ease), background var(--aster-t-ink);
+    background: var(--meter-tone); transition: inline-size calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease), background calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-meter-edge { position: absolute; inset-block: 0; inset-inline-start: calc(var(--at) * 100%); inline-size: 1px; background: var(--aster-text); opacity: .3; }
   @media (forced-colors: active) {
@@ -702,7 +752,7 @@
     position: absolute; inset-block-start: 50%; inset-inline-start: calc(var(--at) * 100%); inline-size: var(--thumb); block-size: var(--thumb);
     margin-inline-start: calc(var(--thumb) / -2); translate: 0 -50%; box-sizing: border-box; border: 2px solid var(--aster-accent); border-radius: 50%;
     background: var(--aster-surface); box-shadow: var(--aster-e1); touch-action: none;
-    transition: box-shadow var(--aster-t-micro), border-color var(--aster-t-micro), scale var(--aster-t-micro);
+    transition: box-shadow calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), border-color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), scale calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-slider-thumb:hover { border-color: var(--aster-accent-hi); box-shadow: var(--aster-e2); }
   .aster-slider-thumb[data-active] { scale: 1.12; border-color: var(--aster-accent-hi); box-shadow: var(--aster-e2); }
@@ -827,7 +877,7 @@
   .aster-window[data-folded] { height: auto !important; min-height: 0; resize: none; }
   .aster-window[data-folded] > .aster-window-bar { border-bottom: 0; }
   .aster-window[data-folded] > :is(.aster-window-body, .aster-window-footer, .aster-window-status) { display: none; }
-  .aster-window-fold svg { transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-window-fold svg { transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   .aster-window[data-folded] .aster-window-fold svg { rotate: 180deg; }
   .aster-window-body { flex: 1; min-height: 0; overflow: auto; padding: var(--aster-window-body-padding-block) var(--aster-window-body-padding-inline); }
   .aster-window-footer { flex: none; padding: calc(var(--aster-pad) / 2) var(--aster-window-inset); border-top: 1px solid var(--aster-rule-2); }
@@ -925,7 +975,7 @@
   .aster-tree-option[aria-selected="true"] { font-weight: var(--aster-weight-strong); }
   .aster-tree-option[data-group], .aster-tree-option[data-context] { color: var(--aster-text-2); }
   .aster-tree-option-twisty { display: grid; place-items: center; flex: none; width: 16px; height: 16px; color: var(--aster-text-2); }
-  .aster-tree-option-twisty svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate var(--aster-t-micro); }
+  .aster-tree-option-twisty svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-tree-option[aria-expanded="true"] > .aster-tree-option-twisty svg { rotate: 90deg; }
   .aster-tree-option[aria-expanded="true"]:dir(rtl) > .aster-tree-option-twisty svg { rotate: -90deg; }
   .aster-tree-picker-trail { margin: 2px 0 0; font-size: calc(11.5px + var(--aster-type-step)); color: var(--aster-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -951,7 +1001,7 @@
     display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
     height: calc(var(--aster-ctl) - 6px); padding: 0 8px; padding-inline-start: 10px; border-radius: 999px;
     background: var(--aster-accent-soft); color: var(--aster-text); font-size: calc(12.5px + var(--aster-type-step)); white-space: nowrap;
-    transition: background var(--aster-t-micro);
+    transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-slicer-chip span { overflow: hidden; text-overflow: ellipsis; }
   .aster-slicer-chip:hover:not([aria-disabled]) { background: oklch(from var(--aster-accent-soft) calc(l - .04) c h); }
@@ -980,7 +1030,7 @@
   .aster-accordion-reorder button:disabled { opacity: .4; }
   .aster-section-head { display: flex; align-items: center; gap: 10px; margin: 0; padding: var(--aster-pad) 0 calc(var(--aster-pad) - 4px); font: inherit; border-bottom: 1px solid var(--aster-rule-2); }
   .aster-section-head button { display: flex; align-items: center; gap: 8px; font-size: var(--aster-type-section); font-weight: var(--aster-weight-strong); color: var(--aster-text); }
-  .aster-section-head svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-section-head svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   aster-section[data-open] > .aster-section-head > button:not(.aster-section-close) > svg { rotate: 90deg; }
   aster-section[data-open] > .aster-section-head > button:not(.aster-section-close):dir(rtl) > svg { rotate: -90deg; }
   .aster-section-title { font-size: calc(13.5px + var(--aster-type-step)); font-weight: var(--aster-weight-strong); color: var(--aster-text); }
@@ -997,11 +1047,11 @@
   aster-section > .aster-window-bar > h2 { display: flex; align-items: baseline; gap: 6px; }
   .aster-window-bar .aster-section-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .aster-window-bar .aster-section-summary { flex: none; font-weight: var(--aster-weight); }
-  .aster-window-bar .aster-section-fold svg { transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-window-bar .aster-section-fold svg { transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   aster-section[data-open] > .aster-window-bar > .aster-section-fold svg { rotate: 180deg; }
   .aster-section-footer { margin-top: var(--aster-pad); padding-top: calc(var(--aster-pad) - 4px); border-top: 1px solid var(--aster-rule-2); }
   /* Height animates as a grid track, so nothing is measured in JS. */
-  .aster-section-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--aster-t-morph) var(--aster-ease); }
+  .aster-section-body { display: grid; grid-template-rows: 0fr; transition: grid-template-rows calc(var(--aster-t-morph) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   aster-section[data-open] > .aster-section-body { grid-template-rows: 1fr; }
   .aster-section-inner { min-height: 0; overflow: hidden; }
   aster-section[data-open] > .aster-section-body > .aster-section-inner { overflow: visible; }
@@ -1010,7 +1060,7 @@
   aster-disclosure { display: inline; }
   .aster-disclosure-toggle { display: inline-flex; align-items: baseline; gap: 4px; color: var(--aster-accent); border-radius: var(--aster-r-ctl); cursor: pointer; }
   .aster-disclosure-toggle:hover { text-decoration: underline; text-underline-offset: 2px; }
-  .aster-disclosure-toggle svg { flex: none; align-self: center; width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-disclosure-toggle svg { flex: none; align-self: center; width: 8px; height: 8px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   aster-disclosure[data-open] > .aster-disclosure-toggle svg { rotate: 90deg; }
   aster-disclosure[data-open] > .aster-disclosure-toggle:dir(rtl) svg { rotate: -90deg; }
   .aster-disclosure-body { margin-inline-start: .5ch; }
@@ -1032,6 +1082,21 @@
   .aster-form-summary ul { display: grid; gap: 2px; margin: 0; padding-inline-start: 18px; }
   .aster-form-summary button { color: var(--aster-negative); font-size: calc(12.5px + var(--aster-type-step)); text-align: start; text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
   .aster-form-summary button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+  aster-problems { display: block; }
+  .aster-problems-surface {
+    margin: 0 0 var(--aster-gap); padding: var(--aster-pad); border-radius: var(--aster-r-card);
+    background: var(--aster-sunk); box-shadow: inset 0 0 0 .5px var(--aster-negative), var(--aster-well);
+  }
+  .aster-problems-heading { margin: 0; color: var(--aster-negative); font-size: calc(13px + var(--aster-type-step)); font-weight: var(--aster-weight-strong); }
+  .aster-problems-heading:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 2px; border-radius: 2px; }
+  .aster-problems-body { margin: 4px 0 0; color: var(--aster-text); font-size: calc(12.5px + var(--aster-type-step)); }
+  .aster-problems-surface ul { display: grid; gap: 2px; margin: 6px 0 0; padding-inline-start: 18px; font-size: calc(12.5px + var(--aster-type-step)); }
+  .aster-problems-surface li > button { vertical-align: top; color: var(--aster-negative); font-size: inherit; text-align: start; text-decoration: underline; text-underline-offset: 2px; border-radius: 2px; }
+  .aster-problems-surface li > button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+  .aster-problems-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-block-start: 8px; }
+  .aster-problems-ref { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+  .aster-problems-reference { color: var(--aster-text-2); font-size: calc(12px + var(--aster-type-step)); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  @media (forced-colors: active) { .aster-problems-surface { border: 1px solid CanvasText; } }
   aster-form[data-title-orientation="start"] .aster-form-grid > * {
     display: grid; grid-template-columns: var(--aster-form-label-width, 9rem) minmax(0, 1fr);
     column-gap: var(--aster-gap); row-gap: 6px; align-items: start;
@@ -1056,7 +1121,7 @@
   .aster-split-layout[data-orientation=vertical] > :is(.aster-split-bar, .aster-split-edge) { grid-area:2 / 1; }
   .aster-split-layout[data-orientation=vertical] > [data-pane=end] { grid-area:3 / 1; }
   .aster-split-bar { position:relative; touch-action:none; cursor:col-resize; }
-  .aster-split-bar::before { content:""; position:absolute; inset:0 calc((var(--split-handle) - 1px) / 2); background:var(--aster-rule-2); transition:background var(--aster-t-micro); }
+  .aster-split-bar::before { content:""; position:absolute; inset:0 calc((var(--split-handle) - 1px) / 2); background:var(--aster-rule-2); transition:background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-split-bar:hover::before, .aster-split-bar:focus-visible::before { background:var(--aster-accent); }
   .aster-split-bar:focus-visible { outline:2px solid var(--aster-focus); outline-offset:-2px; }
   .aster-split-layout[data-orientation=vertical] { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,min(var(--split-start),calc(100% - var(--split-handle) - 44px))) var(--split-handle) minmax(44px,1fr); }
@@ -1075,7 +1140,7 @@
   .aster-split-tools button { color:var(--aster-accent); font-size: calc(12px + var(--aster-type-step)); min-height:var(--aster-ctl-tight); }
   /* The chevron points where the bar will move: --edge-axis turns it for stacked panes, --edge-turn for the end pane and the collapsed state. */
   .aster-split-edge { --edge-axis:0deg; --edge-turn:0deg; position:relative; z-index:1; display:grid; place-items:center; inline-size:22px; block-size:22px; justify-self:center; align-self:start; margin-block-start:8px;
-    border:1px solid var(--aster-rule-2); border-radius:999px; background:var(--aster-surface); color:var(--aster-text-2); box-shadow:var(--aster-e1); transition:background var(--aster-t-micro), color var(--aster-t-micro); }
+    border:1px solid var(--aster-rule-2); border-radius:999px; background:var(--aster-surface); color:var(--aster-text-2); box-shadow:var(--aster-e1); transition:background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-split-edge:hover { background:var(--aster-accent-soft); color:var(--aster-text); }
   .aster-split-edge svg { inline-size:10px; block-size:10px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; rotate:calc(var(--edge-axis) + var(--edge-turn)); }
   .aster-split-layout[data-sized=end] > .aster-split-edge { --edge-turn:180deg; }
@@ -1157,14 +1222,16 @@
   }
   .aster-list-edit-handle:hover { color: var(--aster-text); background: oklch(from var(--aster-text) l c h / .05); }
   .aster-list-edit-handle svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
-  .aster-list-edit-row[data-dragging] { opacity: .55; }
-  /* A row a touch lifted: raised over its neighbours while the line shows where it goes. */
-  .aster-list-edit-row[data-lifted] {
-    position: relative; z-index: 1; opacity: 1; border-radius: var(--aster-r-ctl);
-    background: var(--aster-surface); box-shadow: var(--aster-e3);
+  /* The dragged row stays faint where it was; its picture follows the pointer under the drop line. */
+  .aster-list-edit-row[data-dragging] { opacity: .35; }
+  .aster-list-edit-drop { position: absolute; z-index: 31; inset-inline: 0; top: calc(var(--at) * 1px - 1px); height: 2px; background: var(--aster-accent); pointer-events: none; }
+  /* A dragged row's picture: translucent and a little raised, the controls in it inert. */
+  .aster-drag-preview { position: fixed; left: 0; top: 0; /* physical: placed from pointer coordinates */ z-index: 30; pointer-events: none; opacity: .9; }
+  .aster-drag-preview > :first-child {
+    background: var(--aster-surface); border-radius: var(--aster-r-ctl); box-shadow: var(--aster-e2);
+    transition: box-shadow calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease);
   }
-  .aster-list-edit-row[data-lifted] .aster-list-edit-handle { color: var(--aster-accent); background: var(--aster-accent-soft); }
-  .aster-list-edit-drop { position: absolute; inset-inline: 0; top: calc(var(--at) * 1px - 1px); height: 2px; background: var(--aster-accent); pointer-events: none; }
+  @starting-style { .aster-drag-preview > :first-child { box-shadow: none; } }
   /* Rows mode: rows take focus and can be selected. The edge is transparent so forced colours can draw the selection there. */
   .aster-list-edit[data-rows] .aster-list-edit-row { padding-inline: 4px 8px; border-inline-start: 4px solid transparent; }
   .aster-list-edit-read { display: block; min-width: 0; padding: var(--aster-row-y) 0; overflow-wrap: anywhere; }
@@ -1313,7 +1380,7 @@
     grid-row: 1; grid-column: 1 / -1; justify-self: end; align-self: start; position: sticky; inset-inline-end: 0; z-index: 2;
     display: flex; gap: 2px; margin: min(3px, calc(var(--aster-pad-y) - 2px)) 6px; margin-inline-end: max(6px, var(--aster-scrollbar-clearance)); padding: min(2px, calc(var(--aster-pad-y) - 2px)); border-radius: var(--aster-r-ctl);
     background: var(--aster-surface); box-shadow: var(--aster-e2);
-    opacity: 0; pointer-events: none; transition: opacity var(--aster-t-micro);
+    opacity: 0; pointer-events: none; transition: opacity calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-grid-row:is(:hover, :focus-within, [aria-selected="true"], [data-expanded]) > .aster-grid-controls,
   .aster-grid-scroll:focus-visible .aster-grid-row[data-active-row] > .aster-grid-controls { opacity: 1; pointer-events: auto; }
@@ -1378,30 +1445,46 @@
   .aster-drill-choose span { min-width: 0; overflow-wrap: anywhere; }
   .aster-drill-choose svg { color: var(--aster-accent); }
   .aster-drill-empty { padding: calc(var(--aster-row-y) + 4px) 8px; color: var(--aster-text-2); font-size: calc(12.5px + var(--aster-type-step)); }
-  /* Dragging a row in a tree grid: a label at the pointer, the drop target marked. */
+  /* Dragging a row in a tree grid: its picture at the pointer with a label saying where it would go,
+     the row faint where it was, the drop target marked over the picture. */
   .aster-grid-drag {
-    position: fixed; left: 0; top: 0; /* physical: positioned from pointer coordinates */ z-index: 30; pointer-events: none; max-width: 280px; padding: 4px 10px;
-    border-radius: var(--aster-r-ctl); background: var(--aster-surface); box-shadow: var(--aster-e3); font-size: calc(12.5px + var(--aster-type-step));
-    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    width: fit-content; max-width: 280px; margin-top: 6px; padding: 4px 10px; border-radius: var(--aster-r-ctl); background: var(--aster-surface);
+    box-shadow: var(--aster-e2); font-size: calc(12.5px + var(--aster-type-step)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   aster-grid[data-dragging] .aster-grid-scroll { user-select: none; }
-  /* A touch lifts a row by holding it: no callout, the row dimmed where it was, its label large and above the finger. */
+  /* A touch lifts a row by holding it: no callout. */
   .aster-grid-scroll[data-draggable] .aster-grid-row { -webkit-touch-callout: none; }
-  .aster-grid-row[data-lifted] > .aster-grid-cell { opacity: .5; }
-  .aster-grid-drag[data-touch] {
-    padding: 8px 14px; font-size: 14px; box-shadow: var(--aster-e3), inset 0 0 0 1px var(--aster-accent);
-    transition: scale var(--aster-t-micro) var(--aster-ease), opacity var(--aster-t-micro) var(--aster-ease);
+  .aster-grid-row[data-lifted] > .aster-grid-cell { opacity: .35; }
+  /* Over a target that would take it, the picture's first cell shifts to the indent the row would have
+     there, with a small guide at that level; other columns stay put. */
+  .aster-drag-preview .aster-grid-tree {
+    position: relative;
+    transition: padding-inline-start calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease);
   }
-  @starting-style { .aster-grid-drag[data-touch] { scale: .9; opacity: 0; } }
+  .aster-drag-preview[data-level] .aster-grid-tree { padding-inline-start: calc(var(--drop-level) * var(--grid-tree-step)); }
+  .aster-drag-preview[data-level] .aster-grid-tree::before {
+    content: ""; position: absolute; inset-inline-start: calc(var(--drop-level) * var(--grid-tree-step) - 6px); inset-block: 2px 50%;
+    inline-size: 5px; border-inline-start: 2px solid var(--aster-accent); border-block-end: 2px solid var(--aster-accent); border-end-start-radius: 2px;
+  }
   .aster-grid-row[data-drop="ok"]:not([data-drop-position]) > .aster-grid-cell { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-accent) 12%); }
-  .aster-grid-row[data-drop="ok"][data-drop-position="before"] > .aster-grid-cell { box-shadow: inset 0 2px var(--aster-accent); }
-  .aster-grid-row[data-drop="ok"][data-drop-position="after"] > .aster-grid-cell { box-shadow: inset 0 -2px var(--aster-accent); }
+  .aster-grid-row[data-drop="ok"]::after { content: ""; position: absolute; inset: 0; z-index: 31; pointer-events: none; box-shadow: inset 0 0 0 2px var(--aster-accent); }
+  .aster-grid-row[data-drop-position="before"]::after { box-shadow: inset 0 2px var(--aster-accent); }
+  .aster-grid-row[data-drop-position="after"]::after { box-shadow: inset 0 -2px var(--aster-accent); }
   .aster-grid-row[data-drop="refused"] > .aster-grid-cell { background: oklch(from var(--aster-negative) l c h / .08); cursor: not-allowed; }
+  @media (forced-colors: active) {
+    .aster-grid-row[data-drop="ok"]::after { box-shadow: none; border: 2px solid Highlight; }
+    .aster-grid-row[data-drop-position]::after { border-inline-width: 0; }
+    .aster-grid-row[data-drop-position="before"]::after { border-block-end-width: 0; }
+    .aster-grid-row[data-drop-position="after"]::after { border-block-start-width: 0; }
+    .aster-list-edit-drop { forced-color-adjust: none; background: Highlight; }
+    .aster-drag-preview > :first-child { outline: 1px solid CanvasText; }
+    .aster-drag-preview[data-level] .aster-grid-tree::before { border-color: Highlight; }
+  }
   /* Tree grid: the first column's indent and opener. */
   .aster-grid-tree { display: inline-flex; align-items: center; flex: none; padding-inline-start: calc(var(--level, 0) * var(--grid-tree-step)); margin-inline-end: 4px; vertical-align: middle; }
   .aster-grid-opener { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--aster-r-ctl); color: var(--aster-text-2); }
   button.aster-grid-opener:hover { background: var(--aster-accent-soft); color: var(--aster-text); }
-  .aster-grid-opener svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-grid-opener svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   .aster-grid-opener[data-open] svg { rotate: 90deg; }
   .aster-grid-opener[data-open]:dir(rtl) svg { rotate: -90deg; }
   .aster-grid-tree-icon { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; margin-inline-end: 4px; color: var(--aster-text-2); }
@@ -1556,14 +1639,14 @@
   .aster-grid-head { border-bottom: 1px solid var(--aster-rule); }
   .aster-grid-head .aster-grid-header { position: relative; display: flex; align-items: stretch; padding: 0; background: var(--aster-surface); }
   .aster-grid-headgroup .aster-grid-cell[data-frozen] { position: sticky; z-index: 3; }
-  .aster-grid-header-menu { flex: none; width: 22px; display: grid; place-items: center; color: var(--aster-text-3); opacity: 0; transition: opacity var(--aster-t-micro); }
+  .aster-grid-header-menu { flex: none; width: 22px; display: grid; place-items: center; color: var(--aster-text-3); opacity: 0; transition: opacity calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-grid-header:hover .aster-grid-header-menu, .aster-grid-header-menu:focus-visible { opacity: 1; }
   .aster-grid-header-menu svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; }
   .aster-grid-resize { position: absolute; top: 0; inset-inline-end: -4px; bottom: 0; width: 8px; z-index: 1; cursor: col-resize; touch-action: none; }
   /* The last column ends at the scroller's edge: its controls stay clear of an overlay scrollbar. */
   .aster-grid-header:last-child .aster-grid-resize { inset-inline-end: var(--aster-scrollbar-clearance); }
   .aster-grid-header:last-child .aster-grid-header-menu { margin-inline-end: var(--aster-scrollbar-clearance); }
-  .aster-grid-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-start: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background var(--aster-t-micro); }
+  .aster-grid-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; inset-inline-start: 3px; width: 2px; border-radius: 1px; background: transparent; transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)); }
   .aster-grid-resize:hover::after { background: var(--aster-accent); }
   .aster-grid-filters .aster-grid-cell { padding: 4px max(2px, calc(var(--aster-pad-x) - 6px)); background: var(--aster-surface); }
   .aster-grid-filter-refused { display: inline-flex; align-items: center; height: var(--aster-ctl-tight); font-size: calc(12.5px + var(--aster-type-step)); color: var(--aster-text-3); }
@@ -1599,10 +1682,12 @@
     padding-inline-start: calc(var(--aster-pad-x) + var(--level, 0) * 16px);
   }
   .aster-grid-row[data-grouped-row] > .aster-grid-cell:first-child { padding-inline-start: calc(var(--aster-pad-x) + var(--level, 0) * 16px); }
-  .aster-grid-group svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate var(--aster-t-micro) var(--aster-ease); }
+  .aster-grid-group svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; transition: rotate calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   .aster-grid-group[aria-expanded="true"] svg { rotate: 90deg; }
   .aster-grid-group[aria-expanded="true"]:dir(rtl) svg { rotate: -90deg; }
-  .aster-grid-group-loading { font-weight: var(--aster-weight); font-size: calc(12px + var(--aster-type-step)); color: var(--aster-text-3); }
+  @keyframes aster-late { from { visibility: hidden; } }
+  /* A group says it is loading only once the wait passes 400 ms; a quicker answer arrives first. motion: exempt, a wait before a status, which holds with motion off. */
+  .aster-grid-group-loading { font-weight: var(--aster-weight); font-size: calc(12px + var(--aster-type-step)); color: var(--aster-text-3); animation: aster-late 0s 400ms backwards; }
   .aster-grid-group-count { font-weight: var(--aster-weight); font-size: calc(12.5px + var(--aster-type-step)); color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
   .aster-grid-row[data-editing] > .aster-grid-cell { padding: min(4px, calc(var(--aster-pad-y) - 2px)) max(2px, calc(var(--aster-pad-x) - 6px)); background: var(--aster-surface); box-shadow: inset 0 1px 0 var(--aster-accent), inset 0 -1px 0 var(--aster-accent); }
   .aster-grid-row[data-editing] .aster-field { height: var(--aster-ctl-tight); }
@@ -1613,6 +1698,10 @@
   .aster-grid-row[data-editing] .aster-hint, .aster-grid-row[data-editing] .aster-error { font-size: calc(11.5px + var(--aster-type-step)); padding: 2px 4px 0; }
   .aster-grid-row-note { grid-column: 1 / -1; margin: 0; padding: var(--aster-row-y) var(--aster-pad-x) calc(var(--aster-row-y) + 2px); font-size: calc(12.5px + var(--aster-type-step)); background: var(--aster-surface); display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
   .aster-grid-row-note button { color: var(--aster-accent); font-weight: var(--aster-weight-strong); }
+  .aster-grid-scroll[data-holding] { cursor: progress; }
+  /* Held rows dim only once the wait passes 400 ms; a quicker answer replaces them first. */
+  .aster-grid-scroll[data-holding] > .aster-grid-table > .aster-grid-row { opacity: .55; transition: opacity calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease) 400ms; }
+  .aster-grid-scroll[data-revealing] > .aster-grid-table > .aster-grid-row[data-placeholder] { visibility: hidden; }
   .aster-grid-skeleton { display: block; height: 10px; margin-block: 4px; border-radius: 3px; background: oklch(from var(--aster-text) l c h / .06); }
   .aster-grid-empty { padding: 24px 14px; color: var(--aster-text-3); }
   .aster-grid-loading { padding: 24px 14px; color: var(--aster-text-2); }
@@ -1681,9 +1770,6 @@
     .aster-grid-row[data-key] .aster-grid-select-rank { position: static; }
     .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-accent) 12%); }
     .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) > .aster-grid-cell { background: none; }
-    .aster-grid-row[data-drop="ok"][data-drop-position="before"] { box-shadow: inset 0 2px var(--aster-accent); }
-    .aster-grid-row[data-drop="ok"][data-drop-position="after"] { box-shadow: inset 0 -2px var(--aster-accent); }
-    .aster-grid-row[data-drop="ok"][data-drop-position] > .aster-grid-cell { box-shadow: none; }
     .aster-grid-row[data-drop="refused"]:not(.aster-grid-head) { background: oklch(from var(--aster-negative) l c h / .08); }
     .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]::before {
       content: attr(data-label) / ""; color: var(--aster-text-2); font-size: calc(12.5px + var(--aster-type-step)); font-weight: var(--aster-weight);
@@ -1732,7 +1818,7 @@
     display: flex; flex-direction: column; gap: var(--aster-row-y);
     border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl);
     background: var(--aster-surface); color: var(--aster-text);
-    transition: background var(--aster-t-micro), border-color var(--aster-t-micro);
+    transition: background calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page)), border-color calc(var(--aster-t-micro) * var(--aster-motion) * var(--aster-motion-page));
   }
   .aster-tile:hover { border-color: var(--aster-text-3); }
   .aster-tile[aria-selected="true"] { background: var(--aster-accent-soft); border-color: var(--aster-accent); }
@@ -1769,6 +1855,12 @@
     .aster-tile-grid[data-shape="square"] .aster-tile-actions { gap: 4px; }
   }
   .aster-tile-placeholder { color: var(--aster-text-2); background: var(--aster-sunk); }
+  /* Held tiles from the previous query stay put while the next loads; after a while they dim under one busy bar. */
+  .aster-tile-body { display: contents; grid-template-columns: inherit; gap: inherit; }
+  .aster-tile-grid[data-holding] .aster-tile { cursor: progress; }
+  .aster-tile-grid[data-slow] .aster-tile-canvas { opacity: .55; transition: opacity calc(var(--aster-t-ink) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
+  .aster-tile-busy { position: sticky; top: 0; z-index: 2; block-size: 0; }
+  .aster-tile-grid[data-slow] .aster-tile-busy { block-size: 2px; margin-block-end: -2px; background: var(--aster-accent); }
   .aster-tile-order { align-self: flex-start; border-radius: var(--aster-r-ctl); padding: 2px 7px; background: var(--aster-accent-soft); color: var(--aster-text); }
   .aster-tile-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .aster-tile-media {
@@ -1787,9 +1879,6 @@
   @media (hover: hover) {
     .aster-tile:not(:hover, :focus-within, [aria-selected="true"]) .aster-tile-actions { opacity: 0; }
   }
-}
-@media (prefers-reduced-motion: reduce) {
-  .aster-tile, .aster-tile * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
 @media (forced-colors: active) {
   .aster-tile[aria-selected="true"] { border: 2px solid Highlight; }

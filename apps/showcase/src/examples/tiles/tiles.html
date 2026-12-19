@@ -27,7 +27,8 @@
   .bar-choice > span { color: var(--aster-text-2); }
   .bar-choice aster-choice { width: 6.5rem; }
   .bar-choice #fleet-mode { width: 11rem; }
-  .bar-choice #fleet-view { width: 5.5rem; }
+  .view-switch { display: inline-flex; gap: 2px; }
+  #fleet-out { position: relative; }
   .tile-demo-error { color: var(--aster-negative); }
   #files { --tile-min-width: 168px; }
   #devices { --tile-min-width: 252px; --tile-height: 190px; }
@@ -65,7 +66,7 @@
   <p class="intro">100,000 mock devices, loaded in pages. Table and tiles share their query and selection. Ordered selection keeps pick order; choose at most three. Alt+Up/Down or the move buttons reorder selected devices.</p>
   <div class="bar fleet-bar">
     <aster-button id="load-fleet"></aster-button>
-    <div class="bar-choice"><span>View</span><aster-choice id="fleet-view"></aster-choice></div>
+    <div class="view-switch" role="group" aria-label="View"><aster-button id="fleet-table-view"></aster-button><aster-button id="fleet-tiles-view"></aster-button></div>
     <aster-check id="fleet-online"></aster-check>
     <aster-button id="fleet-sort"></aster-button>
     <div class="bar-choice"><span>Selection</span><aster-choice id="fleet-mode"></aster-choice></div>

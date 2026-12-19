@@ -120,3 +120,4 @@ export function defineCompositeModel<const I extends CompositeTypes, const E ext
 export function describeCompositeContract(contract: CompositeContract): Readonly<Record<string, unknown>> {
   return Object.fromEntries(Object.entries(contract).map(([key, spec]) => [key, { description: spec.description ?? "Custom validator", optional: spec.optional ?? false, schema: spec.schema ?? {} }]));
 }
+

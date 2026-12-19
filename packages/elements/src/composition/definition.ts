@@ -1,4 +1,6 @@
 import type { Condition } from "@getaster/data";
+import type { AppMotionOptions } from "../motion.ts";
+import { motionMessage } from "./motion-message.ts";
 
 export type CompositeValue = null | boolean | number | string | readonly CompositeValue[] | { readonly [key: string]: CompositeValue };
 export interface CompositeChild {
@@ -34,7 +36,16 @@ export interface CompositeDefinition {
   readonly children: Readonly<Record<string, CompositeChild>>;
   readonly layout: CompositeLayout;
   readonly customize?: CompositeCustomization;
+  /** How the composite presents itself. `motion: off` reduces motion for everything it shows. */
+  readonly appearance?: CompositeAppearance;
 }
+/**
+ * `motion`: `"system"` (the default) leaves each element in charge; `"off"`
+ * reduces motion for everything the composite shows, absolutely. The object
+ * form also sets the effects its components inherit; a component's own
+ * `motion` can turn an effect back on, never motion as a whole.
+ */
+export interface CompositeAppearance { readonly motion?: "system" | "off" | AppMotionOptions }
 export type CompositeOverrides<D extends CompositeDefinition = CompositeDefinition> = {
   readonly name?: string;
   readonly modelInputs?: Readonly<Partial<Record<keyof NonNullable<D["model"]["inputs"]>, CompositeValue>>>;
@@ -130,7 +141,7 @@ export function defineComposite(value: unknown): CompositeDefinition {
   }
   json(value, "definition", 0);
   const d = record(value, "definition");
-  keys(d, ["version", "name", "model", "publish", "commands", "children", "layout", "customize"], "definition");
+  keys(d, ["version", "name", "model", "publish", "commands", "children", "layout", "customize", "appearance"], "definition");
   if (d.version !== 1) throw new CompositeError("definition.version", "unsupported version");
   name(d.name, "definition.name");
   const model = record(d.model, "definition.model");
@@ -147,6 +158,15 @@ export function defineComposite(value: unknown): CompositeDefinition {
     keys(entry, ["use", "enabledWhen", "reason"], path); text(entry.use, `${path}.use`);
     if (entry.enabledWhen !== undefined) condition(entry.enabledWhen, `${path}.enabledWhen`);
     if (entry.reason !== undefined) text(entry.reason, `${path}.reason`);
+  }
+  if (d.appearance !== undefined) {
+    const appearance = record(d.appearance, "definition.appearance");
+    keys(appearance, ["motion"], "definition.appearance");
+    const message = appearance.motion === undefined ? undefined : motionMessage(appearance.motion, ["system", "off"], ["on", "off"]);
+    if (message) {
+      const [path, text] = message.includes(": ") ? message.split(": ", 2) as [string, string] : ["", message];
+      throw new CompositeError(`definition.appearance.motion${path && `.${path}`}`, text);
+    }
   }
   const children = record(d.children, "definition.children");
   for (const [key, item] of Object.entries(children)) {

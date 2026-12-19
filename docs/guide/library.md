@@ -80,6 +80,23 @@ shipped with the package and the metric-matched local fallbacks that hold
 the layout while they download. Import both composed entries only when the
 application lets people switch identity.
 
+### Layer order and import order
+
+Aster's rules live in the cascade layers `aster.identity`, `aster.base`,
+`aster.elements` and then your `app` layer, in that order of priority. Every
+Aster stylesheet (`base.css`, `elements.css` and the two identities) begins with
+the same `@layer aster.identity, aster.base, aster.elements, app;` statement, so
+the order is fixed by whichever sheet the page loads first, and importing the
+sheets in a different order, or wrapping `base.css` in an `@scope` rule, no
+longer changes how a button or field looks. Keep your own rules in the `app`
+layer, or unlayered, to win over Aster's.
+
+If you pin an earlier release, `elements.css` didn't declare the order: loaded
+before `base.css`, it put `aster.base` above `aster.elements` and base's button
+reset stripped the primary button's fill and padding. Put
+`@layer aster.identity, aster.base, aster.elements, app;` at the top of a
+stylesheet that loads first, or import `base.css` before `elements.css`.
+
 ### The mock's WASM file
 
 `@getaster/mock` ships its engine at `wasm/odata_mock.wasm` inside the package

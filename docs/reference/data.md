@@ -107,6 +107,7 @@ their collections as needed.
 | `error` object with `details` | Read into [[class:ODataError]] and its [[object:ErrorDetail]] list |
 | `@odata.editLink` (or `@editLink`) | Kept with the record ([[attr:StoredRecord.editLink]]); writes go there |
 | `#Namespace.Operation` members of an entity | Operation advertisements, not properties: left out of the record, so never sent in a write |
+| 202 Accepted | The client never asks for asynchronous processing, so the answer is no result: an [[class:ODataError]] with status 202 and code `Accepted`. Nothing is stored; whether the work takes effect is unknown |
 | A 2xx body that is cut off or is not one JSON object | An [[class:ODataError]] with code `InvalidResponse` and the response's status; nothing is stored, and an edit that was being saved stays as typed |
 
 The `AsterData` terms are aster-odata's vocabulary (`Aster.Data.V1`). A
@@ -236,7 +237,7 @@ set (headers in `ASTER_ODATA_HEADERS`, one `Name: value` per line).
 ## class:DataContext
 
 Construct one with [[classMethod:DataContext.connect]], or with
-`new DataContext(source, { now, reachabilitySource })` when you already have an
+`new DataContext(source, { now, dayZone, reachabilitySource })` when you already have an
 [[class:ODataSource]]. Use one context per service and user: it is the
 single place that knows every live collection, so writes made around it (for
 example straight through [[class:ODataSource]]) won't reach the views.
@@ -276,8 +277,40 @@ effect(() => console.log(project.value?.entity.name));
 A plain function returning epoch milliseconds, `Date.now` unless
 `connect` or the constructor was given `now`. Every collection and
 [[class:Groups]] the context makes resolves [[object:RelativeDate]]s in its
-filter against it at each request. A frozen clock makes "today" stable in
-tests and demos.
+filter against it: a collection once per query, refresh or reload, a group or
+summary at each request. A frozen clock makes "today" stable in tests and demos.
+
+## attr:DataContext.dayZone
+
+Where [[object:RelativeDate]]s count days: `"UTC"` unless `connect` or the
+constructor was given `dayZone`, an IANA time zone such as
+`"America/Los_Angeles"`. Plain string, fixed for the context. An unknown zone
+throws a `RangeError` when the context is made.
+
+The day zone is the application's business day, chosen once. It is separate
+from the display time zone ([[object:RegionalFormats]]), which formats values
+and never changes a query, so a user who changes their display settings sees
+the same records. It also doesn't follow the device: a viewer who travels keeps
+the application's day. An application that wants each viewer's own day passes
+`Intl.DateTimeFormat().resolvedOptions().timeZone` when it makes the context.
+
+A saved filter stores `{ relative: "today" }`, not a date, so it resolves in the
+day zone of the application that opens it.
+
+The date picker's "today" follows the same zone in a scope with a context.
+
+## attr:DataContext.dayChanged
+
+Today in [[attr:DataContext.dayZone]] as `YYYY-MM-DD`, as a read-only signal.
+It changes at each day start in the zone, within a minute of it; a page that was
+asleep or throttled catches up when its timers run again. Page rules and the
+date picker read it, so they move on at midnight. An open collection keeps the
+day it resolved until it is refreshed; to move a view on at midnight, refresh
+it when this changes:
+
+```ts
+effect(() => { ctx.dayChanged.value; void tasks.refresh(); });
+```
 
 ## classMethod:DataContext.connect
 
@@ -285,6 +318,8 @@ Reads `$metadata` through the transport and returns a context over it.
 
 - `transport`: how to reach the service ([[type:Transport]]).
 - `options.now`: the clock for relative dates; `Date.now` by default.
+- `options.dayZone`: where relative dates count days
+  ([[attr:DataContext.dayZone]]); `"UTC"` by default.
 - `options.reachabilitySource`: network events from the host, for
   [[attr:DataContext.reachability]].
 - `options.serviceRoot`, `options.continuation`: where the service's own links
@@ -336,6 +371,35 @@ const ctx = await DataContext.connect(fetchTransport(root), { reachabilitySource
 effect(() => banner.hidden = ctx.reachability.value !== "unreachable");
 ```
 
+
+## attr:DataContext.writeOutcomes
+
+A signal of the outcomes of writes whose view went away while they were in
+flight, as [[object:UnobservedWrite]] entries in the order they finished. An
+[[class:EditModel]] disposed mid-save reports here when its answer arrives,
+so a shell can still say what happened (with the service's reference). Writes
+are not aborted when a view closes, because aborting doesn't undo a write.
+Each entry stays until its `dismiss()` is called.
+
+```ts
+effect(() => {
+  for (const w of ctx.writeOutcomes.value) showToast(w.outcome, { onClose: w.dismiss });
+});
+```
+
+## method:DataContext.reportWriteOutcome
+
+`reportWriteOutcome(set, key, outcome)` adds an [[object:WriteOutcome]] that
+nobody is left to show to [[attr:DataContext.writeOutcomes]]. Edit models call
+it themselves; a custom writer whose view closed before its write finished
+calls it the same way. `key` is `undefined` for a create.
+
+## object:UnobservedWrite
+
+- `set`: the entity set written to.
+- `key`: the record, for a write to an existing one.
+- `outcome`: the [[object:WriteOutcome]].
+- `dismiss()`: removes the entry.
 ## attr:DataContext.schema
 
 The parsed [[object:Schema]], the same object as `source.schema`. Plain and
@@ -360,7 +424,13 @@ Call [[method:DataContext.release]] when the view goes away.
 With a generated model (`aster-model types`, see
 [the command](#the-aster-model-command)) the sets it lists are typed: a
 misspelt field in `filter`, `orderBy` or `select` is a compile error, and
-`items` and `recordAt` give typed rows (Int64 and Decimal as `string`). A path
+`items` and `recordAt` give typed rows (Int64 and Decimal as `string`). A
+`filter` value has its field's type: a number for a number field, one of the
+listed values for a field with allowed values, and for Int64 and Decimal the
+exact string from its source, since a JavaScript number may already be
+rounded. A relative date goes with a date field, and `contains`,
+`startswith` and `endswith` with a text field. Values that arrive at run
+time, such as parsed input, are still checked by the service. A path
 in `orderBy` or `select` follows to-one navigations only (`customer/name`),
 `via` takes a to-one navigation and `any`/`all` a to-many one. Each field of
 a row is typed as declared and as possibly absent: `select`, or a view that
@@ -376,6 +446,12 @@ signal, is untyped.
 // src/aster-model.d.ts declares Projects, from `aster-model types`
 const projects = ctx.collection({ set: "Projects", orderBy: [{ field: "nmae" }] });
 //                                                          ^ '"nmae"' is not assignable to ... Did you mean '"name"'?
+```
+
+```ts
+ctx.collection({ set: "Invoices", filter: { op: "ge", field: "amount", value: 1234.56 } });
+//                                                                      ^ 'number' is not assignable to 'string'
+ctx.collection({ set: "Invoices", filter: { op: "ge", field: "amount", value: "1234.56" } });
 ```
 
 ```ts
@@ -479,7 +555,10 @@ server's answer is in the store, so every collection the record belongs to
 has it. Rejects with an [[class:ODataError]]: a 400 with
 [[method:ODataError.fieldErrors]] for invalid values, a 403 for a property the
 caller may not set, a 409
-([[attr:ODataError.isDuplicate]]) for a key that's taken.
+([[attr:ODataError.isDuplicate]]) for a key that's taken. When the service
+accepted the create but the record can't be read back and the answer doesn't
+say which record it is, rejects with an [[class:UnconfirmedWriteError]]: the
+record exists, so don't send the create again.
 
 ```ts
 const saved = await ctx.create("Projects", { name: "Website refresh", state: "active", leadId: 4, budget: "25000.00" });
@@ -772,6 +851,15 @@ mode returns to `"tracked"` if a later read is accepted. Read it in an
 
 `"unreachable"` when the host could not be reached or the connection dropped,
 `"timeout"` when the transport's `timeout` elapsed.
+
+## attr:NetworkError.sent
+
+Whether the request may have reached the service. `false` only when the
+transport knows nothing left, so a write certainly didn't happen;
+[[staticMethod:fetchTransport]] reports `false` only when the browser said it
+was offline before the request, since a dropped connection can't be told from
+one that was never made. A custom transport passes it as the fourth
+constructor argument: `new NetworkError("unreachable", undefined, cause, false)`.
 
 ## attr:TrackedQuery.definition
 
@@ -1087,6 +1175,8 @@ answered with an error. It is not an [[class:ODataError]]: there is no status.
 - `reason`: `"unreachable"` when the host could not be reached or the
   connection dropped, `"timeout"` when the transport's `timeout` elapsed.
 - `cause`: the error `fetch` raised, or the abort reason for a timeout.
+- `sent`: whether the request may have reached the service
+  ([[attr:NetworkError.sent]]).
 
 Before 0.5, `fetchTransport` rejected with `fetch`'s own `TypeError`. Code that
 tests for `TypeError` to detect a lost connection should test
@@ -1132,7 +1222,7 @@ error object, the status as text (`"503"`).
 
 The client raises a few codes of its own, without a request or for an answer
 it cannot use: `VersionRequired` and `AmbiguousConcurrency` (an update it holds
-no version for), `InvalidEditLink` and `InvalidResponse`.
+no version for), `InvalidEditLink`, `InvalidResponse` and `Accepted` (a 202).
 
 ## attr:ODataError.target
 
@@ -1148,6 +1238,21 @@ The error object's `details`, in order; empty when there were none. See
 
 Read from the response's `ETag` header. `undefined` on other statuses and
 when the server sent none.
+
+## attr:ODataError.reference
+
+The service's reference for the request, for a person to quote to support:
+the response's `X-Aster-Operation-Id` header, else the error object's
+`@AsterData.OperationId`. `undefined` when the answer carried neither, and
+always for an error the client raised without an answer.
+
+## attr:ODataError.notApplied
+
+`true` when the error is known to have changed nothing: the service marked the
+error object `@AsterData.NotApplied`, or the client refused before sending
+(status 0, or a version check it made itself). `false` means a failed write
+may or may not have taken effect; [[attr:EditModel.outcome]] reports that as
+`applied: "unknown"`.
 
 ## method:ODataError.fieldErrors
 
@@ -1170,6 +1275,19 @@ server's current version.
 ## attr:ODataError.isDuplicate
 
 `true` when `status` is 409.
+
+## class:UnconfirmedWriteError
+
+The service accepted a write, but the record could not be read back. The write
+is committed; `cause` is the read's failure. [[method:DataContext.create]]
+rejects with it when it can't tell from the answer which record was created,
+so that nothing sends the create again. [[method:DataContext.update]] and a
+create whose answer names its record resolve instead, with `unconfirmed` set
+on the [[object:Saved]].
+
+- `etag`: the new version, when the answer named it.
+- `location`: where the service said the record is (`Location`, else
+  `OData-EntityId`).
 
 ## object:ErrorDetail
 

@@ -9,6 +9,7 @@ person's action:
 | `aster-window` | [[class:Window]] | A non-modal, movable, resizable window beside the page, such as a debug or help panel. |
 | `aster-dialog` | [[class:Dialog]] | A modal dialog that makes the rest of the page inert. |
 | `aster-tabs` | [[class:Tabs]] | A tab bar that picks which panel the page shows. |
+| `aster-steps` | [[class:Steps]] | The steps of a wizard in order, with the current one and any problems a save found on each. |
 | `aster-toaster` | [[class:Toaster]] | Short messages after an action or while work runs: variants, update in place, progress, a small stack. |
 | (function) | [[staticMethod:announce]] | Telling screen readers about a result, with nothing on screen. |
 | `aster-tooltip` | [[class:Tooltip]] | A short hint for one control or value that hover, keyboard focus and touch all reach. |
@@ -478,6 +479,8 @@ final place the instant the call returns.
 No parameters. Returns `Promise<boolean>`, true when closed. Runs `beforeClose`
 when configured; false or rejection keeps the window open. Concurrent requests
 share one decision. Rejection fires `closeerror` with the error as detail.
+Without `beforeClose`, a window whose own forms hold unsaved edits asks first
+(see [[attr:Window.unsaved]]) and resolves false.
 On success, hides the window, returns focus to its opener and fires `close`.
 Content is removed unless `preserveContent` is true. Already closed resolves true.
 
@@ -553,6 +556,20 @@ Read-only reactive boolean while an asynchronous close guard is pending.
 Optional `() => boolean | Promise<boolean>`. Return true to close, false to keep
 editing. A rejection emits `closeerror` and keeps content. The application owns
 confirmation UI, saving and error messages. Disconnection invalidates decisions.
+
+## attr:Window.unsaved
+
+`"ask"` (default) or `"allow"`. With `"ask"` and no [[attr:Window.beforeClose]],
+closing a window while an `aster-form` in its own content has unsaved edits
+shows a question in the window's footer, in place of the footer: **Keep
+editing** (focused) and **Discard changes**. Keep editing, or Escape, puts
+focus back where it was with the values unchanged. Discard changes reverts
+those forms' models, then closes. While a form is saving, the question says so
+and offers no discard; it goes once the save succeeds. A form in a dialog or
+window nested inside belongs to that one. A clean, reverted or saved form
+closes without asking.
+Use `"allow"` when the application keeps drafts across reopening, and
+`beforeClose` for its own confirmation, which replaces this question. Reactive.
 
 ## object:WindowChrome
 
@@ -948,7 +965,10 @@ the rest of the page is inert and focus is kept inside. With
 [[attr:Dialog.modal]] false it uses `dialog.show()` instead, so the page stays
 usable. Escape and a backdrop press dismiss it unless
 [[attr:Dialog.dismissOnEscape]] or [[attr:Dialog.dismissOnBackdrop]] turns
-those off. Focus returns to the opener on close, and `close` fires.
+those off. Focus returns to the opener on close, and `close` fires. Before
+closing over unsaved edits in its own forms it asks, in place
+([[attr:Dialog.unsaved]]); [[attr:Dialog.beforeClose]] lets the application
+decide instead.
 
 [[attr:Dialog.title]] adds a header with that heading;
 [[attr:Dialog.showCloseButton]] adds a Close control to it;
@@ -962,7 +982,11 @@ or needs to reach the panel edges.
 A modal dialog is centred in the usable rectangle: the viewport minus the
 [viewport insets](elements.md), so it stays clear of a title bar and the
 on-screen keyboard. A dialog taller than that rectangle keeps its header and
-footer in view and scrolls its body. While any modal dialog is open, the page
+footer in view and scrolls its body. When the rectangle shrinks (the keyboard
+opens, the device rotates or the browser's toolbars change), the body scrolls
+just enough to keep a focused field in it in view; the page does not move. A
+sheet that nobody moved but that stopped short of open, as when a field takes
+focus while it rises, goes back to open. While any modal dialog is open, the page
 behind it does not scroll, and elastic overscroll is suppressed in the body and
 behind the backdrop. The dialog reserves the space previously occupied by the
 page scrollbar and removes that adjustment when the last modal closes or is
@@ -1001,23 +1025,26 @@ yet (call it after the element is connected).
 
 ## method:Dialog.close
 
-No parameters. Closes the dialog, which returns focus to the opener and fires
-`close`. A sheet in view leaves the screen first, so both happen once it has
-gone (see [[attr:Dialog.presentation]]). Does nothing when it is closed or
-already leaving. Returns nothing.
+No parameters. Returns `Promise<boolean>`, true when the dialog closes. Runs
+[[attr:Dialog.beforeClose]] when set; otherwise asks about unsaved edits as
+[[attr:Dialog.unsaved]] describes. Without either, it closes before returning.
+Closing returns focus to the opener and fires `close`. A sheet in view leaves
+the screen first, so both happen once it has gone (see
+[[attr:Dialog.presentation]]). Escape, a backdrop press, the Close control, a
+sheet's handle and a swipe to the closed position all close through this
+method. Already closed resolves true; already leaving resolves false.
 
 ## method:Dialog.showView
 
-Changes what the dialog shows with a morph, instead of opening a second dialog.
+Changes what the dialog shows in the same panel, instead of opening a second dialog.
 
 - `change`: a function that does the change, such as setting a signal the
-  `content` template reads. It is called once, either inside a view transition or,
-  where view transitions aren't supported or the person prefers reduced motion,
-  at once.
+  `content` template reads. It is called once, at once.
 
-Returns nothing. The dialog's panel has a `view-transition-name`, so the box
-animates from the old size to the new while the contents change. Without
-`startViewTransition`, the change just happens.
+Returns nothing. The new view is committed immediately, so focus and input
+go to it straight away. Then, when motion is on (see
+[[staticMethod:motionAt]]), the panel grows from its old bounds and the
+new contents ink in. Nothing blocks input meanwhile.
 
 ```ts
 dialog.showView(() => (step.value = "done"));
@@ -1168,7 +1195,34 @@ open. Reactive.
 ## attr:Dialog.dismissOnBackdrop
 
 Whether a press on a modal dialog's backdrop closes it. Default `true`. It has
-no effect for a non-modal dialog, which has no backdrop. Reactive.
+no effect for a non-modal dialog, which has no backdrop. Only a press that
+starts and ends on the backdrop counts, so selecting text in the dialog and
+letting go outside it keeps it open. Reactive.
+
+## attr:Dialog.beforeClose
+
+Optional `() => boolean | Promise<boolean>`. Every way of closing runs it:
+[[method:Dialog.close]], Escape, a backdrop press, the Close control, a sheet's
+handle and a swipe. Return true to close, false to stay. While a decision is
+pending, further attempts share it, so the application's question shows once.
+A refused sheet returns to its open position. A rejection keeps the dialog
+open and fires [[event:Dialog.closeerror]]. Setting it replaces the built-in
+question about unsaved edits.
+
+## attr:Dialog.unsaved
+
+`"ask"` (default) or `"allow"`. With `"ask"` and no [[attr:Dialog.beforeClose]],
+closing while an `aster-form` in the dialog's own content has unsaved edits
+asks first, in the dialog's action area and in place of its footer: **Keep
+editing** (focused) and **Discard changes**. Nothing else opens on top. A
+second Escape, Keep editing, or moving into the form goes back to editing,
+with values, scroll and focus unchanged. Discard changes reverts those forms'
+models, then closes. While a form is saving, the question says so and offers
+no discard; it goes once the save succeeds. A swiped sheet settles back at its
+open position first.
+A clean, reverted or saved form closes without asking. A form in a dialog or
+window nested inside belongs to that one. Use `"allow"` when the application
+keeps drafts across reopening. Reactive.
 
 ## attr:Dialog.initialFocus
 
@@ -1180,8 +1234,9 @@ itself; `"none"` leaves focus where it is for a non-modal dialog, and focuses
 the panel for a modal one, which must contain focus; a function returns the
 element to focus. Hidden and disabled elements are skipped, and focus that an
 `open` listener moves into the dialog stands. Content that renders after
-`show()`, such as a form, gets focus on the next frame when `"first"` could
-only find a fallback, unless focus has moved or the dialog has closed by then. JavaScript configuration only for
+`show()`, such as a form whose model is still loading, gets focus when its
+first field appears if `"first"` could only find a fallback, unless the person
+has moved focus or the dialog has closed by then. JavaScript configuration only for
 the function form; the YAML catalog can carry the three strings. Reactive.
 
 ## event:Dialog.close
@@ -1192,6 +1247,11 @@ Close button, Escape or a press on the backdrop. The last two only apply when
 them. No `detail`. It bubbles, so a handler on the `aster-dialog` element or an
 ancestor hears it. Focus has already returned to the opener. Use it to reset
 the dialog's state, so the next opening starts clean.
+
+## event:Dialog.closeerror
+
+Bubbles with the rejected [[attr:Dialog.beforeClose]] error as detail. The
+dialog stays open; the application reports the error.
 
 ## event:Dialog.open
 
@@ -1354,6 +1414,75 @@ select a tab to reveal its close action. It does not mutate `items`.
 Optional boolean, default `false`. Disables selection and closing, and skips the
 tab during keyboard navigation. If the selected tab becomes disabled, the first
 enabled item is displayed. With no enabled items, no panel is shown.
+
+## attr:TabItem.problems
+
+Optional number. Problems a failed save found on this tab, such as the count
+from [[method:Problems.marks]] for its id. Shown as a count after the label and
+read with the tab's name: "Address, 2 problems". Zero or unset shows nothing.
+
+```ts
+const items = computed(() => sections.map(s => ({ value: s.id, label: s.title, problems: problems.marks().get(s.id) })));
+```
+
+## class:Steps
+
+Load this control on demand with `const { Steps } = await import("@getaster/elements/steps")`. If the page also uses the main package, bundle both imports together so they share one custom element registration.
+
+Tag: `aster-steps`. The steps of a wizard, in order, with the current one
+marked. Bind `items` and `value`, and set `value` yourself when `change` fires,
+as with [[class:Tabs]]. The page decides whether the person may go to a step;
+disable the ones they can't reach yet.
+
+It draws a `nav` named by `label`, holding an ordered list of buttons. The
+current step has `aria-current="step"`; a step marked `done` shows a check in
+place of its number and is read as done. Steps wrap onto further lines when
+space runs out, and coarse pointers get 44px targets.
+
+Give it the wizard's [[class:Problems]] element as `problems` and each step
+whose `value` is a destination id shows how many problems the save found there,
+read with its name: "Category, 1 problem". The count follows the outcome, so
+fixing the field and saving again clears it.
+
+```ts
+html`<aster-steps .label=${"Raise a request"} .items=${steps} .value=${step}
+  .problems=${document.querySelector("aster-problems")}
+  @change=${(e: CustomEvent<string>) => go(e.detail)}></aster-steps>`;
+```
+
+`items` may be a signal, so a step that exists only for some data (an
+Organization step for a person in more than one organisation) comes and goes
+with it.
+
+## attr:Steps.items
+
+The steps, as [[object:StepItem]]s in order: an array, or a signal of one.
+Default `[]`.
+
+## attr:Steps.value
+
+The current step's `value`, or a signal of it. Default `undefined`: no step is
+current.
+
+## attr:Steps.label
+
+The navigation's accessible name, such as the wizard's title.
+
+## attr:Steps.problems
+
+Optional. An [[class:Problems]] element, or any object with a `marks()` method
+returning counts by id. Its counts add to each step's own `problems`.
+
+## event:Steps.change
+
+Fired with the pressed step's `value` as string `detail` when it isn't the
+current one. It bubbles. Steps never changes `value` itself.
+
+## object:StepItem
+
+One step of an [[class:Steps]]: `value` (its identity, a short stable string),
+`label` (plain text), and optionally `disabled`, `done` and `problems` (a count
+added to what [[attr:Steps.problems]] gives).
 
 ## class:Toaster
 
@@ -1609,6 +1738,20 @@ host's `autoDismiss: false` overrides it.
 
 A number from 0 to 1. Draws a progress bar and a percentage. The bar and number
 change silently; the message is what is announced.
+
+## attr:ToastOptions.deadline
+
+When something happens on its own, in `Date.now()` milliseconds, such as a held
+message being sent. A thin bar along the toast shrinks towards it from the
+real time, and is read as a progress bar valued in seconds left ("4 seconds
+left"), silently. It moves steadily with motion and steps each second without.
+Holding the toaster (hover, focus, a modal dialog, `pause()`) delays only the
+toast's dismissal, never the deadline, so give such a toast `duration: null`
+and dismiss it yourself when the deadline passes.
+
+```ts
+toaster.show("Sending…", { id: `held:${id}`, duration: null, deadline: sendsAt, action: { label: "Undo", run: undo } });
+```
 
 ## attr:ToastOptions.dedupe
 

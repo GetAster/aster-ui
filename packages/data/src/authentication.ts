@@ -1,17 +1,8 @@
 import { signal, type ReadonlySignal } from "@preact/signals-core";
 import type { ODataRequest, ODataResponse, Transport } from "./transport.ts";
+import { AuthenticationError, type AuthenticationFailure } from "./authentication-error.ts";
 
-export type AuthenticationFailure = "cancelled" | "timeout" | "failed" | "identity-changed" | "retry-limit" | "replay-blocked" | "disposed";
-
-/** Recovery failed without settling the original operation successfully. */
-export class AuthenticationError extends Error {
-  readonly reason: AuthenticationFailure;
-  constructor(reason: AuthenticationFailure, options?: ErrorOptions) {
-    super(`Authentication recovery: ${reason}`, options);
-    this.name = "AuthenticationError";
-    this.reason = reason;
-  }
-}
+export { AuthenticationError, type AuthenticationFailure };
 
 export interface AuthenticationChallenge {
   readonly request: ODataRequest;
@@ -70,27 +61,37 @@ export class Authentication {
       const request = Object.freeze({ ...original, ...(original.headers ? { headers: Object.freeze({ ...original.headers }) } : {}), signal });
       const identity = this.#options.identity();
       let retried = false;
-      for (;;) {
-        signal.throwIfAborted();
-        if (this.#recovery) await this.#join(this.#recovery, signal);
-        this.#checkIdentity(identity);
-        const generation = this.#generation;
-        const credentials = this.#options.credentials ? await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return this.#options.credentials!(); }), signal) : {};
-        signal.throwIfAborted();
-        this.#checkIdentity(identity);
-        // Credential lookup can yield while another request starts recovery.
-        if (this.#recovery || generation !== this.#generation) continue;
-        const headers = new Headers(request.headers);
-        for (const [key, value] of Object.entries(credentials)) headers.set(key, value);
-        const response = await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return transport({ ...request, headers: Object.fromEntries(headers) }); }), signal);
-        const challenge = { request, response };
-        if (!(this.#options.challenge?.(challenge) ?? response.status === 401)) return response;
-        this.#checkIdentity(identity);
-        if (retried) throw new AuthenticationError("retry-limit");
-        if (!(this.#options.replay?.(challenge) ?? request.method === "GET")) throw new AuthenticationError("replay-blocked");
-        retried = true;
-        // A late response using old credentials shares the already completed recovery.
-        if (generation === this.#generation) await this.#join(this.#recovery ?? this.#start(challenge, identity), signal);
+      // The status of this request's last challenged response; recovery failures are shared, so they're re-thrown with it.
+      let challenged: number | undefined;
+      try {
+        for (;;) {
+          signal.throwIfAborted();
+          if (this.#recovery) await this.#join(this.#recovery, signal);
+          this.#checkIdentity(identity);
+          const generation = this.#generation;
+          const credentials = this.#options.credentials ? await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return this.#options.credentials!(); }), signal) : {};
+          signal.throwIfAborted();
+          this.#checkIdentity(identity);
+          // Credential lookup can yield while another request starts recovery.
+          if (this.#recovery || generation !== this.#generation) continue;
+          const headers = new Headers(request.headers);
+          for (const [key, value] of Object.entries(credentials)) headers.set(key, value);
+          const response = await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return transport({ ...request, headers: Object.fromEntries(headers) }); }), signal);
+          const challenge = { request, response };
+          if (!(this.#options.challenge?.(challenge) ?? response.status === 401)) return response;
+          challenged = response.status;
+          this.#checkIdentity(identity);
+          if (retried) throw new AuthenticationError("retry-limit");
+          if (!(this.#options.replay?.(challenge) ?? request.method === "GET")) throw new AuthenticationError("replay-blocked");
+          retried = true;
+          // A late response using old credentials shares the already completed recovery.
+          if (generation === this.#generation) await this.#join(this.#recovery ?? this.#start(challenge, identity), signal);
+        }
+      } catch (error) {
+        if (error instanceof AuthenticationError && challenged !== undefined && error.status !== challenged) {
+          throw new AuthenticationError(error.reason, { cause: error.cause ?? error, status: challenged });
+        }
+        throw error;
       }
     };
   }

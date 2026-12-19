@@ -11,6 +11,7 @@ import { autocompleteToken, maskedText, type MaskedText } from "./text-config.ts
 import { SuggestionPopup, validateTextSuggestions, type TextSuggestions } from "./suggestions.ts";
 import { PickerOptions } from "../picker/options.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { STANDALONE_TEXT, firstInvalidOfPass, validateValidationMessages, type FieldValidationMessages } from "./standalone.ts";
 
 const TEXT_FIELD_TEXT = defineMessages("aster.textField", {
   showValue: "Show value",
@@ -24,6 +25,10 @@ const revealIcon = (revealed: boolean) => svg`<svg viewBox="0 0 16 16" aria-hidd
 </svg>`;
 const suggestionsIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>`;
 
+/** The input types a field with no edit model can take. */
+export type FieldType = "text" | "email" | "tel" | "url" | "search";
+const FIELD_TYPES: readonly string[] = ["text", "email", "tel", "url", "search"];
+
 /**
  * A text field. Bound to an edit model's field, it shows that field's value
  * and writes every keystroke back, parsed by the field's type (numbers,
@@ -33,10 +38,25 @@ const suggestionsIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d=
  * and `change` events bubble from the inner input. `readOnly` selects
  * everything on focus.
  *
+ * Without a model it also takes part in a native `<form>`: `name`,
+ * `required`, `maxLength` and `type` go to the real input, so the browser
+ * submits and autofills it; a failed `requestSubmit()` or `reportValidity()`
+ * shows the message under the field, as a bound field would, and focuses the
+ * first invalid control. `form.reset()` returns it to `defaultValue`.
+ *
  * The frame owns the focus ring. `trailing` renders beside the frame (an
  * Invite button), so the error still spans under both.
  */
 export class Field extends BoundField {
+  static readonly formAssociated = true;
+  readonly #internals = this.attachInternals();
+  readonly #name = this.prop("");
+  readonly #required = this.prop<boolean | undefined>(undefined);
+  readonly #maxLength = this.prop<number | undefined>(undefined);
+  readonly #type = this.prop<FieldType>("text");
+  readonly #defaultValue = this.prop("");
+  readonly #validationMessages = this.prop<FieldValidationMessages | undefined>(undefined);
+  #custom = "";
   readonly #value = this.prop("");
   readonly #placeholder = this.prop("");
   readonly #readonly = this.prop(false);
@@ -60,6 +80,10 @@ export class Field extends BoundField {
   }
   set value(v: string) {
     this.#value.value = v;
+    // A form reads the real input before the next render.
+    const input = this.model ? null : this.#input();
+    if (input && input.value !== v) input.value = v;
+    if (input) this.#sync(input);
   }
   get placeholder(): string {
     return this.#placeholder.value;
@@ -95,6 +119,146 @@ export class Field extends BoundField {
   set keyboard(v: string) {
     this.#keyboard.value = v;
   }
+  /** The name the real input submits under. Standalone only. Default `""`: not submitted. */
+  get name(): string {
+    return this.#name.value;
+  }
+  set name(v: string) {
+    if (typeof v !== "string") throw new TypeError("name must be text");
+    this.#name.value = v.trim();
+  }
+  /** Standalone only. `true` blocks an empty value and `false` shows "Optional" beside a shown label. Default `undefined`: neither. */
+  get required(): boolean | undefined {
+    return this.#required.value;
+  }
+  set required(v: boolean | undefined) {
+    if (v !== undefined && typeof v !== "boolean") throw new TypeError("required must be a boolean or undefined");
+    this.#required.value = v;
+  }
+  /** Standalone only: the most characters the input accepts. Default `undefined`. */
+  get maxLength(): number | undefined {
+    return this.#maxLength.value;
+  }
+  set maxLength(v: number | undefined) {
+    if (v !== undefined && (!Number.isSafeInteger(v) || v < 1)) throw new TypeError("maxLength must be a whole number of at least 1, or undefined");
+    this.#maxLength.value = v;
+  }
+  /** Standalone only: the real input's type, which sets its keyboard and validity. Default `"text"`. */
+  get type(): FieldType {
+    return this.#type.value;
+  }
+  set type(v: FieldType) {
+    if (!FIELD_TYPES.includes(v)) throw new TypeError(`type must be ${FIELD_TYPES.join(", ")}`);
+    this.#type.value = v;
+  }
+  /** Standalone only: what `form.reset()` restores. Default `""`. */
+  get defaultValue(): string {
+    return this.#defaultValue.value;
+  }
+  set defaultValue(v: string) {
+    if (typeof v !== "string") throw new TypeError("defaultValue must be text");
+    this.#defaultValue.value = v;
+  }
+  /** Standalone only: replaces the built-in messages for this field. Default `undefined`. */
+  get validationMessages(): FieldValidationMessages | undefined {
+    return this.#validationMessages.value;
+  }
+  set validationMessages(v: FieldValidationMessages | undefined) {
+    validateValidationMessages(v, "Field");
+    this.#validationMessages.value = v === undefined ? undefined : { ...v };
+  }
+  /** The `<form>` that owns this field, or `null`. */
+  get form(): HTMLFormElement | null {
+    return this.#internals.form;
+  }
+  /** Standalone only: the message shown now, or `""`. */
+  get validationMessage(): string {
+    const input = this.#input();
+    return input ? this.#problem(input) ?? "" : "";
+  }
+  /** Sets a message that makes the field invalid until it is edited or cleared with `""`. Shown by `reportValidity()` or the next failed submit. */
+  setCustomValidity(message: string): void {
+    this.#custom = message;
+    const input = this.#input();
+    if (!input) return;
+    this.#sync(input);
+    if (this.standaloneError.peek() !== undefined) this.standaloneError.value = this.#problem(input);
+  }
+  /** Whether the value satisfies every constraint. Shows nothing and fires no event. */
+  checkValidity(): boolean {
+    const input = this.#input();
+    return input ? input.validity.valid : true;
+  }
+  /** Like `checkValidity()`, and shows the message and focuses the field when it fails. */
+  reportValidity(): boolean {
+    const input = this.#input();
+    return input ? input.reportValidity() : true;
+  }
+
+  formResetCallback(): void {
+    if (this.model) return;
+    this.#custom = "";
+    this.standaloneError.value = undefined;
+    this.#value.value = this.#defaultValue.peek();
+    const input = this.#input();
+    if (input) {
+      // The input resets to its own default right after this callback.
+      input.defaultValue = this.#defaultValue.peek();
+      input.value = this.#defaultValue.peek();
+      this.#sync(input);
+    }
+  }
+
+  formDisabledCallback(disabled: boolean): void {
+    this.formDisabled.value = disabled;
+  }
+
+  protected override standaloneRequired(): boolean | undefined {
+    return this.#required.value;
+  }
+
+  #input(): HTMLInputElement | HTMLTextAreaElement | null {
+    return this.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
+  }
+
+  #text(key: "required" | "tooLong" | "invalidType", input?: HTMLInputElement | HTMLTextAreaElement): string {
+    return this.#validationMessages.peek()?.[key]?.replace("{max}", String(this.#maxLength.peek() ?? "")).replace("{length}", String(input?.value.length ?? ""))
+      ?? STANDALONE_TEXT.text(this, key, { max: this.#maxLength.peek() ?? "", length: input?.value.length ?? 0 });
+  }
+
+  /** Keeps the input's native validity in step with a custom message, and with text that is only blanks. */
+  #sync(input: HTMLInputElement | HTMLTextAreaElement): void {
+    let message = this.#custom;
+    if (!message && this.#required.peek() === true && input.value !== "" && input.value.trim() === "") message = this.#text("required");
+    input.setCustomValidity(message);
+  }
+
+  #problem(input: HTMLInputElement | HTMLTextAreaElement): string | undefined {
+    const v = input.validity;
+    if (v.valid) return undefined;
+    if (v.customError) return input.validationMessage;
+    if (v.valueMissing) return this.#text("required");
+    if (v.tooLong) return this.#text("tooLong", input);
+    return this.#text("invalidType");
+  }
+
+  /** The browser's `invalid` event: replace its bubble with the field's own message, and focus the first one. */
+  #invalid(event: Event): void {
+    const input = this.#input();
+    if (this.model || !input || event.target !== input) return;
+    event.preventDefault();
+    this.standaloneError.value = this.#problem(input);
+    if (firstInvalidOfPass(input.form)) input.focus();
+  }
+
+  #edited(): void {
+    const input = this.#input();
+    if (this.model || !input) return;
+    this.#custom = "";
+    this.#sync(input);
+    if (this.standaloneError.peek() !== undefined || this.validateOn === "change") this.standaloneError.value = this.#problem(input);
+  }
+
   get inputDirection() { return this.#inputDirection.value; }
   set inputDirection(value: "auto" | "ltr" | "rtl" | undefined) {
     if (value !== undefined && value !== "auto" && value !== "ltr" && value !== "rtl") {
@@ -186,8 +350,17 @@ export class Field extends BoundField {
         this.#revealed.value = false;
       }
     }));
+    this.listen(this, "invalid", (event) => this.#invalid(event), { capture: true });
+    this.listen(this, "input", () => this.#edited());
     this.listen(this, "focusout", (event) => {
       const next = (event as FocusEvent).relatedTarget;
+      if (!this.model && this.validateOn === "exit" && !(next instanceof Node && this.contains(next))) {
+        const input = this.#input();
+        if (input) {
+          this.#sync(input);
+          this.standaloneError.value = this.#problem(input);
+        }
+      }
       if (!(next instanceof Node && this.contains(next))) {
         this.#revealed.value = false;
         this.#suggestionPopup.close();
@@ -238,6 +411,11 @@ export class Field extends BoundField {
       && (this.masked || this.multiline || this.rows !== undefined || this.model && !suggestible(this.model.type.field(this.field)))) {
       warning = "Field.suggestions needs unmasked single-line text.";
     }
+    const input = this.#input();
+    if (!this.model && input) {
+      if (input.defaultValue !== this.#defaultValue.peek()) input.defaultValue = this.#defaultValue.peek();
+      this.#sync(input);
+    }
     if (warning && warning !== this.#maskWarning) console.warn(warning);
     this.#maskWarning = warning;
   }
@@ -259,7 +437,7 @@ export class Field extends BoundField {
     }
     const kind = inputKind(c.meta);
     const revealed = this.#revealed.value && !readOnly && c.state.enabled;
-    const type = masked ? (revealed ? "text" : "password") : kind.type;
+    const type = masked ? (revealed ? "text" : "password") : bound ? kind.type : this.#type.value;
     if (masked && readOnly && text) text = "••••••••";
     const actions = fieldActions(this.#actions.value, !c.state.enabled, (opener) => {
       const text = this.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")?.value ?? "";
@@ -293,6 +471,7 @@ export class Field extends BoundField {
       autocomplete: this.#autocomplete.value,
       ...(this.labelled ? {} : { label: c.label }), placeholder: this.#placeholder.value, readOnly, required: c.state.required,
       disabled: !c.state.enabled, invalid: c.invalid, ...(c.describedBy ? { describedBy: c.describedBy } : {}), ...(!masked && multiline ? { rows: this.#rows.value ?? 2 } : {}),
+      ...(bound ? {} : { form: { name: this.#name.value, required: this.#required.value === true && !readOnly, maxLength: this.#maxLength.value } }),
       actions, combobox: suggestions?.combobox,
       input: (text, event) => {
         const value = bound ? parseInput(c.meta, text) : text;

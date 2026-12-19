@@ -61,8 +61,16 @@ assigned to `innerHTML` or `outerHTML`, literal `insertAdjacentHTML` calls,
 | `native-dialog` | `<dialog>` | `aster-dialog` |
 | `native-details` | `<details>` | `aster-disclosure` inside text, `aster-section`, `aster-accordion` |
 | `native-progress` | `<progress>` | `aster-progress-status` |
-| `native-form` | `<form>` | `aster-form` |
+| `native-form` | `<form>`, unless it only wraps standalone Aster controls | `aster-form` |
 | `role-…` | Hand-made ARIA widgets: tabs, menus, listboxes, comboboxes, trees, grids, dialogs, switches and toolbars | The matching element |
+
+A plain `<form>` is the native wrapper for standalone `aster-field` and
+`aster-choice` controls, so `native-form` doesn't flag one whose content is
+those controls and nothing else that would be flagged. A form around an
+`aster-form`, a control with a `.model` or `.field`, or a native input,
+textarea, select or button is flagged as before, along with those controls.
+A form with no Aster control in it is flagged too. See
+[Building a standalone form](standalone-form.md).
 
 This is a focused source scanner, not a TypeScript or JSX compiler. It checks
 the static markup in the listed forms; it does not resolve aliased template

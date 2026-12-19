@@ -28,6 +28,8 @@ const toggles = {
 const editorChrome = Wordgard.theme({
   "&": { border: "none" },
   "&.wg-focused": { outline: "none" },
+  // The editor's own styles sit outside Aster's layers and would win over rich-text.css.
+  "& wg-content": { padding: "8px 10px" },
 });
 
 function removeMarks(state: GardState, first = false): ChangeSet.Change[] {

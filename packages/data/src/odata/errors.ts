@@ -15,6 +15,19 @@ export class ODataError extends Error {
   readonly details: readonly ErrorDetail[];
   /** The current ETag the server sent with a 412. */
   readonly etag: string | undefined;
+  /**
+   * The service's reference for this request, for support: the
+   * `X-Aster-Operation-Id` header, else the error's `@AsterData.OperationId`.
+   * Absent when no answer carried one.
+   */
+  readonly reference: string | undefined;
+  /**
+   * Known not to have taken effect: the service marked the error
+   * `@AsterData.NotApplied`, or the client refused before sending anything
+   * (`status` 0, or a version check made locally). Otherwise a failed write
+   * may or may not have been applied.
+   */
+  readonly notApplied: boolean;
 
   constructor(
     status: number,
@@ -23,6 +36,7 @@ export class ODataError extends Error {
     details: readonly ErrorDetail[] = [],
     target?: string,
     etag?: string,
+    extra: { readonly reference?: string | undefined; readonly notApplied?: boolean } = {},
   ) {
     super(message);
     this.name = "ODataError";
@@ -31,6 +45,8 @@ export class ODataError extends Error {
     this.details = details;
     this.target = target;
     this.etag = etag;
+    this.reference = extra.reference;
+    this.notApplied = extra.notApplied ?? status === 0;
   }
 
   /** Someone changed the record since it was read (412). */
@@ -58,7 +74,8 @@ export class ODataError extends Error {
   }
 }
 
-export function errorFromResponse(status: number, body: string, etag?: string): ODataError {
+/** The error a non-2xx answer describes. `reference` is the answer's `X-Aster-Operation-Id`, which wins over the body's annotation. */
+export function errorFromResponse(status: number, body: string, etag?: string, reference?: string): ODataError {
   try {
     const parsed = JSON.parse(body) as { error?: Record<string, unknown> };
     const e = parsed.error;
@@ -78,12 +95,16 @@ export function errorFromResponse(status: number, body: string, etag?: string): 
         details,
         typeof e.target === "string" ? e.target : undefined,
         etag,
+        {
+          reference: reference ?? (typeof e["@AsterData.OperationId"] === "string" ? e["@AsterData.OperationId"] : undefined),
+          notApplied: e["@AsterData.NotApplied"] === true,
+        },
       );
     }
   } catch {
     // Not JSON: fall through to a generic error.
   }
-  return new ODataError(status, String(status), `Request failed with status ${status}`, [], undefined, etag);
+  return new ODataError(status, String(status), `Request failed with status ${status}`, [], undefined, etag, { reference });
 }
 
 /**
@@ -114,4 +135,9 @@ export function invalidResponse(status: number, reason: string, cause?: unknown)
   const error = new ODataError(status, "InvalidResponse", `The service's answer could not be read: ${reason}.`);
   if (cause !== undefined) error.cause = cause;
   return error;
+}
+
+/** A 202 Accepted: the service queued the request instead of answering it, so whether it takes effect isn't known yet. */
+export function accepted(reference?: string): ODataError {
+  return new ODataError(202, "Accepted", "The service accepted this for later processing, so whether it took effect isn't known yet.", [], undefined, undefined, { reference });
 }

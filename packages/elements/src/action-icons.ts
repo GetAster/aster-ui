@@ -17,4 +17,6 @@ export const actionIcons = Object.freeze({
   save: icon(svg`<path d="M3.5 8.5 6.5 11.5 12.5 4.5"/>`),
   revert: icon(svg`<path d="M7 3 3.5 6.5 7 10M3.5 6.5h6a3 3 0 0 1 0 6H7"/>`),
   cancel: icon(svg`<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>`),
+  table: icon(svg`<path d="M2 3.5h1.5M6 3.5h8M2 8h1.5M6 8h8M2 12.5h1.5M6 12.5h8"/>`),
+  tiles: icon(svg`<rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/>`),
 });

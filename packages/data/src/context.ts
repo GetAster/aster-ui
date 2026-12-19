@@ -1,4 +1,4 @@
-import { batch, computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
+import { batch, computed, effect, signal, untracked, type ReadonlySignal, type Signal } from "@preact/signals-core";
 import { creatable, invert, writable, type ChangeSet, type FieldChange } from "./changes/changeset.ts";
 import { Collection, type CollectionOptions } from "./collection/collection.ts";
 import { Summary } from "./collection/summary.ts";
@@ -16,8 +16,10 @@ import type { EntitySetName, Loaded, TypedQuery } from "./typed.ts";
 import { keyFromText, keyOf, keyText, keyValues, type KeyText } from "./store/keys.ts";
 import { RecordStore, type StoredRecord } from "./store/store.ts";
 import type { Transport } from "./transport.ts";
+import type { WriteOutcome } from "./edit/outcome.ts";
 import type { Lifetime } from "./composition/lifetime.ts";
 import { releasedCollection, warnUnownedAcquisition } from "./composition/session-diagnostics.ts";
+import { addDays, checkZone, dayOf, startOfDay } from "./time/day.ts";
 
 /** Data resources acquired for a single mount attempt. */
 export type SessionData = Pick<DataContext, "collection" | "groups">;
@@ -33,8 +35,24 @@ export type Reachability = "reachable" | "unreachable" | "unknown";
 
 export interface DataContextOptions {
   now?: () => number;
+  /**
+   * Where a relative date's days are counted: `"UTC"` (the default) or an IANA
+   * time zone such as `"America/Los_Angeles"`. It is the application's
+   * business day, fixed for the context; display settings never change it.
+   */
+  dayZone?: string;
   /** Network events from the host; `"offline"` makes `reachability` unreachable, `"online"` unknown. */
   reachabilitySource?: ReachabilitySource;
+}
+
+/** A write's outcome that no view was left to show; see `DataContext.writeOutcomes`. */
+export interface UnobservedWrite {
+  readonly set: string;
+  /** The record, when the write was to an existing one. */
+  readonly key?: KeyText;
+  readonly outcome: WriteOutcome;
+  /** Removes it from `writeOutcomes`. */
+  readonly dismiss: () => void;
 }
 
 export interface Saved {
@@ -79,12 +97,63 @@ export class DataContext {
     return this.#reachability;
   }
 
-  /** The clock relative dates in queries are resolved against, at each fetch. */
+  readonly #writeOutcomes = signal<readonly UnobservedWrite[]>([]);
+  /**
+   * Outcomes of writes whose view went away while they were in flight: an
+   * edit disposed mid-save reports here, so a shell can still say what
+   * happened. Each stays until dismissed.
+   */
+  get writeOutcomes(): ReadonlySignal<readonly UnobservedWrite[]> {
+    return this.#writeOutcomes;
+  }
+
+  /** Adds an outcome nobody is left to show to `writeOutcomes`. Writes aren't aborted on close: aborting doesn't undo a write. */
+  reportWriteOutcome(set: string, key: KeyText | undefined, outcome: WriteOutcome): void {
+    const entry: UnobservedWrite = {
+      set,
+      ...(key === undefined ? {} : { key }),
+      outcome,
+      dismiss: () => { this.#writeOutcomes.value = this.#writeOutcomes.peek().filter((e) => e !== entry); },
+    };
+    this.#writeOutcomes.value = [...this.#writeOutcomes.peek(), entry];
+  }
+
+  /** The clock relative dates in queries are resolved against, once per query, refresh or reload. */
   readonly now: () => number;
+  /** Where relative dates count days; see `DataContextOptions.dayZone`. */
+  readonly dayZone: string;
+  #day: Signal<string> | undefined;
+  #dayTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Today in `dayZone` as `YYYY-MM-DD`. It changes at each day start there,
+   * within a minute of it, and late if the page was asleep, then catches up.
+   * Open views keep the day they resolved until they refresh; read this to
+   * refresh at midnight.
+   */
+  get dayChanged(): ReadonlySignal<string> {
+    if (!this.#day) {
+      this.#day = signal(dayOf(this.now(), this.dayZone));
+      this.#watchDay();
+    }
+    return this.#day;
+  }
+
+  #watchDay(): void {
+    if (this.#disposed) return;
+    const now = this.now();
+    const today = dayOf(now, this.dayZone);
+    if (this.#day!.peek() !== today) this.#day!.value = today;
+    // A timer can fire late after sleep or throttling, and the clock can be replaced, so check at least each minute.
+    const next = startOfDay(addDays(today, 1), this.dayZone);
+    this.#dayTimer = setTimeout(() => this.#watchDay(), Math.max(0, Math.min(next - now, 60_000)));
+    (this.#dayTimer as { unref?: () => void }).unref?.();
+  }
 
   constructor(source: ODataSource, options: DataContextOptions = {}) {
     this.source = source;
     this.now = options.now ?? Date.now;
+    this.dayZone = checkZone(options.dayZone ?? "UTC");
     this.#unsubscribe.push(source.observe((outcome) => {
       this.#reachability.value = outcome === "answered" ? "reachable" : "unreachable";
     }));
@@ -101,9 +170,11 @@ export class DataContext {
 
   /** `serviceRoot` or `continuation` say where the service's own links may lead; see `ODataSourceOptions`. */
   static async connect(transport: Transport, options: DataContextOptions & ODataSourceOptions = {}): Promise<DataContext> {
-    const { now, reachabilitySource, ...links } = options;
+    const { now, dayZone, reachabilitySource, ...links } = options;
+    if (dayZone) checkZone(dayZone);
     const ctx = new DataContext(await ODataSource.connect(transport, links), {
       ...(now ? { now } : {}),
+      ...(dayZone ? { dayZone } : {}),
       ...(reachabilitySource ? { reachabilitySource } : {}),
     });
     ctx.#reachability.value = "reachable";
@@ -134,6 +205,7 @@ export class DataContext {
    */
   dispose(): void {
     this.#disposed = true;
+    clearTimeout(this.#dayTimer);
     this.#actionLifetime.abort();
     for (const stop of this.#unsubscribe.splice(0)) stop();
     for (const t of [...this.#tracked]) t.dispose();
@@ -167,7 +239,7 @@ export class DataContext {
 
   #collection(query: Query | ReadonlySignal<Query>, options?: CollectionOptions, active?: ReadonlySignal<boolean>): Collection {
     const following = "set" in query ? undefined : query;
-    const c = new Collection(this.store, this.source, following ? following.peek() : (query as Query), { now: this.now, ...options }, active);
+    const c = new Collection(this.store, this.source, following ? following.peek() : (query as Query), { now: this.now, dayZone: this.dayZone, ...options }, active);
     this.#collections.add(c);
     if (following) {
       this.#following.set(
@@ -183,7 +255,7 @@ export class DataContext {
 
   /** Live group counts and aggregates of a query by one field; `dispose()` them when done. */
   groups(query: Query | ReadonlySignal<Query>, field: string, aggregates: readonly Aggregate[] = []): Groups {
-    const groups = new Groups(this.store, this.source, query, field, aggregates, this.now);
+    const groups = new Groups(this.store, this.source, query, field, aggregates, this.now, undefined, this.dayZone);
     warnUnownedAcquisition(this, "groups");
     return groups;
   }
@@ -199,7 +271,7 @@ export class DataContext {
       },
       groups: (query, field, aggregates) => {
         lifetime.signal.throwIfAborted();
-        return lifetime.own(new Groups(this.store, this.source, query, field, aggregates, this.now, active));
+        return lifetime.own(new Groups(this.store, this.source, query, field, aggregates, this.now, active, this.dayZone));
       },
     } as SessionData;
   }
@@ -211,7 +283,7 @@ export class DataContext {
 
   /** Exact query totals; dispose when the consuming view closes. */
   summary(query: Query | ReadonlySignal<Query>, aggregates: readonly Aggregate[] = []): Summary {
-    return new Summary(this.store, this.source, query, aggregates, this.now);
+    return new Summary(this.store, this.source, query, aggregates, this.now, this.dayZone);
   }
 
   /** Number of collections this context currently owns for synchronization. */
@@ -265,7 +337,8 @@ export class DataContext {
     } catch (e) {
       // Committed: the key is the one the service named, so a second save can't create it again.
       const named = e instanceof UnconfirmedWriteError && e.location !== undefined ? keyFromLink(type, set, e.location) : undefined;
-      if (!(e instanceof UnconfirmedWriteError) || !named) throw e instanceof UnconfirmedWriteError ? (e.cause ?? e) : e;
+      // Committed where the client can't tell: the write stays reported as applied, so nothing sends it again.
+      if (!(e instanceof UnconfirmedWriteError) || !named) throw e;
       record = { entity: { ...sent, ...named }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
       unconfirmed = e.etag === undefined;
     }
@@ -359,11 +432,11 @@ export class DataContext {
       throw versionUnconfirmed(cause);
     }
     this.#unconfirmed.delete(`${set} ${key}`);
-    if (!fresh) throw new ODataError(404, "NotFound", "This record no longer exists.");
+    if (!fresh) throw new ODataError(404, "NotFound", "This record no longer exists.", [], undefined, undefined, { notApplied: true });
     const type = this.schema.set(set).type;
     const compared = fields ?? type.fields.filter(f => !f.computed && !type.key.includes(f.name) && !before.hidden?.has(f.name) && !fresh.hidden?.has(f.name)).map(f => f.name);
     if (compared.some(name => (fresh.entity[name] ?? null) !== (before.entity[name] ?? null))) {
-      throw new ODataError(412, "PreconditionFailed", "This record changed since it was saved.", [], undefined, fresh.etag);
+      throw new ODataError(412, "PreconditionFailed", "This record changed since it was saved.", [], undefined, fresh.etag, { notApplied: true });
     }
     return fresh;
   }

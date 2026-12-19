@@ -23,7 +23,7 @@ export const TOKENS = {
   /** `press` is the inset shadow colour of a pressed primary button. */
   elevation: ["shadow", "highlight", "ring", "e1", "e2", "e3", "well", "scrim", "press"],
   shape: ["r-ctl", "r-card", "r-pop", "r-dialog"],
-  motion: ["ease", "t-morph", "t-ink", "t-micro", "t-caret", "t-scheme"],
+  motion: ["ease", "t-morph", "t-ink", "t-micro", "t-caret", "t-flash", "t-scheme"],
   toast: ["toast-bg", "toast-text", "toast-action", "toast-mark", "toast-success", "toast-warning", "toast-error"],
   /** Lamplight's lamp, which other identities set to something neutral; `lamp-bulb` is the glow round the switch's bulb. */
   light: ["lamp", "glow", "lamp-bulb"],
@@ -41,7 +41,7 @@ export const DENSITY = ["ctl", "ctl-tight", "pad-y", "pad-x", "row-y", "pad", "g
  * Text sizes by role, resolved at each density boundary. Each has a line-height
  * token, `--aster-line-<role>`. Identities keep their faces, weights and colours.
  */
-export const TYPE_ROLES = ["title", "panel", "section", "record", "support", "label", "value", "action", "action-2"] as const;
+export const TYPE_ROLES = ["title", "panel", "section", "record", "support", "label", "value", "action", "action-2", "reading"] as const;
 export const TYPE_ROLE_NAMES: readonly string[] = TYPE_ROLES.flatMap((r) => [`--aster-type-${r}`, `--aster-line-${r}`]);
 
 /** `dense` is the Compact appearance, `consumer` is chosen only on request. */
@@ -91,6 +91,7 @@ export const HOST_VAR_NAMES: readonly string[] = [
 export const INSET_VAR_NAMES: readonly string[] = [
   ...["top", "right", "bottom", "left"].flatMap((edge) => [`--aster-inset-${edge}`, `--aster-host-inset-${edge}`, `--aster-safe-${edge}`]),
   "--aster-measured-keyboard",
+  "--aster-measured-pan",
   "--aster-measured-title-bar",
   "--aster-title-bar-inset-start",
   "--aster-title-bar-inset-end",
@@ -98,3 +99,10 @@ export const INSET_VAR_NAMES: readonly string[] = [
   "--aster-usable-height",
   "--aster-sheet-visible",
 ];
+
+/**
+ * The motion factors every Aster duration is multiplied by, documented
+ * under "Motion" in the elements reference. `--aster-motion` follows the
+ * nearest host's `motion`; `--aster-motion-page` is internal.
+ */
+export const MOTION_VAR_NAMES: readonly string[] = ["--aster-motion", "--aster-motion-page"];

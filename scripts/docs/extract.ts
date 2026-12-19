@@ -62,7 +62,7 @@ const PACKAGES = [
 ].filter(pkg => pkg.entries.every(entry => existsSync(join(ROOT, entry))));
 
 /** Members every element has from HTMLElement or the base lifecycle; not part of an element's own API. */
-const LIFECYCLE = new Set(["connectedCallback", "disconnectedCallback", "attributeChangedCallback", "adoptedCallback", "render", "updated", "control", "row", "describe", "write", "constructor"]);
+const LIFECYCLE = new Set(["connectedCallback", "disconnectedCallback", "attributeChangedCallback", "adoptedCallback", "render", "updated", "control", "row", "describe", "write", "constructor", "formResetCallback", "formDisabledCallback", "formStateRestoreCallback", "formAssociatedCallback"]);
 
 function files(dir: string): string[] {
   if (!existsSync(dir)) return [];
@@ -161,9 +161,15 @@ export function extract(): Entry[] {
   const out: Entry[] = [];
   const seen = new Set<string>();
   const push = (e: Omit<Entry, "seeAlso" | "examples" | "groups">) => {
-    if (seen.has(e.ref)) return;
-    seen.add(e.ref);
-    out.push({ ...e, seeAlso: [], examples: [], groups: [] });
+    // A member of an element can share its owner's name with a data type (`Field`): the element's keeps its own ref.
+    let ref = e.ref;
+    if (seen.has(ref) && e.definingClass) {
+      const [kind, owner] = e.definingClass.split(":");
+      ref = ref.replace(`:${owner}.`, `:${kind}-${owner}.`);
+    }
+    if (seen.has(ref)) return;
+    seen.add(ref);
+    out.push({ ...e, ref, seeAlso: [], examples: [], groups: [] });
   };
 
   for (const pkg of PACKAGES) for (const entry of pkg.entries) {
@@ -259,7 +265,7 @@ function classMembers(checker: ts.TypeChecker, cls: ts.ClassDeclaration, owner: 
     const mname = m.name.getText();
     // Hooks are methods; a property that merely shares a hook's name is public API.
     const hook = LIFECYCLE.has(mname) && !(ts.isGetAccessorDeclaration(m) || ts.isSetAccessorDeclaration(m));
-    if (hook || mname.startsWith("_")) continue;
+    if (hook || mname === "formAssociated" || mname.startsWith("_")) continue;
     const ms = checker.getSymbolAtLocation(m.name);
     const common = { name: mname, package: pkg, definingClass: owner, description: docText(checker, ms), source: source(m) };
     const stat = isStatic(m);

@@ -74,9 +74,13 @@ read the record again.
 - `Aster.Mock.V1.Include`: `"fund/name"`. A property of a related record,
   reached through one or more single-valued navigations, each by its foreign
   key; null when a link is null or names no record. It follows changes at
-  either end. Aster WebData publishes an `includeFrom` field as a plain
-  computed property without its source, so add this annotation to your copy of
-  the metadata to see the field filled offline. The included property must
+  either end. When the service publishes the source itself as
+  `AsterData.IncludeFrom` on the field, as Aster WebData does for an
+  `includeFrom` field whose whole path you may see, the mock follows that and
+  needs no annotation of its own: pull the metadata again with
+  `aster-model pull`. For a service that doesn't, or a field it leaves
+  unannotated, add this annotation to your copy of the metadata; a field with
+  both follows `AsterData.IncludeFrom`. The included property must
   have the same type and facets as the one it comes from. It may include
   another computed value, but no computed value may depend on itself, directly
   or through others: the service refuses to start.
@@ -518,7 +522,10 @@ The packaged engine supports `$compute` and `$apply=compute(...)` when the
 entity-set metadata declares `@AsterData.RequestCalculations: { Mode: "readers" }`
 or `{ Mode: "roles", Roles: ["analyst"] }`. Missing policy leaves calculations
 disabled. `Capabilities.ComputeSupported` describes capability and grants no
-permission. Invalid modes and empty or whitespace-padded roles fail initialization.
+permission. Related names, `AsterData.concat` and `AsterData.concatDistinct`
+over a collection navigation, run as the service runs them; see
+[List related names in a grid column](../guide/related-names.md).
+Invalid modes and empty or whitespace-padded roles fail initialization.
 
 For role tests, supply `principal: { subject: "test-user", roles: ["analyst"] }`
 to `createMockService`. This is a trusted test fixture captured at creation and

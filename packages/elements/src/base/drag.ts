@@ -153,3 +153,66 @@ function scrollerOf(el: Element): Element {
   }
   return document.scrollingElement ?? document.documentElement;
 }
+
+export interface DragPreview {
+  /** The picture: a copy of the row in a fixed frame, inert and hidden from assistive technology. */
+  readonly frame: HTMLElement;
+  /** Places it at the pointer's height: the row's grabbed point under a mouse, the row above a finger. */
+  move(y: number): void;
+}
+
+/**
+ * A translucent copy of `row` within `top`, the container whose layout it
+ * keeps (a list's grid, a grid's table), placed just after `top` in its
+ * column and cut to what its parent shows of it. Nothing in it is focusable
+ * or named by id, key or role, and no copied element is upgraded: a copied
+ * control would otherwise render itself again, empty.
+ */
+export function dragPreview(row: HTMLElement, top: HTMLElement, y: number, touch: boolean): DragPreview {
+  const rect = row.getBoundingClientRect();
+  const view = top.parentElement!;
+  let copy = row.cloneNode(true) as HTMLElement;
+  const from = [row, ...row.querySelectorAll("*")];
+  [copy, ...copy.querySelectorAll("*")].forEach((element, i) => {
+    const source = from[i] as HTMLInputElement;
+    // A picture names no record: nothing in it is found by id or key.
+    for (const name of ["id", "data-key", "data-id"]) element.removeAttribute(name);
+    if (!element.localName.includes("-")) {
+      if ("value" in source && source.type !== "file") Object.assign(element, { value: source.value, checked: source.checked });
+      return;
+    }
+    const plain = document.createElement("div");
+    for (const { name, value } of element.attributes) plain.setAttribute(name, value);
+    plain.style.display = getComputedStyle(source).display;
+    plain.append(...element.childNodes);
+    element.replaceWith(plain);
+    if (element === copy) copy = plain;
+  });
+  for (let parent = row.parentElement; parent && top.contains(parent); parent = parent.parentElement) {
+    const shell = document.createElement("div");
+    for (const { name, value } of parent.attributes) if (!/^(id|role|tabindex|aria-)/.test(name)) shell.setAttribute(name, value);
+    shell.append(copy);
+    copy = shell;
+  }
+  Object.assign(copy.style, { height: "auto", margin: "0px" });
+  const frame = document.createElement("div");
+  const cut = frame.appendChild(document.createElement("div"));
+  frame.className = "aster-drag-preview";
+  frame.inert = true;
+  frame.setAttribute("aria-hidden", "true");
+  cut.style.cssText = `width:${view.clientWidth}px;overflow:hidden`;
+  cut.append(copy);
+  top.after(frame);
+  cut.scrollLeft = view.scrollLeft;
+  // Fixed from wherever its containing block puts it.
+  const base = frame.getBoundingClientRect();
+  const left = top.getBoundingClientRect().left + view.scrollLeft - base.left;
+  const grab = y - rect.top;
+  return {
+    frame,
+    move(y) {
+      const at = !touch ? y - grab : y - rect.height - 24 > 0 ? y - rect.height - 24 : y + 40;
+      frame.style.translate = `${left}px ${at - base.top}px`;
+    },
+  };
+}

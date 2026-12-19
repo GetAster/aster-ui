@@ -222,7 +222,8 @@ function lintHtml(text: string, base: number, report: Report, options: LintOptio
     const type = tag === "input" ? attrs.get("type")?.value.trim().toLowerCase() || undefined : undefined;
     // The loading screen's retry runs when no module loaded, so no Aster element can stand in for it.
     const loadingRetry = tag === "button" && /(?:^|\s)aster-app-loading-retry(?:\s|$)/.test(attrs.get("class")?.value ?? "");
-    const rule = loadingRetry ? undefined : elementRule(tag, type);
+    const wrapper = tag === "form" && standaloneWrapper(text.slice(j + 1, closeOf(text, "form", j + 1)));
+    const rule = loadingRetry || wrapper ? undefined : elementRule(tag, type);
     if (rule) report(base + lt, rule.id, advice(`<${tag}${type ? ` type="${type}"` : ""}>`, rule));
     const role = attrs.get("role")?.value.trim().split(/\s+/)[0]?.toLowerCase();
     if (role && Object.hasOwn(ROLE_RULES, role) && !tag.startsWith("aster-")) report(base + lt, ROLE_RULES[role]!.id, advice(`role="${role}"`, ROLE_RULES[role]!));
@@ -237,6 +238,34 @@ function lintHtml(text: string, base: number, report: Report, options: LintOptio
       i = end;
     }
   }
+}
+
+/** The index of `</tag` after `from`, or the end of the text. */
+function closeOf(text: string, tag: string, from: number): number {
+  const at = text.toLowerCase().indexOf(`</${tag}`, from);
+  return at < 0 ? text.length : at;
+}
+
+/** Elements that take part in a native `<form>` without an edit model. */
+const FORM_PARTICIPANTS: ReadonlySet<string> = new Set(["aster-field", "aster-choice"]);
+
+/**
+ * Whether a `<form>`'s content is standalone Aster controls and nothing that
+ * would be flagged inside it: such a form is the native submission wrapper
+ * those controls are built for. One around `aster-form`, a control with a
+ * model, or a native control that has an Aster element is still flagged.
+ */
+function standaloneWrapper(body: string): boolean {
+  let participants = 0;
+  for (const match of body.matchAll(/<([A-Za-z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
+    const tag = match[1]!.toLowerCase();
+    const attrs = attributes(match[2]!, 0);
+    if (tag === "aster-form" || tag.startsWith("aster-") && (attrs.has(".model") || attrs.has(".field"))) return false;
+    const type = tag === "input" ? attrs.get("type")?.value.trim().toLowerCase() || undefined : undefined;
+    if (elementRule(tag, type)) return false;
+    if (FORM_PARTICIPANTS.has(tag)) participants++;
+  }
+  return participants > 0;
 }
 
 function attributes(text: string, base: number): Map<string, { value: string; offset: number }> {

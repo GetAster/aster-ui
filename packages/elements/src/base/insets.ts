@@ -7,7 +7,7 @@
  * and is removed when no live claim has a value.
  */
 
-export type MeasuredInset = "--aster-measured-keyboard" | "--aster-measured-title-bar";
+export type MeasuredInset = "--aster-measured-keyboard" | "--aster-measured-pan" | "--aster-measured-title-bar";
 
 /** Each input's live claims and the value each last set (`undefined` before its first `set`). */
 const claims = new Map<MeasuredInset, Map<object, number | undefined>>();

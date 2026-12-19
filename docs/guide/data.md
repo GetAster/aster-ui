@@ -177,16 +177,30 @@ instead of a literal (`criteria/ast.ts:9`): `{ relative: "today" | "now",
 startOf?: "week" | "month", months?, weeks?, days? }`. This week is
 `ge { relative: "today", startOf: "week" }` and `le { relative: "today",
 startOf: "week", days: 6 }`. The start moves the date to Monday or the first
-of the month, then months, then weeks and days are added, all in UTC
-(`criteria/relative.ts:54–59`). A relative date stays symbolic in a query or
-a published filter. `resolveRelative(criteria, type, now)` replaces each with
+of the month, then months, then weeks and days are added, as calendar units in
+the context's day zone, UTC by default (see "Choosing the business day" below). A relative date stays symbolic in a query or
+a published filter. `resolveRelative(criteria, type, now, related?, zone?)` replaces each with
 a literal typed by its field: a `YYYY-MM-DD` date for `Edm.Date`, an instant
 for `Edm.DateTimeOffset`, a `CriteriaError` for any other type (`:29`, `:54`).
 `hasRelative` and `isRelative` ask whether there are any (`:11`, `:7`). The
 compiler and `matches` take resolved criteria only: an unresolved one reaches
-`plain()` and throws (`criteria/values.ts:286`). Collections, groups and
-rules resolve at each fetch or evaluation, against their clock (see
-"Collection" and "PageScope and rules").
+`plain()` and throws. A collection resolves once per query, refresh or reload;
+groups and summaries at each request; rules at each evaluation and when the
+day changes (see "Collection" and "PageScope and rules").
+
+**Choosing the business day.** Which day "today" means is the application's
+decision, made once: `DataContext.connect(transport, { dayZone:
+"America/Los_Angeles" })`. Without it, days are UTC. At 01:00 UTC on 18
+December a Los Angeles business is still on the 17th, so with that zone
+`{ relative: "today" }` is `2026-12-17` for a date field and
+`2026-12-17T08:00:00Z` for a timestamp; in UTC it is `2026-12-18` and
+`2026-12-18T00:00:00Z`. The day zone is not the display time zone: formatting
+follows `RegionalFormats.timeZone`, and changing it never changes a query.
+`ctx.dayChanged` is today in the zone, as a signal that changes at midnight
+there; rules and the date picker follow it, and a view that should move on at
+midnight refreshes when it changes. A calendar day is not 24 hours where the
+zone has daylight saving: `{ relative: "now", days: -1 }` is this time yesterday,
+23 or 25 hours ago across a change.
 
 **Agreement with the engine.** Every row of the criteria truth table gives the
 same answer through `matches()` and as `$filter` through the WebAssembly build
@@ -309,7 +323,8 @@ through `ctx.collection`, which subscribes them to the store.
 |---|---|
 | `pageSize` (option, default 100) | Rows per request |
 | `keepPages` (option, default 20) | Loaded pages `view` keeps |
-| `now` (option) | The clock relative dates in the filter resolve against, at each fetch and each local placement (`:18`). The context passes its own |
+| `now` (option) | The clock relative dates in the filter resolve against, once per query, refresh or reload. The context passes its own |
+| `dayZone` (option) | Where those relative dates count days; the context passes its own, UTC by default |
 | `exactCount` (option) | Asks for an exact count (`Prefer: aster.count=exact`), for a figure that matters; it costs the server a full count (`:24`). A tree counts node positions this way (`tree/tree.ts:288`) |
 | `ensure(start, end)` / `loadAll()` | Loads every page touching the range / everything. Missing pages that are next to each other load in one request |
 | `view(start, end)` | Shows a range: loads it, prefetches a page ahead, forgets the farthest pages |
@@ -356,10 +371,13 @@ again (`:134–136`, `:336`). Two pages cost one round trip, not two in turn.
 
 **Relative dates.** A filter may hold relative dates (see "Criteria"). The
 collection keeps the query symbolic, `collection.query.filter` unchanged, and
-resolves it against its `now` for each request and each local placement
-(`#resolved`, `collection/collection.ts:379`). A collection built by the
-context has the context's clock, `DataContext.connect(transport, { now })`
-(`context.ts:36`, `:61`), so a refresh a week later asks for the new week.
+resolves it against its `now` once when the query is set, refreshed or
+reloaded. Every page and local placement until then uses that value, so a page
+fetched after midnight belongs to the same day as the pages before it. A
+collection built by the context has the context's clock and day zone,
+`DataContext.connect(transport, { now, dayZone })`, so a refresh a week later
+asks for the new week. A collection paused in the background refreshes when it
+resumes if a refresh was asked for meanwhile, and then resolves the new day.
 
 **Sort keys that are paths.** A sort key can be a path through single-valued
 navigations, `person/name` (`criteria/compile.ts:129`, `:154`). It's checked
@@ -747,12 +765,12 @@ row counts as soon as it's added, a row marked for removal stops counting
 inside an `any` works in a query and throws in a rule (`scope.ts:299`).
 
 **Relative dates in rules.** A rule with a relative date resolves it against
-the scope's `now` each time the rule is evaluated (`scope.ts:298`), which is when
-something it reads changes. Nothing re-evaluates a rule because the clock
-moved. `scope.check("task.values.due")` and the typed `scope.schema()` tell a
+the scope's `now` each time the rule is evaluated: when something it reads
+changes, and, in a scope with a data context, when the context's day changes
+(`ctx.dayChanged`). So "due before today" moves on at midnight in the day zone. `scope.check("task.values.due")` and the typed `scope.schema()` tell a
 rule builder which paths exist before a rule is written.
 
-**Criteria validators.** `criteriaRule(type, field, validator, now?)` makes an
+**Criteria validators.** `criteriaRule(type, field, validator, now?, dayZone?)` makes an
 `EditModel` rule from criteria (`validate/criteria-rule.ts:30`).
 The value passes while `passWhen` holds, or fails while `failWhen` does;
 exactly one is given (`:32`). A test without a `field` is about the validated

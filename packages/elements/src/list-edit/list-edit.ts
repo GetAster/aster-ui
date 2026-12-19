@@ -8,12 +8,19 @@ import type { PickerOptions } from "../picker/options.ts";
 import { TreeChoices } from "../picker/tree-choices.ts";
 import type { FormControl } from "../form/controls.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
-import { holds, pressDrag } from "../base/drag.ts";
-import { defineMessages } from "../messages/messages.ts";
+import { dragPreview, holds, pressDrag, type DragPreview } from "../base/drag.ts";
+import { measureKeys, playKeys } from "../continuity.ts";
+import { motionAt } from "../motion.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
+import { removalMessage, validatePersonal } from "../problems/config.ts";
 import { controlFor } from "../form/controls.ts";
 import { formatValue } from "../field/values.ts";
 import { formatFigure, isNumericField, type ValueFormat } from "../format.ts";
 import type { ColumnAlign } from "../grid/appearance.ts";
+
+/** Rows this far beyond the window still slide in or out of it. */
+const MARGIN = 40;
+const screen = () => new DOMRect(0, 0, innerWidth, innerHeight);
 
 export interface ListColumn {
   readonly field: string;
@@ -137,10 +144,11 @@ export class ListEditor extends AsterElement {
   }
 
   readonly #list = this.prop<ListEdit | undefined>(undefined);
+  readonly #personal = this.prop<readonly string[] | "all">([]);
   readonly #columns = this.prop<readonly ListColumn[]>([]);
   readonly #label = this.prop("");
   readonly #addLabel = this.prop<string | undefined>(undefined);
-  readonly #empty = this.prop<View>(nothing);
+  readonly #empty = this.prop<View | string>(nothing);
   readonly #readOnly = this.prop<string | undefined>(undefined);
   readonly #mode = this.prop<ListEditing>("always");
   readonly #rowView = this.prop<((row: ListRow) => View) | undefined>(undefined);
@@ -167,10 +175,12 @@ export class ListEditor extends AsterElement {
   readonly #kept = new Set<string>();
   /** What to focus once it has rendered: a row's first control, its handle, the row itself, or the Add button. */
   #focus: { readonly id: string; readonly to: "control" | "handle" | "row" | "add"; readonly visible?: boolean } | undefined;
+  /** Where the rows were before a move or removal the person made: they slide from there once it renders. */
+  #first: Map<string, DOMRect> | undefined;
   readonly #said = this.prop("");
   readonly #errorsId = uid("aster-list-edit-errors");
-  /** A row being dragged: where its drop line is, whether a touch lifted it, and whether that touch is outside the list. */
-  readonly #drag = this.prop<{ readonly id: string; readonly to: number; readonly lifted: boolean; readonly outside: boolean } | undefined>(undefined);
+  /** A row being dragged: where its drop line is, and whether a touch is outside the list. */
+  readonly #drag = this.prop<{ readonly id: string; readonly to: number; readonly outside: boolean } | undefined>(undefined);
 
   get list(): ListEdit | undefined {
     return this.#list.value;
@@ -178,6 +188,13 @@ export class ListEditor extends AsterElement {
   set list(v: ListEdit | undefined) {
     this.#list.value = v;
   }
+  /**
+   * Server codes whose messages are written for the person: a refused deletion
+   * shows such a message as written. Default none: the row says what kind of
+   * failure it was. `"all"` shows every server message as written.
+   */
+  get personal(): readonly string[] | "all" { return this.#personal.value; }
+  set personal(v: readonly string[] | "all") { this.#personal.value = validatePersonal(v ?? []); }
   get columns(): readonly ListColumn[] {
     return this.#columns.value;
   }
@@ -256,10 +273,10 @@ export class ListEditor extends AsterElement {
   /** Renderers by field name, used wherever a cell shows its value as text. Default `{}`. */
 
   /** Shown when there are no rows. */
-  get empty(): View {
+  get empty(): View | string {
     return this.#empty.value;
   }
-  set empty(v: View) {
+  set empty(v: View | string) {
     this.#empty.value = v;
   }
 
@@ -422,7 +439,7 @@ export class ListEditor extends AsterElement {
             : edit.dirty.value && !row.isNew
             ? revert(() => {})
             : nothing}
-          <button type="button" class="aster-list-edit-action" data-icon @click=${() => list.remove(row.id)}
+          <button type="button" class="aster-list-edit-action" data-icon @click=${() => { this.#intend(); list.remove(row.id); }}
             aria-label=${this.#t("removeNamed", { name: first })} title=${this.#t("remove")}>${removeIcon}</button>`;
     const handle = !ordered
       ? nothing
@@ -435,13 +452,12 @@ export class ListEditor extends AsterElement {
           <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M5 3.5h.01M9 3.5h.01M5 7h.01M9 7h.01M5 10.5h.01M9 10.5h.01"/></svg>
         </button></span>`;
     return html`<div class="aster-list-edit-row" role="row" data-id=${row.id} ?data-new=${row.isNew} ?data-removing=${row.removing}
-        ?data-pending=${row.isNew || edit.dirty.value} ?data-dragging=${this.#drag.value?.id === row.id}
-        ?data-lifted=${this.#drag.value?.id === row.id && this.#drag.value.lifted} ?data-editing=${editing}
+        ?data-pending=${row.isNew || edit.dirty.value} ?data-dragging=${this.#drag.value?.id === row.id} ?data-editing=${editing}
         tabindex=${view.rows ? (view.active === row.id ? "0" : "-1") : nothing}
         aria-selected=${view.rows && view.selectable ? (view.selected === row.id ? "true" : "false") : nothing}>
       ${handle}${cells}
       ${actions ? html`<span role=${cell} class="aster-list-edit-actions">${action}</span>` : nothing}
-      ${row.removeError ? html`<p class="aster-error aster-list-edit-error" role="alert">${row.removeError}</p>` : nothing}
+      ${row.removeOutcome ? html`<p class="aster-error aster-list-edit-error" role="alert">${removalMessage(row.removeOutcome, this.#personal.value, messagesOf(this))}</p>` : nothing}
     </div>`;
   }
 
@@ -458,16 +474,24 @@ export class ListEditor extends AsterElement {
     return formatValue(field, value);
   }
 
+  /** Records where the rows are before a deliberate move or removal; a dropped row starts from where its picture was. */
+  #intend(dropped?: [string, DOMRect]): void {
+    const table = this.querySelector(".aster-list-edit");
+    this.#first = table && motionAt(this, "reorder") !== "off" ? measureKeys(table, screen(), MARGIN, "id") : undefined;
+    if (dropped) this.#first?.set(...dropped);
+  }
+
   /** Where `row` is among the rows not being removed, and how many there are. */
   #place(row: ListRow): [number, number] {
     const live = this.#list.peek()!.rows.peek().filter((r) => !r.removing);
     return [live.findIndex((r) => r.id === row.id), live.length];
   }
 
-  #moveTo(row: ListRow, index: number, name: string, keyboard = false): void {
+  #moveTo(row: ListRow, index: number, name: string, keyboard = false, dropped?: DOMRect): void {
     const [from, count] = this.#place(row);
     const to = Math.max(0, Math.min(count - 1, index));
     if (to === from) return;
+    this.#intend(dropped && [row.id, dropped]);
     this.#list.peek()!.move(row.id, to);
     this.#said.value = this.#t("movedTo", { name, position: to + 1, total: count });
     this.#focus = { id: row.id, to: "handle", visible: keyboard };
@@ -481,17 +505,18 @@ export class ListEditor extends AsterElement {
 
   /**
    * Dragging by the handle: a mouse lifts the row past a few pixels, a touch
-   * or pen by holding still (`pressDrag`), the row then drawn lifted. The
-   * drop line follows the pointer between rows; letting go moves the row
-   * there. Escape or an interrupted pointer doesn't, and nor does a touch
-   * let go outside the list.
+   * or pen by holding still (`pressDrag`). A picture of the row follows the
+   * pointer up and down, the row stays faint where it was, and the drop line
+   * shows where it goes; letting go moves the row there, sliding from the
+   * picture to its place. Escape or an interrupted pointer doesn't, and nor
+   * does a touch let go outside the list; the row then returns from the picture.
    */
   #dragStart(e: PointerEvent, row: ListRow, name: string): void {
     if (e.button !== 0) return;
     const handle = e.currentTarget as HTMLElement;
     const touch = holds(e);
     const table = this.querySelector<HTMLElement>(".aster-list-edit")!;
-    const rows = () => [...this.querySelectorAll<HTMLElement>(".aster-list-edit-row[data-id]:not([data-removing])")];
+    const rows = () => [...table.querySelectorAll<HTMLElement>(".aster-list-edit-row[data-id]:not([data-removing])")];
     const others = () => rows().filter((el) => el.dataset.id !== row.id);
     const indexAt = (y: number) => others().filter((el) => {
       const r = el.getBoundingClientRect();
@@ -500,20 +525,28 @@ export class ListEditor extends AsterElement {
     const [from, count] = this.#place(row);
     let target: number | undefined;
     let outside = false;
+    let preview: DragPreview | undefined;
     pressDrag(e, { distance: 4, vertical: true, capture: handle, escape: true }, {
-      lift: () => (this.#said.value = this.#t("pickedUp", { name, position: from + 1, total: count })),
+      lift: () => {
+        preview = dragPreview(handle.closest(".aster-list-edit-row")!, table, e.clientY, touch);
+        this.#said.value = this.#t("pickedUp", { name, position: from + 1, total: count });
+      },
       move: (x, y) => {
+        preview!.move(y);
         target = indexAt(y);
         const el = others()[target - 1];
         const box = table.getBoundingClientRect();
         const line = el ? el.getBoundingClientRect().bottom - box.top : (rows()[0]?.offsetTop ?? 0);
         outside = touch && (x < box.left || x > box.right || y < box.top - 24 || y > box.bottom + 24);
-        this.#drag.value = { id: row.id, to: Math.round(line), lifted: touch, outside };
+        this.#drag.value = { id: row.id, to: Math.round(line), outside };
       },
       end: (drop) => {
+        const at = preview!.frame.querySelector(".aster-list-edit-row")!.getBoundingClientRect();
+        preview!.frame.remove();
         this.#drag.value = undefined;
-        if (drop && !outside && target !== undefined && target !== from) this.#moveTo(row, target, name);
-        else this.#said.value = this.#t("notMoved", { name });
+        if (drop && !outside && target !== undefined && target !== from) return this.#moveTo(row, target, name, false, at);
+        this.#intend([row.id, at]);
+        this.#said.value = this.#t("notMoved", { name });
       },
     });
   }
@@ -526,6 +559,9 @@ export class ListEditor extends AsterElement {
   }
 
   protected override updated(): void {
+    const first = this.#first;
+    this.#first = undefined;
+    if (first) playKeys(this, this.querySelector(".aster-list-edit")!, first, screen(), MARGIN, { key: "id" });
     this.#applyFocus();
     const id = this.#editingId.peek();
     // The row being edited was removed or discarded from outside.
@@ -600,6 +636,7 @@ export class ListEditor extends AsterElement {
       const live = list.rows.peek().filter((r) => !r.removing);
       const at = live.findIndex((r) => r.id === row.id);
       const next = live[at + 1] ?? live[at - 1];
+      this.#intend();
       list.remove(row.id);
       this.#said.value = this.#t("newRowDiscarded");
       if (next) this.#toward(next.id, "row");

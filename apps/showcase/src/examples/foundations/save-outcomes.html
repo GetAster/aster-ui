@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When a save fails — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 60rem; margin: auto; display: grid; gap: calc(var(--aster-gap) * 3); }
+section { display: grid; gap: var(--aster-gap); }
+h2 { margin: 0; font: var(--aster-type-heading, inherit); }
+.panel { display: grid; gap: var(--aster-gap); max-width: 32rem; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--aster-gap); align-items: end; }
+.actions aster-choice { flex: 1 1 20rem; }
+#table aster-grid { block-size: 20rem; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+body.embedded h1, body.embedded #theme-row { display: none; }
+.saved { margin: 0; color: var(--aster-positive); min-block-size: 1.5em; }
+</style></head><body><main>
+<h1>When a save fails</h1>
+<div class="appearance" id="theme-row"><aster-choice id="theme"></aster-choice><aster-choice id="scheme"></aster-choice></div>
+<p>Choose how saves fail, then save in any of the three places below.
+Every failure here comes from the demo service on this page; nothing leaves the browser.</p>
+<section aria-labelledby="fault-title">
+  <h2 id="fault-title">Every save</h2>
+  <div class="actions"><aster-choice id="fault"></aster-choice><aster-button id="expire"></aster-button></div>
+  <p>Expire session makes the service refuse every request with 401 until you sign in again. The page's own sign-in dialog opens on the next save; the save is sent once more only after signing in, because a 401 was never applied.</p>
+</section>
+<section aria-labelledby="wizard-title">
+  <h2 id="wizard-title">A request in steps</h2>
+  <aster-steps id="steps"></aster-steps>
+  <div class="panel" data-step="details"><aster-field id="name"></aster-field><aster-field id="state"></aster-field></div>
+  <div class="panel" data-step="budget" hidden><aster-field id="budget"></aster-field></div>
+  <aster-problems id="problems"></aster-problems>
+  <div class="actions"><aster-button id="back"></aster-button><aster-button id="next"></aster-button><aster-button id="save"></aster-button></div>
+  <p class="saved" id="saved" role="status"></p>
+</section>
+<section aria-labelledby="grid-title">
+  <h2 id="grid-title">A grid edited in place</h2>
+  <p>Double-click a cell, change it and press Enter. Scroll a failed row out of view to see the toolbar name it.</p>
+  <div id="table"></div>
+</section>
+<section aria-labelledby="action-title">
+  <h2 id="action-title">An action with no form</h2>
+  <div class="actions"><aster-button id="pin"></aster-button></div>
+</section>
+<aster-toaster id="toaster"></aster-toaster>
+<aster-dialog id="login"></aster-dialog>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./save-outcomes.js"></script></body></html>

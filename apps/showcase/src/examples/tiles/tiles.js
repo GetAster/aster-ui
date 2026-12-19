@@ -1,7 +1,7 @@
 import { DataContext, PageScope, Selection, keyText } from "@getaster/data";
 import { effect } from "@preact/signals-core";
 import { html, render } from "lit-html";
-import { provideScope } from "@getaster/elements";
+import { actionIcons, deliberate, provideScope } from "@getaster/elements";
 import { createMockService } from "@getaster/mock";
 
 const metadata = {
@@ -131,7 +131,7 @@ function setupCheck(id, label, onChange) {
   return check;
 }
 setupCheck("#online-only", "Online only", async (online) => {
-  devices.setQuery({ set: "Devices", ...(online ? { filter: { op: "eq", field: "online", value: true } } : {}), orderBy: [{ field: "id" }] });
+  deliberate(() => devices.setQuery({ set: "Devices", ...(online ? { filter: { op: "eq", field: "online", value: true } } : {}), orderBy: [{ field: "id" }] }));
   await devices.loadAll();
 });
 setupButton("#status-change", "Simulate status change").addEventListener("click", async () => {
@@ -153,7 +153,13 @@ if (new URL(location.href).searchParams.has("debug")) globalThis.tileDemo = { ct
 
 
 let fleet;
-setupChoice("#fleet-view", "View", [{ value: "tiles", label: "Tiles" }, { value: "table", label: "Table" }], "tiles").disabled = true;
+for (const [id, label, icon] of [["#fleet-table-view", "Table", actionIcons.table], ["#fleet-tiles-view", "Tiles", actionIcons.tiles]]) {
+  const button = setupButton(id, label);
+  button.icon = icon;
+  button.labelled = false;
+  button.pressed = label === "Tiles";
+  button.disabled = true;
+}
 setupCheck("#fleet-online", "Fleet online only").disabled = true;
 setupChoice("#fleet-mode", "Selection", [{ value: "ordered", label: "Ordered, maximum 3" }, { value: "unlimited", label: "Ordered, unlimited" },
   { value: "multiple", label: "Multiple" }, { value: "single", label: "Single" }], "ordered");

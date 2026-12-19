@@ -10,6 +10,9 @@ import type { LabelPosition } from "../field/bound-field.ts";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
 import "../field/field.ts";
 import "../section/section.ts";
+import "../problems/problems.ts";
+import { validatePersonal } from "../problems/config.ts";
+import type { ProblemDestination } from "../problems/config.ts";
 import { maskedValueError, type MaskedText } from "../field/text-config.ts";
 import { controlFor, type FormControl } from "./controls.ts";
 import type { TextSuggestions } from "../field/suggestions.ts";
@@ -134,6 +137,7 @@ export class Form extends AsterElement {
   readonly #level = this.prop<2 | 3 | 4>(2);
   readonly #policy = this.prop<FormPolicy>({});
   readonly #chrome = this.prop<FormChrome>({});
+  readonly #personal = this.prop<readonly string[] | "all">([]);
   readonly #features = this.prop<readonly FormFeature[]>([]);
   readonly #id = uid("aster-form");
 
@@ -228,6 +232,15 @@ export class Form extends AsterElement {
   }
 
   /** Sugar for `chrome.autoFocus`. Default `false`. */
+  /**
+   * Server codes whose messages are written for the person: shown as written
+   * when a save fails. Default none, so other server text goes to the console
+   * and the person sees wording for the kind of failure. `"all"` shows every
+   * server message as written.
+   */
+  get personal(): readonly string[] | "all" { return this.#personal.value; }
+  set personal(v: readonly string[] | "all") { this.#personal.value = validatePersonal(v ?? []); }
+
   get autoFocus(): boolean {
     return autoFocusOnError(this.#chrome.value);
   }
@@ -274,7 +287,8 @@ export class Form extends AsterElement {
         return;
       }
       const any = Object.keys(model.errors.value).length > 0;
-      if (any && !hadErrors) requestAnimationFrame(() => this.focusFirst());
+      // After a failed save the problems surface moves focus.
+      if (any && !hadErrors && !model.outcome.value) requestAnimationFrame(() => this.focusFirst());
       hadErrors = any;
     });
     // A rule over the record that newly fails, with no field at fault, is what a save just showed: with autoFocus, the summary takes focus.
@@ -309,9 +323,13 @@ export class Form extends AsterElement {
     this.#shared = this.#sharedReasons(model);
     const labels = this.#fieldLabels(model);
     // Field errors sit on their fields, so their summary is the page's choice; a rule over the whole record has nowhere else to show.
-    const summary = this.#summary(model, labels, errorSummaryShown(chrome));
+    const outcome = model.outcome.value;
+    // A save outcome always has its heading, whatever errorSummary says; errorSummary governs only the list of client checks.
+    const problems = outcome ? html`<aster-problems .model=${model} .personal=${this.#personal.value} .autoFocus=${autoFocusOnError(chrome)}
+      .destinations=${() => this.#destinations()}></aster-problems>` : nothing;
+    const summary = this.#summary(model, labels, errorSummaryShown(chrome), !!outcome);
     const timing = validationOn(this.#features.value);
-    return html`${summary}${[...this.#shared].map(([reason, id]) => html`<p class="aster-hint aster-form-reason" id=${id}>${reason}</p>`)}
+    return html`${problems}${summary}${[...this.#shared].map(([reason, id]) => html`<p class="aster-hint aster-form-reason" id=${id}>${reason}</p>`)}
       ${this.#sections.value.map((section) => {
       const grid = html`<div class="aster-form-grid" ${styles({ "--columns": section.columns ?? formColumns(chrome) })}>
           ${section.items.map((item) => this.#item(model, item, timing, showErrors))}
@@ -384,16 +402,23 @@ export class Form extends AsterElement {
    * form doesn't place or show have nowhere else to appear, so they are listed as text, with no
    * focus target, even when the page leaves the summary off.
    */
-  #summary(model: EditModel, labels: ReadonlyMap<string, string>, fields: boolean): View {
+  /** Titled sections, as places the problems surface can link into. */
+  #destinations(): readonly ProblemDestination[] {
+    return this.#sections.peek().flatMap((section, i) => section.title?.trim()
+      ? [{ id: `section-${i}`, label: section.title, fields: section.items.filter(isField).map(nameOf) }] : []);
+  }
+
+  #summary(model: EditModel, labels: ReadonlyMap<string, string>, fields: boolean, outcome = false): View {
     const masked = new Set(this.#sections.value.flatMap(section => section.items)
       .filter(isField).filter(item => typeof item === "object" && item.masked).map(nameOf));
     const all = Object.entries(model.errors.value).map(([name, messages]) =>
       [name, masked.has(name) && messages.length
         ? [maskedValueError(model.values.value[name], model.state(name).value.required && !model.hidden.value.has(name), messagesOf(this))]
         : messages] as const);
-    const errors = fields ? all.filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
-    const unplaced = all.filter(([name]) => !labels.has(name) || !model.state(name).value.visible);
-    const formError = fields ? model.formError.value : undefined;
+    // With a save outcome the problems surface lists the field errors and words the failure.
+    const errors = fields && !outcome ? all.filter(([name]) => labels.has(name) && model.state(name).value.visible) : [];
+    const unplaced = outcome ? [] : all.filter(([name]) => !labels.has(name) || !model.state(name).value.visible);
+    const formError = fields && !outcome ? model.formError.value : undefined;
     const rules = model.recordErrors.value;
     const problems = errors.length + unplaced.length + rules.length;
     if (!problems && !formError) return nothing;

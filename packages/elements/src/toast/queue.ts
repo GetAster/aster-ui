@@ -1,5 +1,5 @@
 import {
-  RESUME_MS, toastDuration, validateToastAction, validateToastDuration, validateToastProgress, validateToastVariant,
+  RESUME_MS, toastDuration, validateToastAction, validateToastDeadline, validateToastDuration, validateToastProgress, validateToastVariant,
   type ToastAction, type ToastDismissReason, type ToastHold, type ToastOptions, type ToastPatch, type ToastVariant, type ToasterSettings,
 } from "./config.ts";
 
@@ -12,6 +12,10 @@ export interface ToastItem {
   /** Milliseconds it stays once shown, or `null` until dismissed. */
   readonly duration: number | null;
   readonly progress: number | undefined;
+  /** When it happens on its own, in `Date.now()` milliseconds; shown as time left. */
+  readonly deadline: number | undefined;
+  /** The time from showing to the deadline, which the bar's length is a share of. */
+  readonly span: number | undefined;
   /** In the first `max` places; the rest wait their turn. */
   readonly shown: boolean;
 }
@@ -23,6 +27,9 @@ interface Entry {
   action: ToastAction | undefined;
   duration: number | null;
   progress: number | undefined;
+  deadline: number | undefined;
+  /** The time left when the deadline was set, for the bar's scale. */
+  span: number | undefined;
   onDismiss: ((reason: ToastDismissReason) => void) | undefined;
   /** Time left; counted down only while shown and not held. */
   remaining: number;
@@ -80,6 +87,8 @@ export class ToastQueue {
     const action = options.action === undefined ? undefined : validateToastAction(options.action);
     const requested = options.duration === undefined ? undefined : validateToastDuration(options.duration);
     const progress = options.progress === undefined ? undefined : validateToastProgress(options.progress);
+    const deadline = options.deadline === undefined ? undefined : validateToastDeadline(options.deadline);
+    const span = deadline === undefined ? undefined : Math.max(1, deadline - Date.now());
     if (options.id !== undefined && (typeof options.id !== "string" || options.id === "")) throw new TypeError("id must be a non-empty string");
 
     const same = options.id !== undefined
@@ -88,14 +97,15 @@ export class ToastQueue {
     const duration = toastDuration(variant, action !== undefined, requested, this.#hooks.settings(), this.#hooks.defaults());
 
     if (same) {
-      Object.assign(same, { message, variant, action, duration, progress, onDismiss: options.onDismiss });
+      Object.assign(same, { message, variant, action, duration, progress, onDismiss: options.onDismiss,
+        deadline, span: deadline !== undefined && same.deadline === deadline ? same.span : span });
       this.#restart(same);
       this.#settle();
       this.#hooks.notify("updated", this.#view(same));
       return same.id;
     }
     const entry: Entry = {
-      id: options.id ?? `toast-${++this.#ids}`, message, variant, action, duration, progress, onDismiss: options.onDismiss,
+      id: options.id ?? `toast-${++this.#ids}`, message, variant, action, duration, progress, deadline, span, onDismiss: options.onDismiss,
       remaining: duration ?? 0, startedAt: undefined, handle: undefined,
     };
     this.#entries.push(entry);
@@ -250,5 +260,6 @@ export class ToastQueue {
 }
 
 function view(e: Entry, shown: boolean): ToastItem {
-  return { id: e.id, message: e.message, variant: e.variant, action: e.action, duration: e.duration, progress: e.progress, shown };
+  return { id: e.id, message: e.message, variant: e.variant, action: e.action, duration: e.duration, progress: e.progress,
+    deadline: e.deadline, span: e.span, shown };
 }

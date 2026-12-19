@@ -29,6 +29,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
   { label: "Build with Aster", links: [
     { href: "../guide/fields-and-layouts.html", label: "Compose fields & layouts" },
     { href: "../guide/connected-views.html", label: "Connect a grid and form" },
+    { href: "../guide/standalone-form.html", label: "Build a standalone form" },
     { href: "../guide/declarative-workspace.html", label: "Compose a workspace" },
     { href: "../guide/application-structure.html", label: "Organize an application" },
     { href: "../guide/app-shells.html", label: "Choose an app shell" },

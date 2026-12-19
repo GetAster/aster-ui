@@ -5,6 +5,7 @@ import type { DataContext } from "../context.ts";
 import type { Criteria } from "../criteria/ast.ts";
 import type { Entity, EntityType, Navigation } from "../schema/model.ts";
 import { ODataError } from "../odata/errors.ts";
+import { afterEarlier, writeOutcome, type WriteOutcome } from "./outcome.ts";
 import type { DeltaEntry } from "../odata/source.ts";
 import { keyFromText, keyText, keyValues, type KeyText } from "../store/keys.ts";
 import type { RuleOutcome, RuleState } from "../schema/model.ts";
@@ -252,7 +253,10 @@ export class RecordEdit {
     const problems = this.problems();
     if (problems.record.length || problems.rules.length || Object.keys(problems.owned).length) return undefined;
     this.#busy = true;
-    this.#failure.value = undefined;
+    batch(() => {
+      this.#failure.value = undefined;
+      this.#outcome.value = undefined;
+    });
     try {
       const before = this.snapshot();
       const change = this.changes()!;
@@ -267,12 +271,20 @@ export class RecordEdit {
             this.#shown.value = false;
             this.#reported.value = undefined;
           });
+          this.#unsettled = undefined;
           await Promise.all(this.#collections.map((c) => c.refresh()));
           return { ok: true, change, before, failed: [] };
         } catch (e) {
-          if (!(e instanceof ODataError)) throw e;
           // A 412 takes in the newer record; with nothing overlapping, the edit goes once more.
-          if (e.isConflict && attempt === 0 && !this.edit.conflict.peek()) continue;
+          if (e instanceof ODataError && e.isConflict && attempt === 0 && !this.edit.conflict.peek()) continue;
+          const outcome = afterEarlier(this.#unsettled, writeOutcome(e, this.edit.type, (name) => this.edit.state(name).peek().visible && !this.edit.state(name).peek().readOnly));
+          if (outcome.applied === "unknown") this.#unsettled = outcome;
+          this.#outcome.value = outcome;
+          if (!(e instanceof ODataError)) throw e;
+          if (outcome.applied === "yes") {
+            this.#failure.value = "Saved, but the saved record couldn't be loaded. Reload to see it.";
+            return { ok: false, change, before, failed: ["record"] };
+          }
           this.#showErrors(e, paths);
           return { ok: false, change, before, failed: ["record"] };
         }
@@ -283,6 +295,8 @@ export class RecordEdit {
   }
 
   #busy = false;
+  /** The last write that may have taken effect, until a save succeeds: refusing a retry doesn't settle it. */
+  #unsettled: WriteOutcome | undefined;
 
   /**
    * Each owned list's changes as `@delta` entries, and the row behind each
@@ -346,12 +360,14 @@ export class RecordEdit {
   /**
    * Puts a refused save's errors where they belong: a target naming a row's
    * path and a field (`clauses[0]/children[1]/value`) on that row's field, a
-   * bare name on the record's; anything else is the save's `failure`.
+   * field's name on the record's; every other message is the save's `failure`,
+   * as is the error's own message when nothing else took one.
    */
   #showErrors(e: ODataError, paths: ReadonlyMap<string, ListRow>): void {
     const byRow = new Map<EditModel, Record<string, string[]>>();
     const own: Record<string, string[]> = {};
     const refused = new Set<string>();
+    const unplaced: string[] = [];
     const ruleIds = new Set(this.edit.type.rules.map((r) => r.id));
     for (const d of e.details) {
       const target = d.target ?? "";
@@ -366,8 +382,10 @@ export class RecordEdit {
         const errs = byRow.get(row.edit) ?? {};
         (errs[field] ??= []).push(d.message);
         byRow.set(row.edit, errs);
-      } else if (/^\w+$/.test(target)) {
+      } else if (/^\w+$/.test(target) && this.edit.type.field(target)) {
         (own[target] ??= []).push(d.message);
+      } else if (d.message !== e.message) {
+        unplaced.push(d.message);
       }
     }
     batch(() => {
@@ -375,12 +393,17 @@ export class RecordEdit {
       for (const [edit, errs] of byRow) edit.showErrors(errs);
       if (refused.size) this.#reported.value = { ids: refused, at: this.#state.peek() };
     });
-    this.#failure.value = byRow.size || refused.size || Object.keys(own).length ? undefined : e.message;
+    const placed = byRow.size || refused.size || Object.keys(own).length;
+    this.#failure.value = unplaced.length ? unplaced.join(" ") : placed ? undefined : e.message;
   }
 
   /** Why the last save failed, when it isn't about a field. */
   readonly #failure = signal<string | undefined>(undefined);
   readonly failure: ReadonlySignal<string | undefined> = this.#failure;
+
+  readonly #outcome = signal<WriteOutcome | undefined>(undefined);
+  /** What the last save that didn't simply succeed reported, as `EditModel.outcome` does for a lone edit. Cleared when a save starts. */
+  readonly outcome: ReadonlySignal<WriteOutcome | undefined> = this.#outcome;
 
   revert(): void {
     batch(() => {

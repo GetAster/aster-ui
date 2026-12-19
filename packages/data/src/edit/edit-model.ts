@@ -3,6 +3,7 @@ import { diff, isEmpty, type ChangeSet, type FieldChange } from "../changes/chan
 import type { DataContext, Saved } from "../context.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { ODataError } from "../odata/errors.ts";
+import { afterEarlier, writeOutcome, type WriteOutcome } from "./outcome.ts";
 import type { Deltas } from "../odata/source.ts";
 import type { Entity, EntityType, Value } from "../schema/model.ts";
 import { CriteriaError } from "../criteria/values.ts";
@@ -86,6 +87,8 @@ export interface Conflict {
   readonly fields: readonly string[];
 }
 
+const UNCONFIRMED = "Saved, but the latest version couldn't be loaded. It is loaded again before the next save.";
+
 /**
  * Uncommitted values for one record, apart from the stored record.
  *
@@ -111,6 +114,7 @@ export class EditModel {
   readonly #forced = signal<ReadonlySet<string>>(new Set());
   readonly #errors = signal<FieldErrors>({});
   readonly #formError = signal<string | undefined>(undefined);
+  readonly #outcome = signal<WriteOutcome | undefined>(undefined);
   readonly #recordSource = signal<ReadonlySignal<readonly RecordError[]> | undefined>(undefined);
   readonly #busy = signal(false);
   readonly #conflict = signal<Conflict | undefined>(undefined);
@@ -147,6 +151,12 @@ export class EditModel {
   readonly unread: ReadonlySignal<ReadonlySet<string>> = this.#unread;
   /** A failure that isn't about one field. */
   readonly formError: ReadonlySignal<string | undefined> = this.#formError;
+  /**
+   * What the last `save()` that didn't simply succeed reported: whether the
+   * write took effect, the kind of failure, whether sending again is safe,
+   * the service's reference, and every message. Cleared when a save starts.
+   */
+  readonly outcome: ReadonlySignal<WriteOutcome | undefined> = this.#outcome;
   /**
    * Rules of the whole record, such as "debits equal credits", that are failing and shown. Only a
    * `RecordEdit` sets them, from its rules over the record and its owned rows; a lone edit has none.
@@ -625,29 +635,41 @@ export class EditModel {
    */
   async save(deltas: Deltas = {}): Promise<Saved | undefined> {
     if (this.#replay || this.#busy.peek() || this.#conflict.peek() || this.#deleted.peek()) return undefined;
+    // Its create took effect where the client can't find it: sending it again would make a second record.
+    if (this.#committed) return undefined;
     if (!this.validate()) return undefined;
     const related = Object.values(deltas).some(entries => entries.length > 0);
     if (this.#key.peek() === undefined && related) throw new TypeError("Related changes require an existing record.");
     if (this.#key.peek() !== undefined && !this.dirty.peek() && !related) return undefined;
     this.#busy.value = true;
-    this.#formError.value = undefined;
+    batch(() => {
+      this.#formError.value = undefined;
+      this.#outcome.value = undefined;
+    });
     try {
       let saved: Saved | undefined;
+      // What the user asked to save: these fields with these values, on every attempt.
+      const submitted = this.#changedValues();
       let sent: Entity = this.#values.peek();
       for (let attempt = 0; saved === undefined; attempt++) {
         const etag = this.#baseEtag;
-        sent = this.#values.peek();
+        if (attempt === 0) sent = this.#values.peek();
         try {
-          saved = await this.#send(deltas);
+          saved = await this.#send(deltas, submitted);
         } catch (e) {
           const rebased = e instanceof ODataError && e.status === 412 && this.#baseEtag !== etag && !this.#conflict.peek();
           if (!rebased || attempt > 0) throw e;
-          if (!this.validate()) return undefined;
+          // Values typed meanwhile are not part of the resend; the submitted ones must still hold against the reloaded record.
+          const errors = this.#check({ ...this.#baseline.peek(), ...submitted });
+          if (Object.keys(errors).length > 0) { this.#errors.value = errors; return undefined; }
         }
       }
-      // Changes typed while the save was in flight stay, on top of the saved record.
-      const later = this.#diff(sent, this.#values.peek());
+      this.#unsettled = undefined;
+      // Changes typed while the save was in flight stay on top of the saved record, pending, with their errors.
+      const key = this.#key.peek();
+      const later = this.#diff(key === undefined ? sent : { ...this.#baseline.peek(), ...submitted }, this.#values.peek());
       const values: Record<string, Value> = { ...saved.record.entity };
+      const shown = this.#errors.peek();
       batch(() => {
         this.#hidden.value = saved.record.hidden ?? NONE;
         for (const [name, c] of Object.entries(later)) if (!this.#hidden.peek().has(name)) values[name] = c.to;
@@ -656,22 +678,40 @@ export class EditModel {
         this.#values.value = values;
         this.#baseEtag = saved.record.etag;
         this.#forced.value = new Set();
-        this.#errors.value = {};
-        if (saved.unconfirmed) this.#formError.value = "Saved, but the latest version couldn't be loaded. It is loaded again before the next save.";
+        this.#errors.value = Object.fromEntries(Object.entries(shown).filter(([name]) => name in later));
+        if (saved.unconfirmed) {
+          this.#formError.value = UNCONFIRMED;
+          this.#report({ applied: "yes", category: "server", retry: "no", problems: [{ message: UNCONFIRMED, reach: "none" }] });
+        }
       });
       return saved;
     } catch (e) {
-      if (!(e instanceof ODataError)) throw e;
+      const outcome = afterEarlier(this.#unsettled, writeOutcome(e, this.type, name => this.#editable(name)));
+      if (outcome.applied === "yes") {
+        if (this.#key.peek() === undefined) this.#committed = true;
+        // Committed, but where the record is can't be told: saving again would create it twice.
+        batch(() => {
+          this.#formError.value = "Saved, but the saved record couldn't be loaded. Don't save it again; reload to see it.";
+          this.#report(outcome);
+        });
+        return undefined;
+      }
+      if (!(e instanceof ODataError)) {
+        this.#report(outcome);
+        throw e;
+      }
       batch(() => {
-        // A target that is no property of this record (a header, say) has no field to show it on.
+        // Only a field the person can change here takes a message; the rest, and messages aimed at nothing, are the form's.
         const fieldErrors: Record<string, string[]> = {};
         const elsewhere: string[] = [];
-        for (const [target, messages] of Object.entries(e.fieldErrors())) {
-          const root = target.split(/[/([]/, 1)[0]!;
-          if (this.type.field(root) || this.type.navigation(root)) fieldErrors[target] = messages;
-          else elsewhere.push(...messages);
+        // With details, the top-level message summarises them; without, it is the one message.
+        const problems = e.details.length ? outcome.problems.filter(p => !(p.message === e.message && p.target === e.target)) : outcome.problems;
+        for (const p of problems) {
+          if (p.reach === "editable") (fieldErrors[p.target!] ??= []).push(p.message);
+          else if (p.reach !== "none" || p.message !== e.message) elsewhere.push(p.message);
         }
         this.#errors.value = fieldErrors;
+        this.#report(outcome);
         const explained = this.#conflict.peek() || this.#deleted.peek() || Object.keys(fieldErrors).length > 0;
         if (elsewhere.length) this.#formError.value = elsewhere.join(" ");
         else if (!explained) this.#formError.value = e.message;
@@ -682,11 +722,18 @@ export class EditModel {
     }
   }
 
-  #send(deltas: Deltas): Promise<Saved> {
+  /** Whether the person can correct `name` here: shown, enabled, not read-only, not hidden by the server. */
+  #editable(name: string): boolean {
+    if (this.#hidden.peek().has(name)) return false;
+    const state = untracked(() => this.state(name).value);
+    return state.visible && state.enabled && !state.readOnly;
+  }
+
+  #send(deltas: Deltas, changes: Entity): Promise<Saved> {
     const key = this.#key.peek();
     return key === undefined
       ? this.#ctx.create(this.entitySet, this.#values.peek(), this)
-      : this.#ctx.update(this.entitySet, key, this.#changedValues(), this, undefined, deltas);
+      : this.#ctx.update(this.entitySet, key, changes, this, undefined, deltas);
   }
 
   /** Takes the server's record as the new baseline and keeps local changes on top. */
@@ -723,7 +770,21 @@ export class EditModel {
   }
 
   dispose(): void {
+    this.#disposed = true;
     for (const dispose of this.#disposers.splice(0)) dispose();
+  }
+
+  #disposed = false;
+  /** The last write that may have taken effect, until a save succeeds: refusing a retry doesn't settle it. */
+  #unsettled: WriteOutcome | undefined;
+  /** A create the service committed whose record couldn't be located; `save()` refuses from then on. */
+  #committed = false;
+
+  /** Sets the outcome, and hands it to the context when the model was disposed meanwhile, as nobody is left to show it. */
+  #report(outcome: WriteOutcome): void {
+    if (outcome.applied === "unknown") this.#unsettled = outcome;
+    this.#outcome.value = outcome;
+    if (this.#disposed) this.#ctx.reportWriteOutcome(this.entitySet, this.#key.peek(), outcome);
   }
 
   /**

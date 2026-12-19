@@ -104,8 +104,10 @@ the input inside.
 - The tree picker holds one value; there is no multiple tree picker.
 - [[class:Picker]] with `multiple` isn't bound to a model; the owner keeps
   the values.
-- Dates are typed day first (`7/10/2026` is 7 October) and shown in English;
-  "today" is the UTC date (see [[staticMethod:setClock]]).
+- Without [[attr:PageScope.regional]] formats, dates are typed day first
+  (`7/10/2026` is 7 October) and shown in `en-GB`; with them, typing and
+  display follow the page's locale. "Today" is the UTC date (see
+  [[staticMethod:setClock]]).
 
 ## class:BoundField
 
@@ -638,7 +640,16 @@ edit model: set [[attr:Choice.options]] and [[attr:Choice.value]], and listen
 for [[event:Choice.change]]. Choosing sets `value` itself, so the control
 shows the choice straight away; the owner needn't set it back.
 
-Always set [[attr:Choice.label]]: it's the combobox's only accessible name.
+Always set [[attr:Choice.label]]: unless [[attr:BoundField.labelled]] shows
+it, it's the combobox's only accessible name. A shown [[attr:BoundField.hint]],
+error and "Optional" marker follow a bound field's.
+
+Inside a native `<form>` it submits [[attr:Choice.value]] under
+[[attr:Choice.name]], [[attr:Choice.required]] blocks an empty choice,
+`form.reset()` restores [[attr:Choice.defaultValue]], and a
+disabled `fieldset` disables it. A failed `requestSubmit()` shows the message under the
+choice and focuses the first invalid control, as [[class:Field]] does. A
+[[attr:BoundField.model]] is refused: [[class:Select]] is the bound control.
 
 ```ts
 import type { Choice } from "@getaster/elements";
@@ -672,8 +683,52 @@ chooses.
 ## attr:Choice.label
 
 The accessible name of the combobox and its list, such as "Period". Default
-`""`. It isn't shown; put a visible label beside the control if the context
-doesn't name it.
+`""`. It is shown above the control when [[attr:BoundField.labelled]] is
+`true`; otherwise put a visible label beside it if the context doesn't name it.
+
+## attr:Choice.name
+
+The name [[attr:Choice.value]] is submitted under in a `<form>`; it is also
+set as the element's `name` attribute. Default `""`: not submitted. A `null`
+or `undefined` value submits nothing.
+
+## attr:Choice.required
+
+`true` makes an empty choice (`null`, `undefined` or `""`) invalid, with
+`aria-required`. `false` shows "Optional" beside a shown label. Default
+`undefined`: neither.
+
+## attr:Choice.defaultValue
+
+What `form.reset()` restores. Setting [[attr:Choice.value]] doesn't change it.
+Default `undefined`: no choice.
+
+## attr:Choice.validationMessages
+
+Replaces the built-in `required` message with an
+[[object:FieldValidationMessages]]. Default `undefined`: the page's
+`aster.field.required` text.
+
+## attr:Choice.form
+
+The `<form>` that owns the choice, or `null`.
+
+## attr:Choice.validationMessage
+
+The message the choice has now, or `""` when it is valid.
+
+## method:Choice.setCustomValidity
+
+Makes the choice invalid with a message until another option is chosen, the
+form resets, or it is called with `""`.
+
+## method:Choice.checkValidity
+
+Returns whether the choice satisfies its constraints, showing nothing.
+
+## method:Choice.reportValidity
+
+Returns validity; when invalid, the choice shows its message and takes focus.
 
 ## attr:Choice.placeholder
 
@@ -1736,7 +1791,16 @@ Without a model it's a standalone text field for page state, such as a
 search box: it shows [[attr:Field.value]], typing updates `value`, and the
 native `input` and `change` events bubble from the inner input. Use
 [[attr:BoundField.hostReadOnly]] and [[attr:BoundField.hostDisabled]] for
-its state; nothing marks it required or optional.
+its state.
+
+Inside a native `<form>` it is a form-associated control for page state:
+[[attr:Field.name]], [[attr:Field.required]], [[attr:Field.maxLength]] and
+[[attr:Field.type]] go to the real input, so `FormData`, Enter to submit and
+browser autofill work. An invalid `requestSubmit()` or
+[[method:Field.reportValidity]] shows the message under the field, in the same
+markup as a bound field's error, and focuses the first invalid control;
+`form.reset()` returns the field to [[attr:Field.defaultValue]]. See the guide
+"Building a standalone form". With a model set, these properties have no effect.
 
 ```ts
 // Bound, with a button beside it.
@@ -1755,6 +1819,89 @@ html`<aster-field .value=${url} .readOnly=${true} .label=${"Share link"}></aster
 ## method:Field.focus
 
 Focuses the input or textarea.
+
+## attr:Field.name
+
+The name the real input submits under in a `<form>`, and the name browsers
+use to autofill it. Standalone only. Default `""`: the input is not
+submitted.
+
+## attr:Field.required
+
+Standalone only. `true` makes an empty or blank value invalid, sets the real
+input's `required` and `aria-required`, and shows the required message when
+the form is submitted. `false` says the field is optional: with a shown label
+it adds the "Optional" marker a bound field shows. Default `undefined`:
+neither.
+
+## attr:Field.maxLength
+
+Standalone only. The most characters the real input accepts, as its
+`maxlength`. A value longer than this (set by script) is invalid with the
+[[object:FieldValidationMessages]] `tooLong` message. Default `undefined`.
+
+## attr:Field.type
+
+Standalone only: `"text"`, `"email"`, `"tel"`, `"url"` or `"search"`, the real
+input's `type`. It chooses the mobile keyboard and the browser's own validity
+(an `email` input rejects text that isn't an address, with the `invalidType`
+message). A masked field stays a password input. Default `"text"`.
+
+## type:FieldType
+
+`"text" | "email" | "tel" | "url" | "search"`: the values of [[attr:Field.type]].
+
+## attr:Field.defaultValue
+
+Standalone only: the text `form.reset()` restores. Setting [[attr:Field.value]]
+doesn't change it. Default `""`.
+
+## attr:Field.validationMessages
+
+Standalone only: replaces the built-in messages for this field, as an
+[[object:FieldValidationMessages]]. Without a key the page's message catalog
+supplies the text (`aster.field.required`, `aster.field.tooLong`,
+`aster.field.invalidType`), in the page's language. Default `undefined`.
+
+```ts
+field.validationMessages = { required: "Enter your name." };
+```
+
+## object:FieldValidationMessages
+
+Replacement validation text for a [[class:Field]] or [[class:Choice]]: `required`
+for an empty value, `tooLong` for a value over [[attr:Field.maxLength]] (it may
+use `{max}` and `{length}`), and `invalidType` for a value the input type
+rejects. Each is non-blank text.
+
+## attr:Field.form
+
+The `<form>` that owns the field, or `null`.
+
+## attr:Field.validationMessage
+
+The message the field shows now for its value, or `""` when it is valid.
+
+## method:Field.setCustomValidity
+
+`setCustomValidity(message)` makes the field invalid with `message`, such as a
+server's "That address is already registered". The field stays invalid until
+the person edits it, the form resets, or you call it with `""`. It shows when
+[[method:Field.reportValidity]] runs or the form next fails to submit.
+
+## method:Field.checkValidity
+
+Returns whether the value satisfies every constraint. It shows nothing and
+fires no event.
+
+## method:Field.reportValidity
+
+Returns whether the value is valid. When it isn't, the browser's `invalid`
+event fires, the field shows its message and takes focus. A failed
+`form.requestSubmit()` and `form.reportValidity()` do the same for every
+invalid control in the form, and only the first takes focus. A form with
+`novalidate` is not stopped from submitting by the browser, but
+`reportValidity()` still reports.
 
 ## attr:Field.value
 

@@ -18,6 +18,7 @@ export class Summary {
   readonly #source: ODataSource;
   readonly #aggregates: readonly Aggregate[];
   readonly #now: () => number;
+  readonly #zone: string;
   readonly #stop: (() => void)[] = [];
   #query: Query;
   #signature: string;
@@ -26,10 +27,11 @@ export class Summary {
   #disposed = false;
   #timer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(store: RecordStore, source: ODataSource, query: Query | ReadonlySignal<Query>, aggregates: readonly Aggregate[] = [], now: () => number = Date.now) {
+  constructor(store: RecordStore, source: ODataSource, query: Query | ReadonlySignal<Query>, aggregates: readonly Aggregate[] = [], now: () => number = Date.now, zone = "UTC") {
     this.#source = source;
     this.#aggregates = aggregates.map((a) => ({ ...a }));
     this.#now = now;
+    this.#zone = zone;
     const follow = "set" in query ? undefined : query;
     this.#query = follow ? follow.peek() : query as Query;
     this.#signature = signature(this.#query);
@@ -63,7 +65,7 @@ export class Summary {
       this.#validate();
       const q = this.#query;
       const type = queryType(this.#source.schema.set(q.set).type, q.compute);
-      const criteria = q.filter ? resolveRelative(q.filter, type, this.#now(), relatedOf(this.#source.schema, type)) : undefined;
+      const criteria = q.filter ? resolveRelative(q.filter, type, this.#now(), relatedOf(this.#source.schema, type), this.#zone) : undefined;
       let correlation = this.#correlation(q);
       if (correlation === null && q.relationship) {
         const parent = await this.#source.get(q.relationship.set, q.relationship.key);
@@ -124,7 +126,7 @@ export class Summary {
     this.#correlation(this.#query);
     const set = this.#source.schema.set(this.#query.set);
     const criteria = this.#query.filter;
-    const filter = criteria ? resolveRelative(criteria, queryType(set.type, this.#query.compute), this.#now(), relatedOf(this.#source.schema, set.type)) : undefined;
+    const filter = criteria ? resolveRelative(criteria, queryType(set.type, this.#query.compute), this.#now(), relatedOf(this.#source.schema, set.type), this.#zone) : undefined;
     toApply(set.type, filter, [], this.#aggregates, set, this.#source.schema, this.#query.compute);
   }
 }

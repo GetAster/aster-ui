@@ -103,7 +103,7 @@ Then follow [Get started](${docs}guide/getting-started.md) for the stylesheet, t
 
 Choose the most representative screen from section 1, usually a list with a detail form. Write a short plan before changing anything: the service URL, the entity set, the grid's columns, the form's fields, and the hand-written code the screen will no longer need. Show the plan to the user.
 
-Connect a \`DataContext\` to the user's OData service, or to their WebData deployment, and build the screen as in [Connect a grid and form](${docs}guide/connected-views.md). Keep the user's own authentication; [Authentication recovery](${docs}guide/authentication.md) shows how a request that needs sign-in is retried. Then compare the result with the original screen: its paging, saving, validation and what happens when two people edit the same record.
+Connect a \`DataContext\` to the user's OData service, or to their WebData deployment, and build the screen as in [Connect a grid and form](${docs}guide/connected-views.md). Keep the user's own authentication; [Authentication recovery](${docs}guide/authentication.md) shows how a request that needs sign-in is retried. When a save fails, show its outcome with \`aster-problems\` or \`showOutcome\` and offer only the recovery it allows; [WriteOutcome](${docs}reference/api/object-WriteOutcome.md) says when a write may be resent. Then compare the result with the original screen: its paging, saving, validation and what happens when two people edit the same record.
 
 Use Grid's \`selectionColumn: true\` for visible row selection. Start with
 row expansion for a compact record editor. Use a resizable Split for stacked
@@ -141,10 +141,26 @@ For a SQL database, REST APIs or legacy services, the server side is [Aster WebD
 
 ## Working examples
 
-- [Webmail example](${examples}examples/mail.html): a complete application with retained drafts and simulated sign-in recovery
-- [Finance workspace example](${examples}examples/finance.html): invoices, a chart of accounts and a journal over one store, with a server-computed tree total
-- [Shared collection source](${examples}playground/collection-demo.js): table and tiles over one query, selection and editing
-- [Workspace YAML](${examples}playground/composition.ui.yaml) and [its model](${examples}playground/composition-model.js): a declarative screen and the code behind it
+Search this list by the task you are building before adding a feature. Each entry links the running example; most also link its source.
+
+- Records in a table, with paging, sorting and editing: [Grid](${examples}examples/grid.html); [one query shown as a table and as tiles](${examples}playground/collection-demo.html) and [its code](${examples}playground/collection-demo.js); [tile grids](${examples}playground/tiles.html) over folders and 100,000 devices
+- Cards or a directory with custom templates and live search: [DataView](${examples}playground/dataview.html)
+- Filters users compose (All, Any, Not, relative dates, related records): [Advanced filtering](${examples}playground/filtering.html)
+- Grouped reports, exact totals and CSV export: [Reporting](${examples}playground/reporting.html)
+- Charts sharing filters and selection with a grid: [Charts](${examples}playground/components.html)
+- A dashboard people arrange, with saved layouts: [Dashboard](${examples}examples/dashboard.html)
+- Forms, field groups, resizable panes and settings: [Fields and layouts](${examples}playground/foundations.html); [named displays](${examples}playground/formatting.html) for people, commits and other compact values
+- Dates, times and numbers in each person's region and time zone: [Regional formats](${examples}playground/regional-dates.html)
+- Tabs with lazy panels and retained drafts: [Tabs](${examples}examples/tabs.html); movable windows that keep their content: [Windows](${examples}examples/windows.html)
+- Notices, progress and errors: [Toasts](${examples}playground/toasts.html)
+- A complete application with retained drafts and sign-in recovery: [Webmail](${examples}examples/mail.html)
+- A ledger with invoices, a chart of accounts and a journal over one store: [Finance workspace](${examples}examples/finance.html)
+- Saves that fail, with Try again, Check status and signing in again: [Save outcomes](${examples}playground/save-outcomes.html) and [its code](${examples}playground/save-outcomes.js)
+- Messages, tickets or a support inbox, with replies to one entry: [Conversations](${examples}playground/conversations.html)
+- Files attached to messages or tickets, with Preview and Download (images, logs read in parts, JSON, PDFs, and optional Word, Excel and PowerPoint through Aster Office): [Attachment preview](${examples}playground/conversation-attachments.html) and [its code](${examples}playground/conversation-attachments.js)
+- A review step before a message is sent: [Review before sending](${examples}playground/conversation-review.html) and [its code](${examples}playground/conversation-review.js)
+- Undo send, in the composer and in a toast with the time left: [Undo send](${examples}playground/conversation-undo.html)
+- A screen declared in YAML: [Workspace YAML](${examples}playground/composition.ui.yaml) and [its model](${examples}playground/composition-model.js)
 - [Source](https://github.com/GetAster/aster-ui). [Report a problem or ask a question](${docs}guide/support.md): issues, discussions and private security reports
 `;
 }

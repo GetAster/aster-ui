@@ -13,6 +13,7 @@ import { manyView } from "../select/many.ts";
 import "../select/select.ts";
 import { opLabel } from "./operators.ts";
 import { defineMessages, messagesOf } from "../messages/messages.ts";
+import { removalMessage, validatePersonal } from "../problems/config.ts";
 
 const RULE_TEXT = defineMessages("aster.rule", {
   always: "Always",
@@ -74,6 +75,7 @@ const UNARY: readonly string[] = ["set", "unset"];
  */
 export class RuleEditor extends AsterElement {
   readonly #list = this.prop<ListEdit | undefined>(undefined);
+  readonly #personal = this.prop<readonly string[] | "all">([]);
   readonly #category = this.prop("");
   readonly #label = this.prop("");
   readonly #messages = this.prop(false);
@@ -90,6 +92,13 @@ export class RuleEditor extends AsterElement {
   set list(v: ListEdit | undefined) {
     this.#list.value = v;
   }
+  /**
+   * Server codes whose messages are written for the person: a refused deletion
+   * shows such a message as written. Default none: the row says what kind of
+   * failure it was. `"all"` shows every server message as written.
+   */
+  get personal(): readonly string[] | "all" { return this.#personal.value; }
+  set personal(v: readonly string[] | "all") { this.#personal.value = validatePersonal(v ?? []); }
   /** The rows' `category`: this editor shows and adds only these. */
   get category(): string {
     return this.#category.value;
@@ -224,7 +233,7 @@ export class RuleEditor extends AsterElement {
       ${fieldControl}${opControl}
       ${UNARY.includes(op) || !field ? html`<span></span>` : this.#value(row, field, op, locked, name)}
       ${this.#actions(row, readOnly, name, rows)}
-      ${row.removeError ? html`<p class="aster-error" role="alert">${row.removeError}</p>` : nothing}
+      ${row.removeOutcome ? html`<p class="aster-error" role="alert">${removalMessage(row.removeOutcome, this.#personal.value, messagesOf(this))}</p>` : nothing}
     </div>`;
   }
 

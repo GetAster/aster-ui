@@ -5,6 +5,8 @@ import { selectionPublication, type Collection, type Entity, type KeyText, type 
 import { html, nothing } from "lit-html";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
 import { TileScroll } from "./scroll.ts";
+import { measureKeys, playKeys } from "../continuity.ts";
+import { motionAt } from "../motion.ts";
 import { defineMessages } from "../messages/messages.ts";
 import { Menu, type MenuItem } from "../menu/menu.ts";
 
@@ -90,7 +92,7 @@ export class TileGrid extends AsterElement {
   readonly #present = this.prop<TilePresenter | undefined>(undefined);
   readonly #tile = this.prop<TileRenderer | undefined>(undefined);
   readonly #actions = this.prop<((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined>(undefined);
-  readonly #empty = this.prop<View | undefined>(undefined);
+  readonly #empty = this.prop<View | string | undefined>(undefined);
   readonly #layout = this.prop<"uniform" | "content">("uniform");
   readonly #shape = this.prop<"card" | "square">("card");
   readonly #contentAction = this.prop(true);
@@ -124,6 +126,15 @@ export class TileGrid extends AsterElement {
   #menu: Menu | undefined;
   #search = "";
   #searchedAt = 0;
+  /** The last tiles shown, kept on screen while a new query loads. */
+  #held: { readonly collection: Collection; readonly canvas: View } | undefined;
+  /** Held tiles have waited long enough to say so. */
+  readonly #slow = this.prop(false);
+  #slowTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A new query returns to the top once its result replaces the held tiles. */
+  #toTop = false;
+  /** Where the tiles were when a deliberate change was asked for, until its result renders. */
+  #first: { readonly id: number; readonly rects: Map<string, DOMRect> } | undefined;
 
   get collection(): Collection | undefined { return this.#collection.value ?? this.#selection.value?.collection; }
   set collection(v: Collection | undefined) { this.#collection.value = v; }
@@ -162,8 +173,9 @@ export class TileGrid extends AsterElement {
   set renderTile(v: TileRenderer | undefined) { this.#tile.value = v; }
   get actions(): ((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined { return this.#actions.value; }
   set actions(v: ((entity: Entity, state: TileState) => readonly MenuItem[]) | undefined) { this.#actions.value = v; }
-  get empty(): View { return this.#empty.value ?? html`<p>${this.#t("noRecords")}</p>`; }
-  set empty(v: View) { this.#empty.value = v; }
+  /** Shown when there are no records: a template, or plain text. */
+  get empty(): View | string { return this.#empty.value ?? html`<p>${this.#t("noRecords")}</p>`; }
+  set empty(v: View | string) { this.#empty.value = v; }
   get layout(): "uniform" | "content" { return this.#layout.value; }
   set layout(v: "uniform" | "content") { this.#layout.value = v; }
   /** `"square"`: icon-led square tiles, a centred icon over the name, as for folders. Default `"card"`. */
@@ -188,9 +200,20 @@ export class TileGrid extends AsterElement {
       const scope = scopeOf(this);
       return key && selection && scope ? scope.publish(key, selectionPublication(selection)) : undefined;
     }));
+    // Runs when the change is asked for, before the grid commits anything for it.
+    this.onDisconnect(effect(() => {
+      const change = this.collection?.deliberateChange.value;
+      if (!change) { this.#first = undefined; return; }
+      if (change.ready || this.#first?.id === change.id) return;
+      const grid = this.#grid();
+      this.#first = grid && motionAt(this, "reorder") === "on"
+        ? { id: change.id, rects: measureKeys(grid, grid.getBoundingClientRect(), this.#stride.peek()) } : undefined;
+    }));
   }
 
   override disconnectedCallback(): void {
+    clearTimeout(this.#slowTimer);
+    this.#slowTimer = undefined;
     this.#navigation++;
     this.#requested = "";
     this.#loading = undefined;
@@ -291,6 +314,7 @@ export class TileGrid extends AsterElement {
     const keys = virtual ? slots.slice(start * cols, end * cols).filter((k): k is KeyText => k !== undefined) : slots.filter((k): k is KeyText => k !== undefined);
     const active = old !== undefined && slots.includes(old) ? old
       : keys[Math.max(0, Math.min(keys.length - 1, this.#previous.indexOf(old ?? "")))];
+    const previousKeys = this.#previous;
     this.#previous = keys;
     const indices = virtual ? Array.from({ length: Math.max(0, end - start) }, (_, i) => start + i)
       : [...new Set(slots.flatMap((key, i) => key === undefined ? [] : [Math.floor(i / cols)]))];
@@ -312,11 +336,19 @@ export class TileGrid extends AsterElement {
     });
     const status = collection.status.value;
     const exact = collection.counted.value && !collection.estimated.value;
+    // A new query clears the collection until its first page arrives. Rather than a page of placeholders,
+    // the last tiles stay, inert to input, until the result, an empty result or an error replaces them.
+    const held = this.#held?.collection === collection ? this.#held : undefined;
+    const holding = !!held && tiles.length === 0 && collection.count.value === undefined && status !== "error";
+    // A first page that failed has nothing to hold a place for.
+    const failed = status === "error" && tiles.length === 0 && collection.count.value === undefined;
+    if (holding) this.#previous = previousKeys;
+    const swallow = holding ? { handleEvent: (e: Event) => { if (!(e instanceof KeyboardEvent && e.key === "Tab")) { e.preventDefault(); e.stopPropagation(); } }, capture: true } : undefined;
     return html`<div class="aster-tile-grid" role="grid" aria-label=${this.#label.value}
       aria-describedby=${`${this.#id}-help`} aria-multiselectable=${this.selectable && this.#selection.value?.multiple ? "true" : nothing}
       aria-rowcount=${exact ? Math.max(1, rowCount) : -1} aria-colcount=${cols}
-      tabindex=${tiles.length ? -1 : 0} data-layout=${this.#layout.value} data-shape=${this.#shape.value} data-virtual=${String(virtual)}
-      aria-busy=${status === "loading" ? "true" : "false"}
+      tabindex=${tiles.length || holding ? -1 : 0} data-holding=${holding ? "" : nothing} data-slow=${holding && this.#slow.value ? "" : nothing} data-layout=${this.#layout.value} data-shape=${this.#shape.value} data-virtual=${String(virtual)}
+      aria-busy=${status === "loading" || holding ? "true" : "false"}
       @scroll=${(e: Event) => { if (virtual) this.#top.value = (e.currentTarget as HTMLElement).scrollTop; }}
       @keydown=${(e: KeyboardEvent) => this.#key(e, tiles, cols)}
       @click=${(e: MouseEvent) => this.#click(e)}
@@ -329,17 +361,20 @@ export class TileGrid extends AsterElement {
           this.#navigation++;
               }
       })}>
-      <div class="aster-tile-canvas" ${styles({ height: virtual ? `${model.extent}px` : undefined })}>
-        ${each(rows, (r) => String(r.index), (r) => html`<div class="aster-tile-row" role="row" aria-rowindex=${r.index + 1}
+      ${holding ? html`<div class="aster-tile-busy" aria-hidden="true"></div>` : nothing}
+      <div class="aster-tile-body" @click=${swallow} @dblclick=${swallow} @contextmenu=${swallow} @keydown=${swallow} @pointerdown=${swallow}>
+      ${holding ? held.canvas : this.#remember(collection, tiles.length > 0, html`<div class="aster-tile-canvas" ${styles({ height: virtual && !failed ? `${model.extent}px` : undefined })}>
+        ${each(failed ? [] : rows, (r) => String(r.index), (r) => html`<div class="aster-tile-row" role="row" aria-rowindex=${r.index + 1}
           data-pinned=${String(virtual && (r.index < start || r.index >= end))}
           ${styles({ top: virtual ? `${(r.index < start || r.index >= end) ? Math.max(0, Math.min(model.extent - this.#stride.value + this.#gap.value, model.rowTop(r.index * this.#stride.value, this.#top.value))) : model.rowTop(r.index * this.#stride.value, this.#top.value)}px` : undefined })}>
           ${each(r.cells, (c) => c.tile?.state.key ?? `placeholder-${c.position}`, (c) => c.tile ? this.#renderTile(c.tile, c.position % cols) : virtual ? html`
             <div class="aster-tile aster-tile-placeholder" role="gridcell" aria-disabled="true" aria-colindex=${c.position % cols + 1}
               aria-label=${this.#t("loadingRecord", { position: c.position + 1 })}><span>${this.#t("loading")}</span></div>` : nothing)}
         </div>`)}
+      </div>`)}
       </div>
-      ${count === 0 || (!virtual && tiles.length === 0) ? html`<div class="aster-tile-empty" role="row"><div role="gridcell">
-        ${status === "loading" ? html`<p>${this.#t("loading")}</p>` : collection.count.value === 0 ? this.empty : html`<p>${this.#t("noneLoaded")}</p>`}
+      ${!holding && (count === 0 || failed || (!virtual && tiles.length === 0)) ? html`<div class="aster-tile-empty" role="row"><div role="gridcell">
+        ${failed ? html`<p>${this.#t("recordsFailed")}</p>` : status === "loading" ? html`<p>${this.#t("loading")}</p>` : collection.count.value === 0 ? this.empty : html`<p>${this.#t("noneLoaded")}</p>`}
       </div></div>` : nothing}
     </div>
     <p class="aster-sr-only" id=${`${this.#id}-help`}>${[this.#t("helpArrows"), this.#t(this.selectable ? "helpSelect" : "helpControlled"), ...(this.#policy.value.openable !== false ? [this.#t("helpOpen")] : []), this.#t("helpActions")].join(" ")}
@@ -351,6 +386,12 @@ export class TileGrid extends AsterElement {
     </div>
     ${status === "error" && virtual ? html`<button type="button" class="aster-button" @click=${() => this.#retry()}>${this.#t("retryTiles")}</button>` : nothing}
     `;
+  }
+
+  /** Keeps `canvas` as the held presentation when it shows tiles. */
+  #remember(collection: Collection, shown: boolean, canvas: View): View {
+    if (shown) this.#held = { collection, canvas };
+    return canvas;
   }
 
   #tileAt(index: number, active: KeyText | undefined, chosen: readonly KeyText[]): Tile | undefined {
@@ -417,11 +458,15 @@ export class TileGrid extends AsterElement {
     const focusBefore = this.#focusBefore;
     if (!grid) return;
     const slots = this.collection?.keys.peek() ?? [];
-    const inside = this.#inside.peek();
-    if (inside !== undefined && !slots.includes(inside)) this.#inside.value = undefined;
-    const active = grid.querySelector<HTMLElement>('.aster-tile[tabindex="0"]')?.dataset.key;
-    if (active !== undefined && active !== this.#active.peek() && !this.#inside.peek()) this.#active.value = active;
-    if (!slots.some((key) => key !== undefined)) this.#active.value = undefined;
+    // Held tiles belong to the previous query; the active key and the scroll wait for the new result.
+    if (!grid.hasAttribute("data-holding")) {
+      if (this.#toTop) { this.#toTop = false; grid.scrollTop = 0; }
+      const inside = this.#inside.peek();
+      if (inside !== undefined && !slots.includes(inside)) this.#inside.value = undefined;
+      const active = grid.querySelector<HTMLElement>('.aster-tile[tabindex="0"]')?.dataset.key;
+      if (active !== undefined && active !== this.#active.peek() && !this.#inside.peek()) this.#active.value = active;
+      if (!slots.some((key) => key !== undefined)) this.#active.value = undefined;
+    }
     if (focusBefore && !focusBefore.isConnected && (document.activeElement === document.body || !document.activeElement)) {
       if (this.#retrying) grid.focus({ preventScroll: true });
       else this.focus({ preventScroll: true });
@@ -442,6 +487,19 @@ export class TileGrid extends AsterElement {
     this.#measure();
     this.#loadWindow();
     this.#syncControls();
+    const holding = grid.hasAttribute("data-holding");
+    if (holding && this.#slowTimer === undefined && !this.#slow.peek()) this.#slowTimer = setTimeout(() => { this.#slowTimer = undefined; this.#slow.value = true; }, 400);
+    if (!holding) {
+      clearTimeout(this.#slowTimer);
+      this.#slowTimer = undefined;
+      if (this.#slow.peek()) this.#slow.value = false;
+    }
+    const change = this.collection?.deliberateChange.peek(), first = this.#first;
+    if (change?.ready && first?.id === change.id) {
+      this.#first = undefined;
+      this.collection!.takeDeliberate(change.id);
+      playKeys(this, grid, first.rects, grid.getBoundingClientRect(), this.#stride.peek());
+    }
   }
 
   #measure(): void {
@@ -486,12 +544,13 @@ export class TileGrid extends AsterElement {
       this.#anchorPosition = undefined;
       this.#requested = "";
       this.#loading = undefined;
-      grid.scrollTop = 0;
+      if (grid.hasAttribute("data-holding")) this.#toTop = true;
+      else grid.scrollTop = 0;
       this.#top.value = 0;
     }
     const cols = this.#columns.peek();
     const stride = this.#stride.peek();
-    const top = this.#scroll().logical(grid.scrollTop);
+    const top = this.#toTop ? 0 : this.#scroll().logical(grid.scrollTop);
     const start = Math.max(0, Math.floor(top / stride) - 2) * cols;
     const end = Math.min(c.count.peek() ?? c.pageSize, (Math.ceil((top + this.#height.peek()) / stride) + 2) * cols);
     const pin = c.keys.peek().indexOf(this.#active.peek() ?? "");

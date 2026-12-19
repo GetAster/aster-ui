@@ -1,0 +1,1 @@
+export { Problems, showOutcome, type OutcomeToaster, OUTCOME_TEXT, failedOutcome, problemsView, type ClaimedProblem, type ProblemActions, type ProblemDestination, type ProblemsChangeDetail, type ProblemsLayout, type ProblemsOrigin, type ProblemsView } from "../problems/problems.ts";

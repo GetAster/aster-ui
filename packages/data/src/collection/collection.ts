@@ -6,6 +6,7 @@ import { hasRelative, relatedOf, resolveRelative } from "../criteria/relative.ts
 import type { Entity, EntityType, Schema } from "../schema/model.ts";
 import type { ODataSource } from "../odata/source.ts";
 import type { KeyText } from "../store/keys.ts";
+import { DELIBERATE_LIMIT_MS, isDeliberate, type DeliberateChange } from "./deliberate.ts";
 import { sameEntity, type RecordStore, type StoreChange, type StoredRecord } from "../store/store.ts";
 
 export type CollectionStatus = "idle" | "loading" | "error";
@@ -14,8 +15,14 @@ export interface CollectionOptions {
   readonly pageSize?: number;
   /** Loaded pages kept as `view` moves; those farthest from view are forgotten. 20 by default. */
   readonly keepPages?: number;
-  /** The clock a filter's relative dates resolve against, at each fetch and each local placement. */
+  /**
+   * The clock a filter's relative dates resolve against. They resolve once
+   * when the query is set, refreshed or reloaded, and that value serves every
+   * page and local placement until the next.
+   */
   readonly now?: () => number;
+  /** Where relative dates count days; see `DataContextOptions.dayZone`. */
+  readonly dayZone?: string;
   /**
    * Ask for an exact count (`Prefer: aster.count=exact`) where the server
    * would estimate it or leave it out, for a total that matters, such as a
@@ -61,6 +68,9 @@ export class Collection<R = Entity> {
   /** The sets those related records are in; a change there may change membership here. */
   #related: ReadonlySet<string>;
   readonly #now: () => number;
+  readonly #zone: string;
+  /** The query with relative dates resolved, for the current resolution. */
+  #resolution: { readonly query: Query; readonly filter: Query } | undefined;
   readonly #exact: boolean;
   #slots: (KeyText | undefined)[] = [];
   /** Bumped by every refresh, so responses to older requests are dropped. */
@@ -82,6 +92,8 @@ export class Collection<R = Entity> {
   readonly #status = signal<CollectionStatus>("idle");
   readonly #error = signal<unknown>(undefined);
   readonly #stale = signal(false);
+  readonly #deliberate = signal<DeliberateChange | undefined>(undefined);
+  #deliberateTimer: ReturnType<typeof setTimeout> | undefined;
 
   readonly keys: ReadonlySignal<readonly (KeyText | undefined)[]> = this.#keys;
   /** The server's total for the query; `undefined` until the first page arrives. */
@@ -94,6 +106,13 @@ export class Collection<R = Entity> {
   readonly error: ReadonlySignal<unknown> = this.#error;
   /** A change arrived whose position couldn't be decided locally; a refresh is running or due. */
   readonly stale: ReadonlySignal<boolean> = this.#stale;
+  /**
+   * The query change made inside `deliberate()` that is waiting for its own
+   * result, `ready` once that result is in `keys`. A view that animates
+   * deliberate changes plays on the render where it is ready, then calls
+   * `takeDeliberate`. Undefined when there is none, or it was dropped.
+   */
+  readonly deliberateChange: ReadonlySignal<DeliberateChange | undefined> = this.#deliberate;
   readonly complete = computed(() => this.#counted.value && this.#keys.value.every((k) => k !== undefined));
   /** Entities by position, reading each record's signal so views follow edits. */
   readonly items: ReadonlySignal<readonly (R | undefined)[]>;
@@ -102,6 +121,7 @@ export class Collection<R = Entity> {
     this.pageSize = options.pageSize ?? 100;
     this.keepPages = options.keepPages ?? 20;
     this.#now = options.now ?? Date.now;
+    this.#zone = options.dayZone ?? "UTC";
     this.#exact = options.exactCount ?? false;
     this.#store = store;
     this.#source = source;
@@ -144,7 +164,20 @@ export class Collection<R = Entity> {
     this.#status.value = "idle";
   }
 
+  /** A view has shown the deliberate change `id`; it is no longer pending. */
+  takeDeliberate(id: number): void {
+    if (this.#deliberate.peek()?.id === id) this.#dropDeliberate();
+  }
+
+  #dropDeliberate(): void {
+    clearTimeout(this.#deliberateTimer);
+    this.#deliberateTimer = undefined;
+    if (this.#deliberate.peek()) this.#deliberate.value = undefined;
+  }
+
   #cancel(clearResults = true): void {
+    this.#resolution = undefined;
+    this.#dropDeliberate();
     this.#generation++;
     this.#controller.abort();
     this.#controller = new AbortController();
@@ -204,6 +237,11 @@ export class Collection<R = Entity> {
     this.#inflight.clear();
     this.#slots = [];
     this.#viewed = undefined;
+    if (isDeliberate() && !this.#disposed) {
+      const id = this.#generation;
+      this.#deliberateTimer = setTimeout(() => this.takeDeliberate(id), DELIBERATE_LIMIT_MS);
+      this.#deliberate.value = { id, ready: false };
+    }
     batch(() => {
       this.#error.value = undefined;
       this.#status.value = "idle";
@@ -307,6 +345,7 @@ export class Collection<R = Entity> {
    * page. Pages it doesn't refetch are forgotten, as they may be stale.
    */
   refresh(): Promise<void> {
+    if (this.#active) this.#resolution = undefined;
     return this.#refreshWindow([]);
   }
 
@@ -488,6 +527,7 @@ export class Collection<R = Entity> {
           this.#counted.value = counted;
           this.#estimated.value = estimated;
           this.#publish();
+          if (this.#deliberate.peek()?.id === generation) this.#deliberate.value = { id: generation, ready: true };
         });
       })
       .finally(() => {
@@ -554,6 +594,7 @@ export class Collection<R = Entity> {
     } catch (e) {
       if (generation === this.#generation) {
         this.#error.value = e;
+        this.#dropDeliberate();
       }
       if (generation === this.#generation) throw e;
       return undefined;
@@ -565,10 +606,14 @@ export class Collection<R = Entity> {
     }
   }
 
-  /** The query with relative dates resolved to now. */
+  /** The query with relative dates resolved, the same for every page until the query changes or is refreshed. */
   #resolved(): Query {
     const q = this.query;
-    return q.filter && hasRelative(q.filter) ? { ...q, filter: resolveRelative(q.filter, this.type, this.#now(), relatedOf(this.#store.schema, this.type)) } : q;
+    if (!q.filter || !hasRelative(q.filter)) return q;
+    if (this.#resolution?.query !== q) {
+      this.#resolution = { query: q, filter: { ...q, filter: resolveRelative(q.filter, this.type, this.#now(), relatedOf(this.#store.schema, this.type), this.#zone) } };
+    }
+    return this.#resolution.filter;
   }
 
   #fill(page: number, keys: readonly KeyText[]): void {

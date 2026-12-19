@@ -304,6 +304,7 @@ theme, which measures the text as it's actually drawn.
 | `--aster-t-ink` | New content inking in. | `160ms` |  | `200ms` |  |
 | `--aster-t-micro` | Hover and press feedback. | `120ms` |  | `140ms` |  |
 | `--aster-t-caret` | The tab caret sliding. | `180ms` |  | `220ms` |  |
+| `--aster-t-flash` | Highlighting a record that changed elsewhere. | `1.2s` |  | `1.2s` |  |
 | `--aster-t-scheme` | Switching between light and dark. | `420ms` |  | `260ms` |  |
 
 ### Toasts

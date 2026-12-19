@@ -24,6 +24,7 @@ import {
 } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
 import { setDensity, type Density } from "../styles/density.ts";
+import { UnsavedQuestion, checkUnsavedPolicy, unsavedDrafts, type UnsavedPolicy } from "../base/unsaved.ts";
 
 const WINDOW_TEXT = defineMessages("aster.window", {
   move: "Move {title}",
@@ -72,7 +73,9 @@ export class Window extends AsterElement {
   readonly #autoCenter = this.prop(false);
   readonly #snapDistance = this.prop(0);
   readonly #folded = this.prop(false);
+  readonly #unsaved = this.prop<UnsavedPolicy>("ask");
   readonly #id = uid("aster-window");
+  readonly #question = new UnsavedQuestion(this, `${this.#id}-unsaved`, () => this.#finishClose());
   #opener: HTMLElement | null = null;
   #at: { x: number; y: number } | undefined;
   #bounds: WindowBounds | undefined;
@@ -114,6 +117,12 @@ export class Window extends AsterElement {
   get closing(): boolean { return this.#closing.value; }
   get beforeClose(): (() => boolean | Promise<boolean>) | undefined { return this.#beforeClose; }
   set beforeClose(v: (() => boolean | Promise<boolean>) | undefined) { this.#beforeClose = v; }
+  /**
+   * Whether closing over unsaved edits in this window's own forms asks first
+   * (`"ask"`, default) or goes ahead (`"allow"`). `beforeClose` replaces the question.
+   */
+  get unsaved(): UnsavedPolicy { return this.#unsaved.value; }
+  set unsaved(v: UnsavedPolicy) { this.#unsaved.value = checkUnsavedPolicy(v); }
 
   /** Which parts of the window chrome it draws, as [[object:WindowChrome]]. Default `{}`. */
   get chrome(): WindowChrome { return this.#chrome.value; }
@@ -250,6 +259,7 @@ export class Window extends AsterElement {
       this.#generation++;
       this.#closeTask = undefined;
       this.#closing.value = false;
+      this.#question.closed();
       this.#dragEnd?.();
     });
   }
@@ -301,7 +311,17 @@ export class Window extends AsterElement {
   close(): Promise<boolean> {
     if (this.#closeTask) return this.#closeTask;
     if (!this.#open.peek()) return Promise.resolve(true);
+    if (this.#question.asking.peek()) {
+      this.#question.ask();
+      return Promise.resolve(false);
+    }
     if (!this.#beforeClose) {
+      if (this.#unsaved.peek() === "ask" && unsavedDrafts(this).length) {
+        if (this.#state.peek() === "minimized") this.restore();
+        if (this.#folded.peek()) this.folded = false;
+        this.#question.ask();
+        return Promise.resolve(false);
+      }
       this.#finishClose();
       return Promise.resolve(true);
     }
@@ -394,12 +414,12 @@ export class Window extends AsterElement {
       data-state=${state} data-active=${String(this.#active.value)} aria-busy=${String(this.#closing.value)}
       data-resizer=${chrome.resizer ? nothing : "false"} ?data-folded=${folded && foldable}
       tabindex="-1" ${modal ? nothing : openWhen(open && state !== "minimized")}
-      @pointerdown=${() => this.activate(false)} @focusin=${() => { this.#rememberFocus(); this.activate(false); }}
+      @pointerdown=${() => this.activate(false)} @focusin=${(e: FocusEvent) => { this.#question.focused(e.target); this.#rememberFocus(); this.activate(false); }}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
         e.stopPropagation();
-        if (this.#dismissOnEscape.value) void this.close();
+        this.#escape();
       }}>
       ${chrome.header ? windowBar(heading, titleView, html`
         ${layoutControl({
@@ -425,13 +445,14 @@ export class Window extends AsterElement {
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg>
         </button>` : nothing}`, (event) => this.#drag(event)) : nothing}
       <div class="aster-window-body" id=${`${this.#id}-body`}>${this.#content.value}</div>
-      ${chrome.footer ? html`<div class="aster-window-footer">${this.#footer.value}</div>` : nothing}
+      ${this.#question.asking.value ? this.#question.view("aster-window-footer")
+        : chrome.footer ? html`<div class="aster-window-footer">${this.#footer.value}</div>` : nothing}
       ${chrome.statusBar ? html`<div class="aster-window-status" role="status">${this.#status.value}</div>` : nothing}
     </div>`;
     // The wrapper is always rendered so a modality change between openings can
     // move the live panel instead of recreating its content and drafts.
     return html`<dialog class="aster-window-modal"
-      @cancel=${(e: Event) => { e.preventDefault(); if (this.#dismissOnEscape.peek()) void this.close(); }}
+      @cancel=${(e: Event) => { e.preventDefault(); this.#escape(); }}
       @close=${() => {
         if (this.#hostCloses > 0) {
           this.#hostCloses--;
@@ -441,7 +462,14 @@ export class Window extends AsterElement {
       }}></dialog>${panel}`;
   }
 
+  /** A second Escape while asked about unsaved edits goes back to editing. */
+  #escape(): void {
+    if (this.#question.asking.peek()) this.#question.keep();
+    else if (this.#dismissOnEscape.peek()) void this.close();
+  }
+
   #finishClose(): void {
+    this.#question.closed();
     const returnFocus = this.#active.peek() || this.#panel()?.contains(document.activeElement);
     this.#rememberFocus();
     this.#capture();

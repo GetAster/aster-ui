@@ -4,6 +4,59 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.2
+
+Aster UI 0.8 makes failed saves honest and recoverable. `@getaster/data` reports whether a failed write took effect, why, whether retrying is safe and the service's reference, and the elements word every failure from that: "We couldn’t save your changes" only when the service proves nothing was applied, otherwise "We couldn’t confirm whether your changes were saved", with Check status. Conversations in `@getaster/elements-preview` gain files, replies to one entry, review before sending, Undo send and an attachment preview, with optional Word, Excel and PowerPoint previews through Aster Office. One motion preference now governs every Aster animation, and grids, tiles and list editors use it to keep people's place while data changes.
+
+### Breaking changes
+
+- **Typed filter values** (`@getaster/data`, TypeScript only). In a typed context, a `filter` value now has its field's type. An Int64 or Decimal value is the exact string from its source, a field with allowed values takes one of them, and `contains`, `startswith` and `endswith` take only text fields.
+  - *Before:* any value was accepted for any field, so `value: 1234.56` on a Decimal field compiled and could already be rounded.
+  - *Now:* such a filter fails to compile. Nothing changes at run time.
+  - *Migrate:* pass Int64 and Decimal values as strings (`value: "1234.56"`), and apply text operators to text fields only.
+- **Dialogs ask before closing over unsaved edits** (`@getaster/elements`, `Dialog.unsaved`).
+  - *Before:* closing a dialog, sheet or window discarded edits in its form.
+  - *Now:* the default `"ask"` offers Keep editing and Discard changes in place when an `aster-form` in the dialog has unsaved edits.
+  - *Migrate:* set `unsaved = "allow"` on a dialog that should close without asking, or give it a `beforeClose`.
+
+### Save outcomes
+
+- `WriteOutcome` on every failed write says whether it was applied (`yes`, `no` or `unknown`), the kind of failure, whether a retry is safe, after a fix, later, after signing in or only after checking, and the service's reference. A write is `no` only when the service marks it not applied, answers 401, or was never sent. An unmarked 400 or a lost connection stays `unknown`, and a later 401 does not turn an earlier uncertain write into a refused one.
+- `aster-problems` words a failed save, links each problem to the field or step to fix, and offers the recovery the outcome allows: Try again, Check status or Sign in. Forms always show it. `aster-steps` shows a wizard's steps with the problems a save found on each.
+- A failed grid row says what kind of failure it was and can be found again. `showOutcome` puts a failure with no surface of its own, such as a toolbar action, in a toast that keeps its reference. `runWrites` reports a sequence of writes step by step.
+- A 202 Accepted is pending work, never a saved record. A committed create is never sent again, and a list save never creates a row unlinked from a parent that failed.
+- `AuthenticationError.status` gives the challenge the request itself received, so a write challenged with 401 whose sign-in failed reports `applied: "no"`.
+
+### Conversations (`@getaster/elements-preview`)
+
+- A draft carries files, attached, dropped or pasted, uploaded as they are added. A reply can answer one entry. `review` checks a draft before it is sent and can ask for an edit, approve or stop. Undo send holds each reply for a few seconds, with Undo in the composer and in a toast whose thin bar shows the time left.
+- Entries list their files, each with its own compact Preview and Download. Images, logs, JSON and PDFs preview in a sheet. Logs are read in parts, and a file the preview cannot show says why beside its Download. `ConversationAttachment.preview` names a smaller copy to preview, while Download still fetches the original.
+- Word, Excel and PowerPoint attachments (DOCX, XLSX, PPTX) can preview too, through Aster Office. It is optional: give `attachmentPreview.office` a loader per format, such as `() => import("@getaster/office/docx")`, and each engine loads only when someone first previews a file of its kind. Documents and slides show a page at a time; a workbook shows a read-only table per sheet. Without a loader those files keep Download only. Previews are read-only for every kind.
+- Entries can carry an author's avatar and role and the application's own data types, and order by exact numbers. A windowed adapter follows its window live and keeps the reader's place.
+
+### Motion
+
+- One motion preference governs every animation, set by the app and overridden by components, and off under `prefers-reduced-motion`. `switchViews` crossfades between views from an anchor.
+- Grid sorts, filters and groupings keep the current rows until the new ones arrive, then slide nearby rows or crossfade. Opening a group or tree node makes room. A saved row slides to its new place. A dragged list or tree row shows its picture at the pointer, and over a tree it takes the indent it would have.
+
+### Also new
+
+- Standalone `aster-field` and `aster-choice` take part in native forms, with validation and reset.
+- A toast can show the time left before something happens on its own (`ToastOptions.deadline`).
+- `setDensity` sets a container's density, and a reading type role sizes long-form text.
+- Relative dates count days in the context's business day zone and move on at midnight.
+- `@getaster/mock` fills included fields from the service's published `AsterData.IncludeFrom`.
+- `@getaster/mock` runs related names (`AsterData.concat` and `AsterData.concatDistinct` in a request calculation), so a grid column listing related records' names works offline, sorting, filtering and paging as against the service.
+
+### Fixed
+
+- With an on-screen keyboard, a dialog or sheet keeps Close, the focused field, its actions and the unsaved question within reach.
+- A drag that starts inside a dialog and ends on its backdrop no longer closes it.
+- In Firefox, pressing a toast's action while another toast stayed could stop every toast timer, so notices never left. They now time out as usual.
+- A server error on a field is announced once, by the save summary.
+- After a 412, the automatic resend sends only the submitted fields, and what was typed meanwhile stays pending.
+- Tile grids, listboxes and list editors accept plain text for their empty state, in YAML too.
+
 ## 0.7.4
 
 `@getaster/data` fixes deep updates that change a child's own collections. Such a change is now sent as a list of changes, so the service leaves the other members alone, and a child the update deletes disappears from every view. `@getaster/mock` is built from Aster Web Data 0.6.1.

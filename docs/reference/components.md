@@ -189,7 +189,10 @@ cancellation. Cleanup should tolerate the abort having already fired.
 ## object:ComponentEnvironment
 
 Observed surface width/height, visibility, media preferences, locale/direction,
-pixel ratio, theme tokens and font. Width and height are CSS pixels. Visibility
+pixel ratio, theme tokens and font. `motion` (`"on"` or `"off"`) says whether
+Aster motion plays at the host, by the rules under
+[[staticMethod:motionAt]]; follow it, not `reducedMotion`, which is only the
+operating system's setting. Width and height are CSS pixels. Visibility
 includes document visibility and zero-size/visibility-hidden ancestors, not
 viewport intersection. Raw token colours may use modern CSS syntax.
 

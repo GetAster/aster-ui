@@ -14,11 +14,14 @@ import {
 } from "./config.ts";
 import { ToastQueue, type ToastItem } from "./queue.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { styles } from "../base/styles.ts";
 
 const TOAST_TEXT = defineMessages("aster.toast", {
   failed: "Something went wrong",
   done: "Done",
   dismiss: "Dismiss",
+  secondsLeftOne: "1 second left",
+  secondsLeft: "{count} seconds left",
 });
 
 export type {
@@ -103,6 +106,9 @@ export class Toaster extends AsterElement {
       this.emit<ToastChangeDetail>("toast-change", { id: item.id, change, message: item.message, variant: item.variant, ...(reason ? { reason } : {}) }, { cancelable: false }),
   });
   #pausedByHost = false;
+  /** The wall clock, ticked each second while a shown toast has a deadline. */
+  readonly #now = signal(Date.now());
+  #tick: ReturnType<typeof setInterval> | undefined;
   /** The open sheet's region the stack is drawn in, or null for this element. */
   readonly #host = signal<HTMLElement | null>(null);
   /** This toaster's own container inside the sheet region it is drawn in. */
@@ -256,6 +262,7 @@ export class Toaster extends AsterElement {
     // A dialog announces itself with `open` and `close`; the page's modal state is read, never patched.
     for (const type of ["open", "close", TOAST_HOST_CHANGE]) document.addEventListener(type, modal);
     this.onDisconnect(() => {
+      this.#ticking(false);
       for (const type of ["open", "close", TOAST_HOST_CHANGE]) document.removeEventListener(type, modal);
       this.#host.value = null;
       this.#clearDrawn();
@@ -282,6 +289,8 @@ export class Toaster extends AsterElement {
       this.#queue.hold("focus", false);
       this.#drawnAt = host;
     }
+    // Some browsers send no focusout when the focused toast or action is removed, so check after each render.
+    if (!this.#owns(this.ownerDocument.activeElement)) this.#queue.hold("focus", false);
     if (this.#slot && this.#slot.parentElement !== host) this.#clearDrawn();
     if (!host) return;
     if (!this.#slot) {
@@ -312,6 +321,7 @@ export class Toaster extends AsterElement {
 
   #renderStack(): View {
     const items = this.#items.value.filter((i) => i.shown);
+    this.#ticking(items.some((i) => i.deadline !== undefined));
     const settings = this.#settings.value;
     const polite = items.filter((i) => i.variant !== "error");
     const alerts = items.filter((i) => i.variant === "error");
@@ -340,10 +350,31 @@ export class Toaster extends AsterElement {
       <span class="aster-toast-text" id=${textId}>${item.message}</span>
       ${item.progress === undefined ? nothing : html`<progress class="aster-toast-progress" max="1" .value=${item.progress} aria-labelledby=${textId}></progress>
         <span class="aster-toast-percent" aria-hidden="true">${Math.round(item.progress * 100)}%</span>`}
+      ${item.deadline === undefined ? nothing : this.#timeLeft(item, textId)}
       ${item.action ? html`<button type="button" class="aster-toast-action" @click=${() => this.#act(item)}>${item.action.label}</button>` : nothing}
       ${dismissable ? html`<button type="button" class="aster-toast-dismiss" aria-label=${TOAST_TEXT.text(this, "dismiss")}
         @click=${() => this.#queue.dismiss(item.id, "button")}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : nothing}
     </div>`;
+  }
+
+  /** Runs the second tick only while a deadline is shown; the deadline is wall time, so holds never stop it. */
+  #ticking(on: boolean): void {
+    if (on && this.#tick === undefined) this.#tick = setInterval(() => { this.#now.value = Date.now(); }, 1000);
+    else if (!on && this.#tick !== undefined) { clearInterval(this.#tick); this.#tick = undefined; }
+  }
+
+  #timeLeft(item: ToastItem, textId: string): View {
+    // The signal re-renders each second; the time itself is read fresh, so a toast shown after a pause never starts stale.
+    void this.#now.value;
+    const left = Math.max(0, item.deadline! - Date.now());
+    const share = Math.min(1, left / (item.span ?? (left || 1)));
+    const seconds = Math.ceil(left / 1000);
+    // Both shares are given: CSS eases to the next second's with motion, and shows the current one without.
+    const next = Math.min(1, Math.max(0, left - 1000) / (item.span ?? 1));
+    return html`<span class="aster-toast-time" role="progressbar" aria-labelledby=${textId}
+      aria-valuemin="0" aria-valuemax=${Math.ceil((item.span ?? 0) / 1000)} aria-valuenow=${seconds}
+      aria-valuetext=${seconds === 1 ? TOAST_TEXT.text(this, "secondsLeftOne") : TOAST_TEXT.text(this, "secondsLeft", { count: seconds })}
+      ${styles({ "--toast-left": share, "--toast-next": next })}><span class="aster-toast-time-fill"></span></span>`;
   }
 
   #act(item: ToastItem): void {

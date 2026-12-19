@@ -118,7 +118,7 @@ export class DateField extends BoundField {
             const t = (e.target as HTMLInputElement).value;
             if (this.#draftLocale === undefined) this.#draftLocale = scopeOf(this)?.regional?.peek()?.locale ?? "";
             this.#draft.value = t;
-            const thisYear = Number(today().slice(0, 4));
+            const thisYear = Number(today(scopeOf(this)?.ctx).slice(0, 4));
             const read = this.#draftLocale ? readDate(t, this.#draftLocale, thisYear) : parseDate(t, thisYear);
             this.write(t.trim() === "" ? null : read ?? t);
           }}
@@ -141,7 +141,7 @@ export class DateField extends BoundField {
         id: `${c.id}-dialog`,
         anchor: c.id,
         value,
-        today: today(),
+        today: today(scopeOf(this)?.ctx),
         label: DATE_TEXT.text(this, "choose", { label: c.label }),
         messages: messagesOf(this),
         locale: this.#calendarLocale.value,
@@ -161,7 +161,7 @@ export class DateField extends BoundField {
 
   #open(value: string | undefined): void {
     this.#calendarLocale.value = scopeOf(this)?.regional?.peek()?.locale;
-    this.#calendar.show(value, today());
+    this.#calendar.show(value, today(scopeOf(this)?.ctx));
     closeOutside(this.#calendar, this);
   }
 }

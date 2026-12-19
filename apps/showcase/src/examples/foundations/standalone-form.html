@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A standalone form — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 40rem; margin: auto; }
+form { display: grid; gap: var(--aster-gap); }
+form fieldset { display: grid; gap: var(--aster-gap); margin: 0; padding: 0; border: 0; min-inline-size: 0; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--aster-gap); }
+.send { display: flex; flex-wrap: wrap; gap: var(--aster-gap); align-items: center; }
+#status { margin: 0; min-block-size: 1.5em; }
+#status[data-state="error"] { color: var(--aster-negative); }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; margin-block: 12px; }
+body.embedded h1, body.embedded #theme-row { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>A standalone form</h1>
+<div class="appearance" id="theme-row"><aster-choice id="theme"></aster-choice><aster-choice id="scheme"></aster-choice></div>
+<form id="enquiry" method="post" action="/api/enquiry" data-density="consumer">
+  <fieldset>
+    <div class="pair">
+      <aster-field id="sender"></aster-field>
+      <aster-field id="email"></aster-field>
+    </div>
+    <aster-field id="company"></aster-field>
+    <aster-choice id="topic"></aster-choice>
+    <aster-field id="message"></aster-field>
+  </fieldset>
+  <div class="send">
+    <aster-button id="send"></aster-button>
+    <aster-button id="clear"></aster-button>
+  </div>
+  <p id="status" role="status" tabindex="-1"></p>
+</form>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./standalone-form.js"></script></body></html>

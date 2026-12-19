@@ -4,6 +4,7 @@ import { inlineSign } from "../base/direction.ts";
 import type { Entity, KeyText, Tree } from "@getaster/data";
 import { html, nothing, svg } from "lit-html";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
+import { animate, motionAt } from "../motion.ts";
 import { defineMessages } from "../messages/messages.ts";
 
 const TREE_TEXT = defineMessages("aster.tree", {
@@ -226,8 +227,7 @@ export class TreeNavigator extends AsterElement {
   /** Swaps the level with a slide: the new list from the side it's going to, the old one away. */
   #slide(direction: number, change: () => void): void {
     const list = this.querySelector<HTMLElement>(".aster-drill-list");
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (list && !reduce) {
+    if (list && motionAt(this) === "on") {
       const ghost = list.cloneNode(true) as HTMLElement;
       ghost.inert = true;
       ghost.setAttribute("aria-hidden", "true");
@@ -253,10 +253,11 @@ export class TreeNavigator extends AsterElement {
       outgoing.style.zIndex = back ? "2" : "0";
       const timing = { duration: 240, easing: "cubic-bezier(.22,.7,.25,1)" };
       const animations = [
-        incoming.animate([{ transform: `translateX(${sign * (back ? -24 : 100)}%)`, opacity: 0.65 }, { transform: "none", opacity: 1 }], timing),
-        outgoing.animate([{ transform: "none" }, { transform: `translateX(${sign * (back ? 100 : -24)}%)`, opacity: 0.65 }], timing),
+        animate(incoming, [{ transform: `translateX(${sign * (back ? -24 : 100)}%)`, opacity: 0.65 }, { transform: "none", opacity: 1 }], { ...timing, id: "navigator-in", owner: this }),
+        animate(outgoing, [{ transform: "none" }, { transform: `translateX(${sign * (back ? 100 : -24)}%)`, opacity: 0.65 }], { ...timing, id: "navigator-out", owner: this }),
       ];
-      void Promise.all(animations.map((a) => a.finished.catch(() => {}))).then(() => outgoing.remove());
+      // Finished, cancelled or never started (motion turned off meanwhile): the ghost goes.
+      void Promise.all(animations.map((a) => a?.finished.catch(() => {}))).then(() => outgoing.remove());
     });
   }
 

@@ -1,3 +1,5 @@
+/* The layer order every Aster sheet restates, so whichever loads first fixes it. */
+@layer aster.identity, aster.base, aster.elements, app;
 /* Harbour: cool, calm, nautical. Slate and blue-grey neutrals, one deep indigo
    accent that acts, and a single warm coral that only marks where to look.
    Generous soft corners, hairline rings and low cool shadows; no texture, no
@@ -71,6 +73,7 @@
     --aster-t-ink: 200ms;
     --aster-t-micro: 140ms;
     --aster-t-caret: 220ms;
+    --aster-t-flash: 1.2s;
     --aster-t-scheme: 260ms;
 
     --aster-toast-bg: oklch(27% .04 258);

@@ -67,6 +67,7 @@ export const ROLES: Readonly<Record<string, string>> = {
   "t-ink": "New content inking in.",
   "t-micro": "Hover and press feedback.",
   "t-caret": "The tab caret sliding.",
+  "t-flash": "Highlighting a record that changed elsewhere.",
   "t-scheme": "Switching between light and dark.",
 
   "toast-bg": "A toast's background.",

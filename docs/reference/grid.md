@@ -508,6 +508,57 @@ render(
 );
 ```
 
+### Sorting, grouping and opening groups
+
+A new sort, filter or grouping keeps the rows on screen, where they are,
+until the first rows of the new result replace them; the grid is never empty
+in between. The kept rows are inert: a click or a key does not reach them,
+while the header, filter row and toolbar keep working, so a second sort can
+follow at once. `aria-busy` is `true` meanwhile. After 400 ms the kept rows
+dim. If the new query fails they go, and the failure shows. The new result
+starts at the top with its first row active, as before.
+
+Changes a person asks for show how the rows got where they are, where
+motion is on (see [[staticMethod:motionAt]]):
+
+- **A few nearby rows** that keep their order, as when a filter removes some
+  of them, slide to their new places, and the new ones fade in.
+- **A wholesale change,** where rows would cross each other's paths or most of
+  what shows is new, as with most sorts and regroupings, crossfades: a
+  picture of the previous rows dissolves into the new ones. With more than
+  40 rows on screen the new rows fade in from the grid's background instead.
+- **Opening a group or a tree node** makes room below it; the rows below
+  slide down, and its rows fade in as they arrive. **Closing** it slides the
+  rows below back up. Expand all opens nodes without motion.
+- **A row the person saves into a new place,** because the edit changed what it
+  is sorted by, slides there with its neighbours, and the keyboard stays on it.
+
+With motion or without, a group that opens shows neither placeholders nor
+its "Loading…" note for the first 400 ms, so rows that arrive by then
+appear without a flash of loading. A slower load shows both after that, and
+a failed one shows its Retry as soon as it fails.
+
+The grid's own controls (the header, the column menu, the toolbar, group rows)
+are deliberate. A page change counts when it is made inside
+[[staticMethod:deliberate]]: `view` and `base` set inside it, or a
+`setQuery` on the grid's shared collection.
+
+```ts
+import { deliberate } from "@getaster/data";
+
+grid.view = { ...grid.view, groupBy: ["platform", "online"] };            // no motion
+deliberate(() => { grid.view = { ...grid.view, groupBy: ["platform"] }; }); // animates
+```
+
+Without motion the rows still wait for their replacement, then appear at once.
+Nothing else moves rows with motion: the first load, loading more rows while
+scrolling, a refresh, and changes that arrive from elsewhere (another user, a
+live feed, another view) appear in place without it, so a person reading the
+grid is not pulled along. The changed values still flash. Motion never moves
+focus, `aria-activedescendant` or the selection, and never scrolls. It uses the
+`reorder` effect, so `grid.motion = { effects: { reorder: "off" } }` turns it
+off for one grid.
+
 ### Limits
 
 - Grouping supports ordered levels; self-referencing tree mode is separate.
@@ -1808,12 +1859,30 @@ started from, and their new values. It bubbles and is cancelable;
 row is not saved when the event is vetoed; check for it after awaiting
 [[method:Grid.finishEditing]].
 
+## attr:Grid.personal
+
+Server codes whose messages are written for the person, such as
+`["OverCap", "Locked"]`: a failed row shows such a message as written.
+Default none: the row note says what kind of failure it was, and the server's
+text isn't shown. `"all"` shows every server message as written.
+
 ## event:Grid.edit-error
 
-Fired after a save attempt failed, with validation errors, a server refusal or
-a conflict. The `detail` is `{ key, error, errors }`: the row's key, a message
-(the form error when there is one), and the field errors by field name. It
+Fired after a save attempt failed, with validation errors, a server refusal, a
+conflict, or no answer at all (the network dropped). The `detail` is
+`{ key, error, errors, outcome }`: the row's key, a message (the form error when
+there is one), the field errors by field name, and the save's
+[[object:WriteOutcome]] when it reached the server or was attempted. It
 bubbles and is not cancelable; the row stays in edit with its draft.
+
+The row says what happened in one note, its only announcement: what kind of
+failure it was, worded by Aster, and each problem on a column whose editor
+isn't open as "Hours: …", which opens that cell's editor with the draft kept.
+Server text shows as written only for codes in [[attr:Grid.personal]]. When the
+failed row is scrolled out of view, the toolbar names it with **Show row**,
+which brings it back and focuses its editor: "Row “Week 50” wasn’t saved."
+when the service proves the save didn't apply, otherwise "Check whether row
+“Week 50” was saved."
 [[event:Grid.edit-save]] fires before the attempt, this after it fails.
 
 ## event:Grid.cell-change
@@ -2604,7 +2673,8 @@ Saved views preserve paths, widths and ordering.
 Related scalar columns load through OData `$expand` and `$select` in the normal
 paged request, including null relationships and field masking. They are read-only;
 filtering and grouping related columns are unavailable. Sorting uses the service's
-to-one navigation ordering support. To-many relationships are omitted from scalar-column discovery. Query CSV export includes related columns; selection-only CSV
+to-one navigation ordering support. To-many relationships are omitted from scalar-column discovery. To list the names of to-many related records in one column, see
+[List related names in a grid column](../guide/related-names.md). Query CSV export includes related columns; selection-only CSV
 export of related columns is unavailable.
 
 `policy.discoverable` controls which fields and relationships are offered in the

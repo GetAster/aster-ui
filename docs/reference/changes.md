@@ -297,6 +297,8 @@ const edit = new EditModel(ctx, "Projects", keyText([1]), {}, { rules: [withinBu
   and `failWhen`, and the message.
 - `now`: optional clock for relative dates, in milliseconds. Default
   `Date.now`; pass the context's (`ctx.now`) so rules and queries agree.
+- `dayZone`: optional; where relative dates count days, `"UTC"` by default.
+  Pass the context's ([[attr:DataContext.dayZone]]).
 
 Returns a [[type:Rule]] for [[attr:EditOptions.rules]]. Throws when the
 validator has neither or both of `passWhen` and `failWhen`. The rule gives no

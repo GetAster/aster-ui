@@ -1,6 +1,7 @@
 import { html, nothing } from "lit-html";
 import { inlineSpan, isRtl, scrollToStart } from "../base/direction.ts";
 import { AsterElement, define, each, uid, type View } from "../base/element.ts";
+import { motionAt } from "../motion.ts";
 import { defineMessages } from "../messages/messages.ts";
 
 const CAROUSEL_TEXT = defineMessages("aster.carousel", {
@@ -61,13 +62,13 @@ export class Carousel extends AsterElement {
     return this.#index.value;
   }
 
-  /** Brings a slide into view (smoothly unless motion is reduced). */
+  /** Brings a slide into view, smoothly unless motion is off here. */
   show(index: number): void {
     const slides = this.#slideEls();
     const target = slides[Math.max(0, Math.min(slides.length - 1, index))];
     const rail = this.querySelector<HTMLElement>(".aster-carousel-rail");
     if (!target || !rail) return;
-    const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth";
+    const behavior = motionAt(rail) === "off" ? "instant" : "smooth";
     scrollToStart(rail, this.#offsetOf(target, slides[0]), behavior as ScrollBehavior);
   }
 

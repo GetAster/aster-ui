@@ -6,7 +6,7 @@ import type { Lifetime } from "../composition/lifetime.ts";
 import type { SessionActivity } from "../composition/activity.ts";
 import type { Criteria } from "../criteria/ast.ts";
 import { matches } from "../criteria/evaluate.ts";
-import { isRelative, resolveRelative } from "../criteria/relative.ts";
+import { hasRelative, isRelative, resolveRelative } from "../criteria/relative.ts";
 import { CriteriaError } from "../criteria/values.ts";
 import type { EdmType, Entity, EntityType, Field, Navigation, Value } from "../schema/model.ts";
 import { keyText } from "../store/keys.ts";
@@ -423,8 +423,10 @@ export class PageScope {
       const unknown = new Set(paths.filter((p) => this.#hidden(p)));
       const type = this.#ruleType(criteria, paths, entity, lists);
       const rows = (path: string) => this.#rowType(path);
-      // Relative dates resolve when the rule is evaluated, which is when what it reads changes.
-      const resolved = resolveRelative(criteria, type, this.now(), rows);
+      // Relative dates resolve when what the rule reads changes, or the day does.
+      const zone = this.ctx?.dayZone ?? "UTC";
+      if (this.ctx && hasRelative(criteria)) this.ctx.dayChanged.value;
+      const resolved = resolveRelative(criteria, type, this.now(), rows, zone);
       return matches(resolved, entity, type, (from, path) => (from.name === "scope" ? rows(path) : undefined), unknown);
     });
   }

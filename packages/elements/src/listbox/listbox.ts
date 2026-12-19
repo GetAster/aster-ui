@@ -38,7 +38,7 @@ export class Listbox extends AsterElement {
   readonly #selection = this.prop<Selection | undefined>(undefined);
   readonly #publish = this.prop("");
   readonly #row = this.prop<RowRenderer | undefined>(undefined);
-  readonly #empty = this.prop<View>(nothing);
+  readonly #empty = this.prop<View | string>(nothing);
   readonly #label = this.prop("");
   readonly #chrome = this.prop<ListboxChrome>({});
   readonly #prefix = uid("aster-row") + "-";
@@ -82,11 +82,11 @@ export class Listbox extends AsterElement {
   set renderRow(v: RowRenderer) {
     this.#row.value = v;
   }
-  /** Shown when the collection is loaded and has no rows. */
-  get empty(): View {
+  /** Shown when the collection is loaded and has no rows: a template, or plain text. */
+  get empty(): View | string {
     return this.#empty.value;
   }
-  set empty(v: View) {
+  set empty(v: View | string) {
     this.#empty.value = v;
   }
   get label(): string {

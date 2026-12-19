@@ -103,7 +103,7 @@ validator reports the list of valid choices.
 
 ## Typography roles
 
-Text size follows the job the text does, not a fixed pixel value. Nine roles
+Text size follows the job the text does, not a fixed pixel value. Ten roles
 cover what the elements draw. Each has a size token `--aster-type-<role>` and a
 line height token `--aster-line-<role>`, and every density defines them all.
 
@@ -118,11 +118,17 @@ line height token `--aster-line-<role>`, and every density defines them all.
 | `value` | What a field shows or holds. |
 | `action` | A button's text. |
 | `action-2` | A secondary or smaller action. |
+| `reading` | Text read at length: a message, an email or an article body. |
 
 `record`, `support`, `value` and `action` are `1em`: they inherit the size of
 the text around them, which is the density's body size. The others are set per
 density, so a title, a section heading and a label all change together when the
 density does.
+
+`reading` is your theme's body size (`--aster-font-size`) with a looser line
+height than `--aster-line`, whatever size the text around it has. Light adds its
+step, and Consumer reads at the person's root size, so your theme tunes reading
+text through its body size and needs no tokens of its own for it.
 
 Use the roles in your own CSS where you draw the same kind of text, so it moves
 with the elements and with the person's choice:
@@ -133,8 +139,8 @@ with the elements and with the person's choice:
 ```
 
 Set no font sizes on shared controls and renderers: they already use the roles.
-A reading surface such as an article, an email body or invoice paper keeps its
-own scale.
+Messages and email bodies in a conversation use `reading`. A surface with its
+own printed scale, such as invoice paper, keeps it.
 
 ## The sizes that follow density
 

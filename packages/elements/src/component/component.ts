@@ -4,6 +4,7 @@ import { progressPolicy, type ProgressPolicy, type PageScope } from "@getaster/d
 import "../progress/status.ts";
 import { AsterElement, define, scopeOf, uid, type View } from "../base/element.ts";
 import { defineMessages } from "../messages/messages.ts";
+import { motionAt, watchMotion, MOTION_ATTRIBUTE } from "../motion.ts";
 
 const COMPONENT_TEXT = defineMessages("aster.component", {
   name: "Chart",
@@ -23,8 +24,10 @@ export interface ComponentEnvironment {
   readonly height: number;
   /** Non-zero surface, visible document and no inherited visibility:hidden. Offscreen scrolling does not pause it. */
   readonly visible: boolean;
-  /** The live prefers-reduced-motion preference. */
+  /** The operating system's live prefers-reduced-motion setting, and only that. */
   readonly reducedMotion: boolean;
+  /** Whether Aster motion plays at the host: the OS setting, the app's and session's switches and the nearest `motion`. Follow this one. */
+  readonly motion: "on" | "off";
   /** The live forced-colors preference. */
   readonly forcedColors: boolean;
   /** Explicit host locale, nearest lang or browser language. */
@@ -115,7 +118,7 @@ export class ComponentHost extends AsterElement {
       const next: ComponentEnvironment = {
         ...this.#size,
         visible: this.#size.width > 0 && this.#size.height > 0 && !document.hidden && style.visibility !== "hidden",
-        reducedMotion: motion.matches, forcedColors: contrast.matches,
+        reducedMotion: motion.matches, motion: motionAt(this), forcedColors: contrast.matches,
         locale: this.#locale.peek() ?? this.closest("[lang]")?.getAttribute("lang") ?? navigator.language,
         direction: style.direction, pixelRatio: devicePixelRatio,
         theme: { surface: token("surface"), text: token("text"), muted: token("text-2"), rule: token("rule"), accent: token("accent"), positive: token("positive"), negative: token("negative") },
@@ -133,14 +136,15 @@ export class ComponentHost extends AsterElement {
     const attributes = new MutationObserver((records) => {
       if (records.some((r) => r.target instanceof Element && r.target.contains(this))) refresh();
     });
-    attributes.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["class", "style", "hidden", "lang", "dir", "data-identity", "data-scheme", "data-density"] });
+    attributes.observe(document.documentElement, { attributes: true, subtree: true, attributeFilter: ["class", "style", "hidden", "lang", "dir", "data-identity", "data-scheme", "data-density", "data-motion", MOTION_ATTRIBUTE] });
     for (const media of [motion, contrast]) media.addEventListener("change", refresh);
     document.addEventListener("visibilitychange", refresh);
     document.addEventListener("load", refresh, true);
     window.addEventListener("resize", refresh);
+    const unwatch = watchMotion(refresh);
     refresh();
     this.onDisconnect(() => {
-      resize.disconnect(); attributes.disconnect();
+      resize.disconnect(); attributes.disconnect(); unwatch();
       for (const media of [motion, contrast]) media.removeEventListener("change", refresh);
       document.removeEventListener("visibilitychange", refresh);
       document.removeEventListener("load", refresh, true);

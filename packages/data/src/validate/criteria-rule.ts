@@ -27,13 +27,13 @@ export interface CriteriaValidator {
 }
 
 /** `validator` on `field` as an edit model rule. */
-export function criteriaRule(type: EntityType, field: string, validator: CriteriaValidator, now: () => number = Date.now): Rule {
+export function criteriaRule(type: EntityType, field: string, validator: CriteriaValidator, now: () => number = Date.now, dayZone = "UTC"): Rule {
   const test = validator.passWhen ?? validator.failWhen;
   if (!test || (validator.passWhen && validator.failWhen)) throw new Error("a criteria validator has one of passWhen and failWhen");
   const criteria = own(test, field);
   return (values) => {
     if ((values[field] ?? null) === null) return {};
-    const holds = matches(resolveRelative(criteria, type, now()), values, type);
+    const holds = matches(resolveRelative(criteria, type, now(), undefined, dayZone), values, type);
     return { [field]: holds === (validator.passWhen !== undefined) ? undefined : validator.message };
   };
 }

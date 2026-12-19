@@ -1,5 +1,7 @@
 import type { Command, Lifetime, PageScope, Publication, SessionActivity, SessionData, SessionMount } from "@getaster/data";
 import { CompositeError } from "./definition.ts";
+import { MOTION_EFFECTS, type MotionOptions, type MotionSetting } from "../motion.ts";
+import { motionMessage } from "./motion-message.ts";
 
 export type CompositeValues = Readonly<Record<string, unknown>>;
 export interface CompositeProperty {
@@ -147,12 +149,42 @@ export class CompositeRegistry {
   }
 }
 
-/** Adapter for existing public custom-element property APIs. */
+const motionValues = ["inherit", "off", "on"] as const;
+/** The `motion` property every Aster element accepts; an element's own contract may replace it. */
+export const motionContract = Object.freeze({
+  description: "inherit, off or on, or { enabled, effects: { reorder, switch } } with those values",
+  validate: (value: unknown): value is MotionSetting | MotionOptions => {
+    const message = motionMessage(value, motionValues, motionValues);
+    if (message) throw new Error(message);
+    return true;
+  },
+  schema: Object.freeze(motionSchema(motionValues, motionValues)),
+  optional: true as const,
+});
+
+/** The schema of a motion setting: a scalar, or `{ enabled, effects }`. */
+export function motionSchema(values: readonly string[], effects: readonly string[]): Record<string, unknown> {
+  return {
+    anyOf: [
+      { enum: values },
+      {
+        type: "object", additionalProperties: false,
+        properties: {
+          enabled: { enum: values },
+          effects: { type: "object", additionalProperties: false, properties: Object.fromEntries(MOTION_EFFECTS.map((effect) => [effect, { enum: effects }])) },
+        },
+      },
+    ],
+  };
+}
+
+/** Adapter for existing public custom-element property APIs. Every contract also accepts `motion`. */
 export function compositeElement<const C extends CompositeContract>(element: { readonly tag: string; readonly contract: C }): Omit<CompositeComponentType, "props"> & { readonly props: C };
 export function compositeElement<const C extends CompositeContract>(tag: string, props: C): Omit<CompositeComponentType, "props"> & { readonly props: C };
 export function compositeElement(element: string | { readonly tag: string; readonly contract: CompositeContract }, contract?: CompositeContract): CompositeComponentType {
   const tag = typeof element === "string" ? element : element.tag;
-  const props = typeof element === "string" ? contract! : element.contract;
+  const own = typeof element === "string" ? contract! : element.contract;
+  const props = Object.freeze(Object.hasOwn(own, "motion") ? { ...own } : { ...own, motion: motionContract });
   return {
     props,
     create: () => ({ element: document.createElement(tag) }),

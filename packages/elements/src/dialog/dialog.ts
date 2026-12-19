@@ -3,10 +3,11 @@ import { AsterElement, define, uid, type View } from "../base/element.ts";
 import { watchKeyboard } from "../base/keyboard.ts";
 import { TOAST_HOST_CLASS, dialogClosed, dialogOpened, toastHostChanged } from "../base/toast-host.ts";
 import { lockPageScroll, releasePageScroll } from "../base/scroll-lock.ts";
-import { morph } from "../motion.ts";
+import { animate, durationOf, motionAt } from "../motion.ts";
 import { dialogCloseShown, dialogHeaderShown } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
 import { setDensity, type Density } from "../styles/density.ts";
+import { UnsavedQuestion, checkUnsavedPolicy, unsavedDrafts, type UnsavedPolicy } from "../base/unsaved.ts";
 
 const DIALOG_TEXT = defineMessages("aster.dialog", {
   close: "Close",
@@ -14,6 +15,30 @@ const DIALOG_TEXT = defineMessages("aster.dialog", {
 });
 
 const FOCUSABLE = "a[href], button, input, select, textarea, [tabindex]";
+/**
+ * While the dialog's size changes (a keyboard, rotation or browser toolbars), a focused element in its body stays
+ * in view, by scrolling the body only. A scroll alone changes no size, so this never works against the person.
+ */
+function keepFocusInView(dialog: HTMLDialogElement): () => void {
+  if (typeof ResizeObserver === "undefined") return () => {};
+  let body: HTMLElement | null = null;
+  const observer = new ResizeObserver(() => {
+    const current = dialog.querySelector<HTMLElement>(".aster-dialog-body");
+    if (current !== body) {
+      if (body) observer.unobserve(body);
+      body = current;
+      if (body) observer.observe(body);
+    }
+    const focused = document.activeElement;
+    if (!body || !(focused instanceof HTMLElement) || !body.contains(focused)) return;
+    const box = body.getBoundingClientRect(), field = focused.getBoundingClientRect();
+    if (field.bottom > box.bottom) body.scrollTop += field.bottom - box.bottom;
+    else if (field.top < box.top) body.scrollTop -= box.top - field.top;
+  });
+  observer.observe(dialog);
+  return () => observer.disconnect();
+}
+
 const SCROLLEND = typeof window !== "undefined" && "onscrollend" in window;
 /** Quiet time after the last scroll event that counts as settled where `scrollend` is absent. */
 const SETTLE_MS = 150;
@@ -34,6 +59,11 @@ const SHEET_LEAVE_SPEED = 0.05;
  * the host turns those off. With `presentation = "sheet"` the same dialog
  * rises from the bottom edge inside a snapping scroll container; dragging it
  * down to the closed position dismisses it once scrolling has settled.
+ *
+ * Every way of closing goes through `close()`: Escape, a backdrop press, the
+ * Close control, the sheet's handle and a swipe. `beforeClose` may refuse;
+ * without it, the dialog asks in its action area before closing over unsaved
+ * edits in its own forms, unless `unsaved` is `"allow"`.
  */
 export class Dialog extends AsterElement {
   readonly #content = this.prop<View>(nothing);
@@ -48,10 +78,18 @@ export class Dialog extends AsterElement {
   readonly #dismissOnBackdrop = this.prop(true);
   readonly #initialFocus = this.prop<"first" | "dialog" | "none" | (() => HTMLElement | null) | undefined>(undefined);
   readonly #presentation = this.prop<"dialog" | "sheet">("dialog");
+  readonly #unsaved = this.prop<UnsavedPolicy>("ask");
   readonly #id = uid("aster-dialog");
+  readonly #question = new UnsavedQuestion(this, `${this.#id}-unsaved`, () => this.#dismiss());
+  #beforeClose: (() => boolean | Promise<boolean>) | undefined;
+  #closeTask: Promise<boolean> | undefined;
+  /** Counts closings, so a guard's late answer can't act on a later opening. */
+  #closings = 0;
   #opener: HTMLElement | null = null;
   #stopKeyboard: (() => void) | undefined;
   /** The person touched, wheeled or pressed the scroller since it last rested at open. */
+  /** Where the current press began, for telling a backdrop click from a drag out of the panel. */
+  #pressStart: EventTarget | null | undefined;
   #touched = false;
   #settleTimer = 0;
   /** The slide-out in progress, or kept at its end state until the next show. */
@@ -61,10 +99,15 @@ export class Dialog extends AsterElement {
   /** The frame that starts the opening scroll. */
   #riseFrame = 0;
   #focusFrame = 0;
+  /** Waits for the body's first field while focus rests on a fallback such as Close. */
+  #focusWatch: MutationObserver | undefined;
   /** The frame of the scroll to the closed position in progress. */
   #slideFrame = 0;
   /** A finger or pointer is down on the scroller. */
   #pressing = false;
+  /** The sheet has come to rest open since it rose; until then its rise owns the scroll position. */
+  #risen = false;
+  #returnTimer = 0;
   #tapTimer = 0;
   /** The last scroll sample, for the speed of a released sheet. */
   #lastScroll: { t: number; top: number } | undefined;
@@ -189,6 +232,30 @@ export class Dialog extends AsterElement {
     this.#initialFocus.value = v;
   }
 
+  /**
+   * Decides whether a close goes ahead; may be async. While it runs, further
+   * attempts share its answer. A refusal leaves the dialog open, and a sheet
+   * returns to its open position. Setting it replaces the unsaved-edits question.
+   */
+  get beforeClose(): (() => boolean | Promise<boolean>) | undefined {
+    return this.#beforeClose;
+  }
+  set beforeClose(v: (() => boolean | Promise<boolean>) | undefined) {
+    if (v !== undefined && typeof v !== "function") throw new TypeError("beforeClose must be a function");
+    this.#beforeClose = v;
+  }
+
+  /**
+   * Whether closing over unsaved edits in this dialog's own forms asks first
+   * (`"ask"`, default) or goes ahead (`"allow"`, for an app that keeps drafts).
+   */
+  get unsaved(): UnsavedPolicy {
+    return this.#unsaved.value;
+  }
+  set unsaved(v: UnsavedPolicy) {
+    this.#unsaved.value = checkUnsavedPolicy(v);
+  }
+
   get open(): boolean {
     return this.#dialog()?.open ?? false;
   }
@@ -203,7 +270,8 @@ export class Dialog extends AsterElement {
     if (this.#modal.value) lockPageScroll(this.ownerDocument, () => dialog.showModal());
     else dialog.show();
     this.#stopKeyboard?.();
-    this.#stopKeyboard = watchKeyboard(dialog);
+    const stopKeyboard = watchKeyboard(dialog), stopFocus = keepFocusInView(dialog);
+    this.#stopKeyboard = () => { stopKeyboard(); stopFocus(); };
     if (this.#presentation.peek() === "sheet") this.#rise();
     dialogOpened(dialog);
     const opened = document.activeElement;
@@ -215,17 +283,78 @@ export class Dialog extends AsterElement {
   }
 
   /**
-   * Closes the dialog. A sheet still in view leaves first and `close` fires
-   * once it has gone: a dismissible sheet scrolls to its closed position, the
-   * same path a drag takes; one without a closed position slides out. A sheet
-   * already out of view, or under reduced motion, closes at once.
+   * Closes the dialog, unless `beforeClose` refuses or the dialog asks about
+   * unsaved edits first; true when it closes. Without either, it closes at
+   * once, before this returns.
    */
-  close(): void {
+  close(): Promise<boolean> {
+    const dialog = this.#dialog();
+    if (!dialog?.open) return Promise.resolve(true);
+    if (this.#closing) return Promise.resolve(false);
+    if (this.#closeTask) return this.#closeTask;
+    if (this.#question.asking.peek()) {
+      this.#question.ask();
+      return Promise.resolve(false);
+    }
+    const guard = this.#beforeClose;
+    if (guard) {
+      const closings = this.#closings;
+      const task: Promise<boolean> = Promise.resolve().then(() => guard()).then(allowed => {
+        if (closings !== this.#closings) return false;
+        if (allowed && this.open) this.#dismiss();
+        else this.#backToOpen();
+        return !!allowed;
+      }, (error: unknown) => {
+        if (closings !== this.#closings) return false;
+        this.#backToOpen();
+        this.emit("closeerror", error);
+        return false;
+      }).finally(() => { if (this.#closeTask === task) this.#closeTask = undefined; });
+      this.#closeTask = task;
+      return task;
+    }
+    if (this.#mustAsk()) {
+      this.#backToOpen();
+      this.#question.ask();
+      // The question makes the panel taller, which moves a sheet's open position: settle there once it is drawn.
+      requestAnimationFrame(() => this.#backToOpen());
+      return Promise.resolve(false);
+    }
+    this.#dismiss();
+    return Promise.resolve(true);
+  }
+
+  /** Something must decide before this dialog may close. */
+  #guarded(): boolean {
+    return !!this.#beforeClose || this.#mustAsk();
+  }
+
+  #mustAsk(): boolean {
+    return this.#unsaved.peek() === "ask" && unsavedDrafts(this).length > 0;
+  }
+
+  /** A sheet a refused close left part way down settles back at open. */
+  #backToOpen(): void {
+    const scroller = this.#scroller();
+    if (!scroller || !this.open) return;
+    this.#touched = false;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    if (scroller.scrollTop < max - 1) scroller.scrollTo({ top: max, behavior: motionAt(scroller) === "off" ? "instant" : "smooth" });
+  }
+
+  /**
+   * Closes without asking. A sheet still in view leaves first and `close`
+   * fires once it has gone: a dismissible sheet scrolls to its closed
+   * position, the same path a drag takes; one without a closed position
+   * slides out. A sheet already out of view, or under reduced motion, closes
+   * at once.
+   */
+  #dismiss(): void {
     const dialog = this.#dialog();
     if (!dialog?.open || this.#closing) return;
     const panel = this.#presentation.peek() === "sheet" ? this.#panel() : null;
     const distance = panel ? dialog.clientHeight - panel.getBoundingClientRect().top : 0;
-    if (!panel || distance < 1 || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    if (!panel || distance < 1 || motionAt(panel) === "off") {
       dialog.close();
       return;
     }
@@ -238,12 +367,21 @@ export class Dialog extends AsterElement {
     this.#scroller()?.setAttribute("data-leaving", "");
     const timing: KeyframeAnimationOptions = { duration: SHEET_EXIT_MS, easing: SHEET_EXIT_EASING, fill: "forwards" };
     const away = [{ transform: "none" }, { transform: `translateY(${distance}px)` }];
-    this.#leaving = [panel.animate(away, timing)];
     const toasts = dialog.querySelector<HTMLElement>(`:scope > .${TOAST_HOST_CLASS}`);
-    if (toasts) this.#leaving.push(toasts.animate(away, timing));
     const backdrop = dialog.querySelector<HTMLElement>(":scope > .aster-sheet-backdrop");
-    if (backdrop) this.#leaving.push(backdrop.animate([{ opacity: getComputedStyle(backdrop).opacity }, { opacity: 0 }], timing));
-    this.#leaving[0]!.finished.then(() => {
+    this.#leaving = [
+      animate(panel, away, { ...timing, id: "sheet-leave", owner: this }),
+      toasts ? animate(toasts, away, { ...timing, id: "sheet-leave", owner: this }) : undefined,
+      backdrop ? animate(backdrop, [{ opacity: getComputedStyle(backdrop).opacity }, { opacity: 0 }], { ...timing, id: "sheet-leave", owner: this }) : undefined,
+    ].filter((animation): animation is Animation => !!animation);
+    const leaving = this.#leaving[0];
+    if (!leaving) {
+      this.#closing = false;
+      this.#scroller()?.removeAttribute("data-leaving");
+      dialog.close();
+      return;
+    }
+    leaving.finished.then(() => {
       this.#closing = false;
       if (dialog.open) dialog.close();
     }, () => {
@@ -300,9 +438,33 @@ export class Dialog extends AsterElement {
     for (const animation of this.#leaving.splice(0)) animation.cancel();
   }
 
-  /** Changes view in place: the panel morphs, then the new content inks in. */
+  /**
+   * Changes view in place. The change is committed at once; the panel then
+   * grows from its old bounds and the new content inks in, painting only.
+   */
   showView(change: () => void): void {
-    morph(change);
+    const panel = this.#dialog()?.querySelector<HTMLElement>(":scope > :is(.aster-dialog-frame, .aster-sheet-scroller) > .aster-dialog-panel");
+    const before = panel?.getBoundingClientRect();
+    change();
+    if (!panel || !before || motionAt(panel) === "off") return;
+    // The change's signals commit in a microtask queued before this one.
+    queueMicrotask(() => {
+      if (!panel.isConnected) return;
+      const after = panel.getBoundingClientRect();
+      if (after.width === 0 || after.height === 0) return;
+      const style = getComputedStyle(panel);
+      const duration = durationOf(style, "--aster-t-morph");
+      const ink = durationOf(style, "--aster-t-ink");
+      const easing = style.getPropertyValue("--aster-ease").trim() || "ease";
+      const radius = style.borderTopLeftRadius || "0px";
+      const inset = [before.top - after.top, after.right - before.right, after.bottom - before.bottom, before.left - after.left]
+        .map((edge) => `${Math.max(0, edge)}px`).join(" ");
+      if (inset !== "0px 0px 0px 0px") {
+        animate(panel, [{ clipPath: `inset(${inset} round ${radius})` }, { clipPath: `inset(0px round ${radius})` }], { duration, easing, id: "dialog-view", owner: this });
+      }
+      const body = panel.querySelector<HTMLElement>(":scope > .aster-dialog-body");
+      if (body) animate(body, [{ opacity: 0 }, { opacity: 1 }], { duration: ink, delay: duration / 3, easing: "ease", fill: "backwards", id: "dialog-view", owner: this });
+    });
   }
 
   protected render(): View {
@@ -316,14 +478,15 @@ export class Dialog extends AsterElement {
     const dismissible = this.#dismissible();
     const panel = html`<div class="aster-dialog-panel">
         ${sheet && dismissible ? html`<button type="button" class="aster-sheet-handle" aria-label=${DIALOG_TEXT.text(this, "closeSheet")}
-          @click=${() => this.close()}></button>` : nothing}
+          @click=${() => void this.close()}></button>` : nothing}
         ${header ? html`<div class="aster-dialog-head">
           ${title ? html`<h2 class="aster-dialog-title" id=${titleId}>${title}</h2>` : nothing}
           ${close ? html`<button type="button" class="aster-dialog-close" aria-label=${DIALOG_TEXT.text(this, "close")}
-            @click=${() => this.close()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : nothing}
+            @click=${() => void this.close()}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>` : nothing}
         </div>` : nothing}
         ${content === nothing ? nothing : html`<div class="aster-dialog-body" data-layout=${this.#bodyLayout.value}>${content}</div>`}
-        ${this.#footer.value === nothing ? nothing : html`<div class="aster-dialog-footer">${this.#footer.value}</div>`}
+        ${this.#question.asking.value ? this.#question.view("aster-dialog-footer")
+          : this.#footer.value === nothing ? nothing : html`<div class="aster-dialog-footer">${this.#footer.value}</div>`}
       </div>`;
     return html`<dialog class="aster-dialog" aria-labelledby=${labelledBy ?? nothing}
       aria-label=${labelledBy ? nothing : title || nothing} tabindex="-1"
@@ -331,18 +494,20 @@ export class Dialog extends AsterElement {
       @close=${(e: Event) => e.target === e.currentTarget && this.#closed()}
       @cancel=${(e: Event) => {
         e.preventDefault();
-        if (this.#dismissOnEscape.peek()) this.close();
+        this.#escape();
       }}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key !== "Escape" || e.defaultPrevented) return;
         e.preventDefault();
         e.stopPropagation();
-        if (this.#dismissOnEscape.value) this.close();
+        this.#escape();
       }}
-      @click=${(e: MouseEvent) => this.#backdropHit(e.target) && this.#dismissOnBackdrop.value && this.close()}>
+      @focusin=${(e: FocusEvent) => this.#question.focused(e.target)}
+      @pointerdown=${(e: PointerEvent) => { this.#pressStart = e.target; }}
+      @click=${(e: MouseEvent) => this.#backdropClick(e) && this.#dismissOnBackdrop.value && void this.close()}>
       ${sheet ? html`<div class="aster-sheet-backdrop" aria-hidden="true"></div>` : nothing}
       <div class=${sheet ? "aster-sheet-scroller" : "aster-dialog-frame"} data-dismissible=${dismissible}
-        @scroll=${() => this.#onScroll()} @scrollend=${() => this.#settled()}
+        @scroll=${() => this.#onScroll()} @scrollend=${() => { clearTimeout(this.#settleTimer); this.#settled(); }}
         @pointerdown=${() => this.#press(true)} @pointerup=${() => this.#press(false)} @pointercancel=${() => this.#press(false, true)}
         @touchstart=${() => this.#press(true)} @touchend=${() => this.#press(false)} @touchcancel=${() => this.#press(false, true)}
         @wheel=${(e: WheelEvent) => { if (e.deltaY < 0 || !this.#atOpen()) this.#touched = true; }}>
@@ -371,10 +536,20 @@ export class Dialog extends AsterElement {
 
   override disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#stopFocusWatch();
     const dialog = this.#dialog();
     this.#unwatchSize();
     if (dialog) dialogClosed(dialog);
     releasePageScroll(this.ownerDocument);
+    this.#closings++;
+    this.#closeTask = undefined;
+    this.#question.closed();
+  }
+
+  /** A second Escape while asked about unsaved edits goes back to editing. */
+  #escape(): void {
+    if (this.#question.asking.peek()) this.#question.keep();
+    else if (this.#dismissOnEscape.peek()) void this.close();
   }
 
   /** A sheet can be dismissed when Escape or a backdrop press can dismiss its dialog. */
@@ -387,6 +562,18 @@ export class Dialog extends AsterElement {
    * on its own sheet scroller and closed-position spacer, which cover the
    * backdrop. Presses inside a nested dialog never count.
    */
+  /**
+   * A click lands on the nearest element both ends share, so a drag from the
+   * panel released over the backdrop is a click on the `<dialog>`. Only a press
+   * that also began on the backdrop counts; a click with no press is a backdrop
+   * click by its target alone.
+   */
+  #backdropClick(e: MouseEvent): boolean {
+    const start = this.#pressStart;
+    this.#pressStart = undefined;
+    return this.#backdropHit(e.target) && (start === undefined || this.#backdropHit(start));
+  }
+
   #backdropHit(target: EventTarget | null): boolean {
     const dialog = this.#dialog();
     if (!dialog || !target) return false;
@@ -400,11 +587,11 @@ export class Dialog extends AsterElement {
     const scroller = this.#scroller();
     if (!scroller) return;
     this.#touched = false;
+    this.#risen = false;
     scroller.scrollTo({ top: 0, behavior: "instant" });
     this.#measure();
     this.#watchSize();
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
+    if (motionAt(scroller) === "off") {
       scroller.scrollTo({ top: scroller.scrollHeight, behavior: "instant" });
       return;
     }
@@ -443,9 +630,12 @@ export class Dialog extends AsterElement {
     this.#leaveIfReleased();
     cancelAnimationFrame(this.#measureFrame);
     this.#measureFrame = requestAnimationFrame(() => this.#measure());
-    if (SCROLLEND) return;
     clearTimeout(this.#settleTimer);
-    this.#settleTimer = window.setTimeout(() => this.#settled(), SETTLE_MS);
+    // WebKit can omit scrollend when a focus cuts a smooth scroll short, so a longer quiet spell, not mid-press,
+    // also counts as settled there.
+    this.#settleTimer = SCROLLEND
+      ? window.setTimeout(() => { if (!this.#pressing) this.#settled(); }, SETTLE_MS * 3)
+      : window.setTimeout(() => this.#settled(), SETTLE_MS);
   }
 
   /**
@@ -462,7 +652,7 @@ export class Dialog extends AsterElement {
     const last = this.#lastScroll;
     this.#lastScroll = { t: now, top };
     if (this.#pressing || !this.#touched || this.#closing || !last || now <= last.t || !this.#dismissible()) return;
-    if (!scroller.querySelector(":scope > .aster-sheet-closed")) return;
+    if (!scroller.querySelector(":scope > .aster-sheet-closed") || this.#guarded()) return;
     const speed = (last.top - top) / (now - last.t);
     if (speed > SHEET_LEAVE_SPEED && top < max / 2) this.#slideClosed(speed);
   }
@@ -481,15 +671,25 @@ export class Dialog extends AsterElement {
     const max = scroller.scrollHeight - scroller.clientHeight;
     if (scroller.scrollTop >= max - 1) {
       this.#closing = false;
+      this.#risen = true;
       // A gesture that ended at open is over; the next one marks the sheet touched again.
       if (!this.#pressing) this.#touched = false;
-    } else if (scroller.scrollTop <= 1) {
-      if (this.#closing) {
+    } else if (this.#closing) {
+      if (scroller.scrollTop <= 1) {
         this.#closing = false;
         dialog.close();
-      } else if (this.#touched && this.#dismissible()) this.close();
-      // Nobody moved it: a scroll into view, find in page or assistive technology. It goes back to open.
-      else scroller.scrollTo({ top: max, behavior: "smooth" });
+      }
+    } else if (this.#touched) {
+      if (scroller.scrollTop <= 1 && this.#dismissible()) void this.close();
+    } else {
+      // Nobody moved it, wherever it stopped: a focus that cut the rise short, a scroll into view, find in page or
+      // assistive technology. It goes back to open.
+      // After a quiet spell: Chromium drops a smooth scroll requested while a focus's scroll into view is ending.
+      clearTimeout(this.#returnTimer);
+      this.#returnTimer = window.setTimeout(() => {
+        if (this.open && !this.#closing && !this.#touched && !this.#atOpen())
+          scroller.scrollTo({ top: scroller.scrollHeight, behavior: motionAt(scroller) === "off" ? "instant" : "smooth" });
+      }, SETTLE_MS);
     }
   }
 
@@ -515,14 +715,31 @@ export class Dialog extends AsterElement {
     const panel = this.#panel();
     if (!panel || typeof ResizeObserver === "undefined") return;
     this.#unwatchSize();
-    this.#resize = new ResizeObserver(() => this.#measure());
+    this.#resize = new ResizeObserver(() => { this.#keepOpen(); this.#measure(); });
     this.#resize.observe(panel);
     this.#resize.observe(document.documentElement);
+    window.visualViewport?.addEventListener("resize", this.#viewportChanged);
   }
 
   #unwatchSize(): void {
     this.#resize?.disconnect();
     this.#resize = undefined;
+    window.visualViewport?.removeEventListener("resize", this.#viewportChanged);
+  }
+
+  readonly #viewportChanged = (): void => { this.#keepOpen(); };
+
+  /**
+   * A sheet at rest open stays open when the viewport changes under it, as when
+   * the keyboard closes and the page grows back: snapping alone doesn't
+   * restore it everywhere. A sheet the person is moving, or that is rising or
+   * leaving, is left alone.
+   */
+  #keepOpen(): void {
+    const scroller = this.#scroller();
+    if (!scroller || !this.#risen || this.#pressing || this.#touched || this.#closing || this.#slideFrame || !this.open) return;
+    const max = scroller.scrollHeight - scroller.clientHeight;
+    if (scroller.scrollTop < max - 1) scroller.scrollTo({ top: max, behavior: "instant" });
   }
 
   #panel(): HTMLElement | null {
@@ -541,15 +758,26 @@ export class Dialog extends AsterElement {
   #focusInitial(explicit: HTMLElement | null | undefined, previous: HTMLElement | null): void {
     const dialog = this.#dialog();
     if (!dialog) return;
-    cancelAnimationFrame(this.#focusFrame);
+    this.#stopFocusWatch();
     const target = explicit ?? this.#policyTarget(dialog, previous);
     target?.focus();
     if (explicit || this.#policy() !== "first" || !target || this.#inBody(dialog, target)) return;
-    this.#focusFrame = requestAnimationFrame(() => {
-      if (!dialog.open || document.activeElement !== target) return;
+    // The content may arrive later, as a form whose model is still loading. Its first field takes
+    // focus when it appears, unless the person has moved focus by then.
+    const check = () => {
+      if (!dialog.open || document.activeElement !== target) return this.#stopFocusWatch();
       const ready = this.#policyTarget(dialog, previous);
-      if (ready && ready !== target && this.#inBody(dialog, ready)) ready.focus();
-    });
+      if (ready && ready !== target && this.#inBody(dialog, ready)) { ready.focus(); this.#stopFocusWatch(); }
+    };
+    this.#focusFrame = requestAnimationFrame(check);
+    this.#focusWatch = new MutationObserver(check);
+    this.#focusWatch.observe(dialog, { childList: true, subtree: true });
+  }
+
+  #stopFocusWatch(): void {
+    cancelAnimationFrame(this.#focusFrame);
+    this.#focusWatch?.disconnect();
+    this.#focusWatch = undefined;
   }
 
   #inBody(dialog: HTMLDialogElement, element: HTMLElement): boolean {
@@ -587,11 +815,15 @@ export class Dialog extends AsterElement {
     cancelAnimationFrame(this.#slideFrame);
     this.#slideFrame = 0;
     cancelAnimationFrame(this.#riseFrame);
-    cancelAnimationFrame(this.#focusFrame);
+    this.#stopFocusWatch();
     this.#closing = false;
     this.#pressing = false;
     this.#lastScroll = undefined;
+    this.#closings++;
+    this.#closeTask = undefined;
+    this.#question.closed();
     clearTimeout(this.#settleTimer);
+    clearTimeout(this.#returnTimer);
     clearTimeout(this.#tapTimer);
     cancelAnimationFrame(this.#measureFrame);
     this.#unwatchSize();

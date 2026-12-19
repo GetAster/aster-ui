@@ -3,6 +3,7 @@ import { computed, effect, signal, untracked, type ReadonlySignal } from "@preac
 import { render, nothing, type TemplateResult } from "lit-html";
 import { Command, Lifetime, PageScope, SessionActivity, command, type DataContext, type Publication } from "@getaster/data";
 import { provideScope, scopeOf } from "../base/element.ts";
+import { APP_MOTION_ATTRIBUTE, effectAttribute, MOTION_EFFECTS } from "../motion.ts";
 import { CompositeError, defineComposite, deriveComposite, located, record, type CompositeChild, type CompositeDefinition, type CompositeLayout, type CompositeSources, type CompositeValue, type CompositeOverrides } from "./definition.ts";
 import { checkContract, type CompositeResolver, type CompositeValues, type CompositeComponentType, type CompositeSession, type CompositeContract } from "./registry.ts";
 
@@ -69,6 +70,10 @@ export class Composite<I extends CompositeContract = CompositeContract> {
       this.definition = options.overrides ? deriveComposite(definition, options.overrides) : defineComposite(definition);
       definition = this.definition;
       this.element.dataset.composite = definition.name;
+      const motion = definition.appearance?.motion;
+      const app = typeof motion === "string" ? { enabled: motion } : motion;
+      if (app?.enabled === "off") this.element.setAttribute(APP_MOTION_ATTRIBUTE, "off");
+      for (const effect of MOTION_EFFECTS) if (app?.effects?.[effect]) this.element.setAttribute(effectAttribute(effect), app.effects[effect]);
       for (const [key, value] of Object.entries(options.inputs ?? {})) this.#refs.set(`inputs.${key}`, value);
       // Validate registration names before constructing the model or starting data work.
       for (const [key, child] of Object.entries(definition.children)) this.#component(child.type, `definition.children.${key}.type`);

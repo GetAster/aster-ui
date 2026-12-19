@@ -1,5 +1,5 @@
 // Shared navigation for the independent examples; no vendor code is loaded here.
-import { followScheme } from "@getaster/elements";
+import { followMotion, followScheme } from "@getaster/elements";
 import { standaloneExamples } from "../../app/catalogue.ts";
 
 for (const [id, label, values] of [["theme", "Theme", ["lamplight", "harbour"]], ["scheme", "Scheme", ["light", "dark"]]]) {
@@ -88,6 +88,19 @@ if (embedded) {
     },
   });
   picker.addEventListener("change", () => appearance.choose(picker.value));
+}
+// The tab's motion choice: embedded examples follow it; standalone ones offer it beside the scheme.
+const motion = followMotion({ storageKey: "aster-ui-motion" });
+const schemeGroup = document.querySelector("#scheme")?.closest(".showcase-appearance");
+if (!embedded && schemeGroup) {
+  const reduce = document.createElement("aster-check");
+  reduce.className = "showcase-motion";
+  reduce.label = "Reduce motion";
+  reduce.labelled = true;
+  reduce.labelPosition = "end";
+  reduce.checked = motion.choice === "off";
+  reduce.addEventListener("change", () => motion.choose(reduce.checked ? "off" : "system"));
+  schemeGroup.after(reduce);
 }
 if (!embedded) {
   document.querySelector("main").prepend(nav);

@@ -38,6 +38,8 @@ const CONVERSATION_DEFAULTS = {
   loadingConversation: "Loading conversation…",
   historyUpdated: "History updated",
   retryHistory: "Retry history",
+  liveInterrupted: "New messages aren't arriving. Trying again…",
+  retryLive: "Try now",
   newOne: "{count} new message · View latest ↓",
   newMany: "{count} new messages · View latest ↓",
   textSelected: "Text selected",
@@ -47,6 +49,56 @@ const CONVERSATION_DEFAULTS = {
   openComposer: "Open focused composer",
   actionFailed: "The action could not be completed.",
   sending: "Sending…",
+  reviewing: "Reviewing…",
+  attachments: "Attachments",
+  attachmentOpening: "Opening {name}…",
+  attachmentFailed: "{name} could not be opened.",
+  attachmentUnavailable: "This attachment cannot be opened here.",
+  attachmentTooLarge: "Too large to preview",
+  attachmentNoPreview: "No preview for this type",
+  previewSmallerCopy: "Showing a smaller copy. Download for the original.",
+  previewFile: "Preview {name}",
+  downloadFile: "Download {name}",
+  previewPosition: "{position} of {count}",
+  previewLoading: "Loading {name}…",
+  previewDownload: "Download",
+  previewClose: "Close",
+  previewPrevious: "Previous file",
+  previewNext: "Next file",
+  previewActual: "Actual size",
+  previewWrap: "Wrap lines",
+  previewShowEnd: "Go to end",
+  previewShowStart: "Go to beginning",
+  previewLoadMore: "Load more",
+  previewShowingAll: "Showing all of it",
+  previewShowingFirst: "Showing the first {shown} of {total}",
+  previewShowingLast: "Showing the last {shown} of {total}",
+  previewShowingPart: "Showing {shown} of {total}",
+  previewStartOnly: "Only the beginning is shown. Download the file to read the rest.",
+  previewTooLarge: "Too large to preview here: {size}, over the {limit} limit.",
+  previewTooLargeUnknown: "Too large to preview here: over the {limit} limit.",
+  previewFailed: "This file couldn’t be previewed.",
+  previewRetry: "Retry",
+  previewNoViewer: "This browser can’t show PDFs here.",
+  previewPage: "Page {page} of {count}",
+  previewSlide: "Slide {page} of {count}",
+  previewSlideTitled: "Slide {page} of {count}: {title}",
+  previewPreviousPage: "Previous page",
+  previewNextPage: "Next page",
+  previewChoosePage: "Choose page",
+  previewPreviousSlide: "Previous slide",
+  previewNextSlide: "Next slide",
+  previewChooseSlide: "Choose slide",
+  previewPageFailed: "This page couldn’t be shown. Download the file to open it.",
+  previewSheet: "Sheet",
+  previewSheetEmpty: "This sheet is empty.",
+  previewSheetClipped: "Showing the start of this sheet. Download the file for all of it.",
+  previewChartsOmitted: "Charts aren’t shown here. Download the file to see them.",
+  previewFonts: "This file needs fonts that aren’t available here. Download it to open it.",
+  previewItems: "{count} items",
+  stopReview: "Stop review",
+  reviewEdit: "Review asks for a change before this is sent.",
+  reviewCancel: "Sending was cancelled. Your draft is kept.",
   send: "Send reply ↗",
   draftRetained: "{error} Your draft is retained.",
   previousGone: "The previous message is unavailable. Showing a nearby message.",
@@ -77,6 +129,47 @@ const CONVERSATION_DEFAULTS = {
   editorFailed: "The editor could not load.",
   switchSource: "Switch to Markdown source",
   switchRich: "Switch to rich text",
+  attachFiles: "Attach files",
+  dropFiles: "Drop files to attach",
+  draftFiles: "Files to send",
+  fileUploading: "Uploading {name}",
+  fileAdded: "{name} is ready to send.",
+  fileFailed: "{name} couldn’t be uploaded.",
+  fileType: "{name} isn’t a type this conversation takes.",
+  fileSize: "{name} is larger than {size}.",
+  fileCount: "Only {count} files can be sent with one message.",
+  cancelUpload: "Cancel upload of {name}",
+  retryUpload: "Retry {name}",
+  removeFile: "Remove {name}",
+  filesWaiting: "Wait for the files to finish uploading.",
+  filesUnsettled: "Remove or retry the files that couldn’t be added.",
+  sendingIn: "Sending in {seconds} s",
+  sendingInReply: "Reply to {author} sends in {seconds} s",
+  undoSend: "Undo",
+  undoSendOf: "Undo sending your reply",
+  sendNow: "Send now",
+  heldAnnounce: "Your reply sends in {seconds} seconds. You can undo it.",
+  heldStopped: "Reply not sent. The original message is no longer available.",
+  notSentBack: "Not sent. Your reply is back in the editor.",
+  notSentKept: "Not sent. Your reply is kept above the editor.",
+  unsentCard: "Not sent: reply to {author}",
+  unsentCardPlain: "Not sent: your reply",
+  editUnsent: "Edit",
+  editUnsentReason: "Send or clear what you’re writing first.",
+  discardUnsent: "Discard",
+  discardConfirm: "Discard this reply?",
+  keepUnsent: "Keep",
+  toastSending: "Sending your reply…",
+  toastUndone: "Reply not sent.",
+  replyToEntry: "Reply to {author}",
+  replyingTo: "Replying to {author}",
+  showOriginal: "Show the message you’re replying to",
+  stopReplying: "Stop replying to {author}",
+  targetGone: "The message you were replying to is no longer available.",
+  removeTarget: "Remove reply target",
+  inReplyTo: "In reply to {author}",
+  inReplyToMessage: "In reply to a message",
+  originalUnavailable: "In reply to a message you can’t see",
 } as const;
 // Annotated because the table type is not exported from the elements entry.
 export const CONVERSATION_TEXT: ReturnType<typeof defineMessages<keyof typeof CONVERSATION_DEFAULTS>> = defineMessages("aster.conversation", CONVERSATION_DEFAULTS);
@@ -90,6 +183,8 @@ export interface ConversationComposerOptions {
   readonly draftLabel?: string;
   readonly tone?: "caution";
   readonly secondaryAction?: Command;
+  /** Lines of text the empty editor shows, from 2 to 8. Default 4; fewer where the height is short or a keyboard is up. */
+  readonly lines?: number;
 }
 
 const options = t.object({
@@ -102,6 +197,7 @@ const options = t.object({
   draftLabel: t.optional(t.string),
   tone: t.optional(t.custom("caution", (value): value is "caution" => value === "caution", { const: "caution" })),
   secondaryAction: t.optional(t.instance(Command)),
+  lines: t.optional(t.custom("whole number from 2 to 8", (value): value is number => Number.isInteger(value) && (value as number) >= 2 && (value as number) <= 8, { type: "integer", minimum: 2, maximum: 8 })),
 });
 export const composerOptions = t.optional(t.custom("false or conversation composer options", (value): value is false | ConversationComposerOptions =>
   value === false || options.validate(value), { anyOf: [{ const: false }, options.schema!] }));
@@ -164,6 +260,7 @@ export class MarkdownComposer extends AsterElement {
   readonly #options = this.prop<ConversationComposerOptions | undefined>(undefined);
   readonly #mode = this.prop<Signal<DraftMode> | undefined>(undefined);
   readonly #actions = this.prop<View>(nothing);
+  readonly #attached = this.prop<View>(nothing);
   #last?: { session: ConversationSession; formats: readonly RichTextFormat[]; attachments: RichTextAttachments | undefined; markdown: string; html: string };
   #loading = false;
 
@@ -175,6 +272,9 @@ export class MarkdownComposer extends AsterElement {
   set mode(value: Signal<DraftMode> | undefined) { this.#mode.value = value; }
   get actions() { return this.#actions.value; }
   set actions(value: View) { this.#actions.value = value; }
+  /** What the draft carries besides its text, such as its files, shown between the editor and the actions. */
+  get attached() { return this.#attached.value; }
+  set attached(value: View) { this.#attached.value = value; }
 
   override focus(): void {
     this.querySelector<HTMLElement>("aster-rich-text, textarea")?.focus({ preventScroll: true });
@@ -222,6 +322,7 @@ export class MarkdownComposer extends AsterElement {
           : html`<textarea aria-label=${label} rows="2" placeholder=${CONVERSATION_TEXT.text(this, "markdownPlaceholder")} .value=${live(value)}
             @input=${(event: Event) => { session.draft.value = (event.currentTarget as HTMLTextAreaElement).value; }}></textarea>`))}
       </div>
+      ${this.attached}
       <footer>
         ${rich && markup === undefined && (module || this.#failed.value)
           ? html`<span class="ac-compose-status" role="status">${CONVERSATION_TEXT.text(this, module ? "needsSource" : "editorFailed")}</span>` : nothing}

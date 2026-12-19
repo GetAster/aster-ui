@@ -18,6 +18,7 @@ import {
   define,
   provideScope,
   relativeTime,
+  followMotion,
   followScheme,
   normaliseDensity,
   overflowStrip,
@@ -89,6 +90,8 @@ export class AsterDemo extends AsterElement {
   #share!: Share;
   readonly #scheme = signal<"light" | "dark">("light");
   #appearance?: ReturnType<typeof followScheme>;
+  #motion?: ReturnType<typeof followMotion>;
+  readonly #reduced = signal(false);
   readonly #density = signal<Density | undefined>(storedDensity());
   readonly #theme = signal<Theme>(currentTheme());
   readonly #creating = signal(false);
@@ -114,6 +117,8 @@ export class AsterDemo extends AsterElement {
       onChange: scheme => { this.#scheme.value = scheme; },
       ...(requested === "light" || requested === "dark" ? { preview: requested } : {}),
     });
+    this.#motion = followMotion({ storageKey: "aster-ui-motion" });
+    this.#reduced.value = this.#motion.choice === "off";
     applyDensity(this.#density.peek());
     super.connectedCallback();
     void this.#setup.model.load();
@@ -121,6 +126,7 @@ export class AsterDemo extends AsterElement {
 
   override disconnectedCallback(): void {
     this.#appearance?.dispose();
+    this.#motion?.dispose();
     super.disconnectedCallback();
   }
 
@@ -294,6 +300,10 @@ export class AsterDemo extends AsterElement {
       theme: this.#theme.value, tab: kind === "tabbar-lamp",
       menu: () => this.querySelector<Menu>("aster-menu"),
       select: theme => { chooseTheme(theme); this.#theme.value = theme; },
+      motion: { reduced: this.#reduced.value, select: reduced => {
+        this.#motion?.choose(reduced ? "off" : "system");
+        this.#reduced.value = reduced;
+      } },
     });
   }
 

@@ -147,6 +147,30 @@ CommandBar supports `formatError(error, action)` for application wording, or
 latter so the same exception is not repeated in the toolbar, draft and footer.
 Cancellation retains the draft; it does not display a successful-send message.
 
+## Signing in again during a save
+
+When a save meets an expired session, the work splits like this:
+
+| Aster UI | Your application |
+|---|---|
+| Holds the refused request while your `recover` runs, and lets other requests wait for the same sign-in. | Shows its own sign-in, and resolves `recover` only when credentials work again. |
+| Sends a refused request once more after signing in, for the same identity, and never a second time. It does this only when your `replay` allows it. | Allows `replay` only when your service refuses an expired session before doing anything, as a 401 means. |
+| Never resends a write that failed for any other reason, such as a lost connection or a 5xx. | Decides what the person does next after such a failure. |
+| Keeps the form's edits whatever happens, and reports a 401 as not saved (`applied: "no"`). [Problems](../reference/#class:Problems) then says "Sign in again to continue." with **Sign in**, and no **Check status**. | Gives Problems a `signIn` action. When the person cancels or sign-in fails, it starts sign-in again. |
+| Keeps an earlier result unknown when the retry is refused, if the earlier save may have gone through. Problems then offers **Check status** beside **Sign in**. | Sends again from **Sign in** only when the outcome is `applied: "no"`. Otherwise it signs in and lets the person check first. |
+
+```javascript
+problems.actions = {
+  signIn: async () => {
+    if (edit.outcome.value?.applied === "no") return save();   // nothing went through: send it again
+    await ctx.reload("Projects", key);                          // signs in through recovery; the person checks first
+  },
+};
+```
+
+[Try it](../playground/save-outcomes.html): choose **Expire session**, then
+save, cancel the sign-in, and use **Sign in**.
+
 ## Read the working implementation
 
 The [workspace YAML](../playground/mail.ui.yaml) declares the Sidebar, shared Grid,

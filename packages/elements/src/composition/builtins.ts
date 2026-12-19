@@ -27,6 +27,7 @@ import { Picker } from "../picker/picker.ts";
 import { TreePicker } from "../picker/tree-picker.ts";
 import { DateField } from "../date/date-field.ts";
 import { Choice } from "../select/choice-element.ts";
+import { validateValidationMessages } from "../field/standalone.ts";
 import { Switch } from "../switch/switch.ts";
 import { Grid, type GridToolbar } from "../grid/grid.ts";
 import { validateFeatures, type GridFeature } from "../grid/features.ts";
@@ -35,6 +36,8 @@ import { validateGridLabels, validateGridPresentation, type GridLabels, type Gri
 import { TileGrid } from "../tile-grid/tile-grid.ts";
 import { Listbox } from "../listbox/listbox.ts";
 import { Form } from "../form/form.ts";
+import { Problems } from "../problems/problems.ts";
+import { validateActions, validateAliases, validatePersonal } from "../problems/config.ts";
 import { validateFormFeatures, type FormFeature } from "../form/features.ts";
 import type { FormControlName } from "../form/controls.ts";
 import { ListEditor } from "../list-edit/list-edit.ts";
@@ -42,6 +45,7 @@ import { RuleEditor } from "../rule/rule-editor.ts";
 import { FilterBuilder } from "../filter/filter-builder.ts";
 import { TreeNavigator } from "../tree/navigator.ts";
 import { Tabs } from "../tabs/tabs.ts";
+import { Steps } from "../tabs/steps.ts";
 import { Disclosure } from "../section/disclosure.ts";
 import { Section } from "../section/section.ts";
 import { Split } from "../split/split.ts";
@@ -81,7 +85,8 @@ const listCell = (c: unknown): boolean => object(c) && typeof c.field === "strin
   && (c.control === undefined || ["text", "multiline", "number", "date", "check", "select", "picker"].includes(c.control as string) || fn(c.control));
 const value = (v: unknown): boolean => v === null || ["string", "boolean"].includes(typeof v) || typeof v === "number" && Number.isFinite(v) || Array.isArray(v) && v.every(value);
 const options = t.array(t.object({ value: t.custom("OData value", (v): v is import("@getaster/data").Value => value(v)), label: t.string }));
-const tabItems = t.array(t.object({ value: t.string, label: t.string, closable: t.optional(t.boolean), disabled: t.optional(t.boolean) }));
+const tabItems = t.array(t.object({ value: t.string, label: t.string, closable: t.optional(t.boolean), disabled: t.optional(t.boolean), problems: t.optional(t.number) }));
+const stepItems = t.array(t.object({ value: t.string, label: t.string, disabled: t.optional(t.boolean), done: t.optional(t.boolean), problems: t.optional(t.number) }));
 const literals = <const V extends readonly (string | number)[]>(...values: V) => t.custom("one of " + values.join(", "), (v): v is V[number] => values.some(item => item === v), { enum: values });
 const density = literals("dense", "standard", "comfortable", "consumer", "compact");
 function checked<T>(description: string, test: (value: unknown) => boolean): CompositeType<T> {
@@ -263,6 +268,15 @@ const meterThreshold = t.custom<MeterThreshold>("number or percentage such as \"
 const meterChrome = t.custom<MeterChrome>("meter chrome", (value): value is MeterChrome => {
   try { validateMeterChrome(value); return true; } catch { return false; }
 }, { type: "object" });
+const personalCodes = t.custom<readonly string[] | "all">('server codes, or "all"', (value): value is readonly string[] | "all" => {
+  try { validatePersonal(value); return true; } catch { return false; }
+}, { anyOf: [{ const: "all" }, { type: "array", items: { type: "string" } }] });
+const problemAliases = t.custom<Readonly<Record<string, string>>>("server targets mapped to field names", (value): value is Readonly<Record<string, string>> => {
+  try { validateAliases(value); return true; } catch { return false; }
+}, { type: "object", additionalProperties: { type: "string" } });
+const problemActions = checked<Problems["actions"]>("actions: check and signIn functions", (v): v is Problems["actions"] => {
+  try { validateActions(v); return true; } catch { return false; }
+});
 const statusIconLabels = t.custom<StatusIconLabels>("status words", (value): value is StatusIconLabels => {
   try { validateStatusIconLabels(value); return true; } catch { return false; }
 });
@@ -332,6 +346,12 @@ export const asterComponents = Object.freeze({
     rows: t.optional(t.number),
     trailing: checked<Field["trailing"]>("Field.trailing", view),
     actions: fieldActionList,
+    name: t.string,
+    required: t.optional(t.boolean),
+    maxLength: t.optional(t.number),
+    type: literals("text", "email", "tel", "url", "search"),
+    defaultValue: t.string,
+    validationMessages: checked<Field["validationMessages"]>("Field.validationMessages", v => { validateValidationMessages(v, "Field"); return true; }),
   }),
   NumberField: element<NumberField>()("aster-number-field", {
     ...bound, value: checked<NumberField["value"]>("numeric value", v => v === null || typeof v === "string" || typeof v === "number" && Number.isFinite(v)),
@@ -402,14 +422,20 @@ export const asterComponents = Object.freeze({
     dismissOnSelect: t.boolean,
   }),
   Choice: element<Choice>()("aster-choice", {
+    ...bound,
+    // A choice has no edit model; Select is the bound control.
+    model: checked<Choice["model"]>("no model: Choice isn't bound, use Select", v => v === undefined),
     options: options,
     value: checked<Choice["value"]>("Choice.value", v => v === undefined || value(v)),
-    label: t.string,
     placeholder: t.string,
     filter: t.boolean,
     clearable: t.boolean,
     noResults: t.string,
     disabled: t.boolean,
+    name: t.string,
+    required: t.optional(t.boolean),
+    defaultValue: checked<Choice["defaultValue"]>("Choice.defaultValue", v => v === undefined || value(v)),
+    validationMessages: checked<Choice["validationMessages"]>("Choice.validationMessages", v => { validateValidationMessages(v, "Choice"); return true; }),
   }),
   Switch: element<Switch>()("aster-switch", {
     binding: checked<Switch["binding"]>("Switch.binding", v => v === undefined || object(v) && v.ctx instanceof DataContext && typeof v.set === "string" && typeof v.key === "string" && typeof v.field === "string"),
@@ -422,6 +448,7 @@ export const asterComponents = Object.freeze({
   }),
   Grid: element<Grid>()("aster-grid", {
     fieldPresentation: fieldPresentations,
+    personal: personalCodes,
     progressPolicy: progressTiming,
     ctx: t.optional(t.instance(DataContext)),
     set: t.string,
@@ -493,7 +520,7 @@ export const asterComponents = Object.freeze({
     presentTile: checked<TileGrid["presentTile"]>("TileGrid.presentTile", v => v === undefined || fn(v)),
     renderTile: checked<TileGrid["renderTile"]>("TileGrid.renderTile", v => v === undefined || fn(v)),
     actions: checked<TileGrid["actions"]>("TileGrid.actions", v => v === undefined || fn(v)),
-    empty: checked<TileGrid["empty"]>("TileGrid.empty", view),
+    empty: checked<TileGrid["empty"]>("TileGrid.empty", viewOrText),
     layout: literals("uniform", "content"),
     shape: literals("card", "square"),
     contentAction: t.boolean,
@@ -504,7 +531,7 @@ export const asterComponents = Object.freeze({
     selection: t.optional(t.instance(Selection)),
     publish: t.string,
     renderRow: checked<Listbox["renderRow"]>("Listbox.renderRow", fn),
-    empty: checked<Listbox["empty"]>("Listbox.empty", view),
+    empty: checked<Listbox["empty"]>("Listbox.empty", viewOrText),
     label: t.string,
     chrome: t.object({ caret: t.optional(t.boolean) }),
   }),
@@ -523,18 +550,31 @@ export const asterComponents = Object.freeze({
     showInlineErrors: t.boolean,
     errorSummary: t.boolean,
     autoFocus: t.boolean,
+    personal: personalCodes,
     features: formFeatures,
     validateOn: literals("submit", "change", "exit"),
     saveOnEnter: t.boolean,
   }),
+  Problems: element<Problems>()("aster-problems", {
+    model: t.optional(t.instance(EditModel)),
+    outcome: checked<Problems["outcome"]>("a write outcome or the result of runWrites", (v): v is Problems["outcome"] => v === undefined || !!v && typeof v === "object" && ("steps" in v || "applied" in v)),
+    destinations: checked<Problems["destinations"]>("function returning destinations", (v): v is Problems["destinations"] => fn(v)),
+    aliases: problemAliases,
+    personal: personalCodes,
+    actions: problemActions,
+    reveal: checked<Problems["reveal"]>("function revealing a destination", (v): v is Problems["reveal"] => v === undefined || fn(v)),
+    autoFocus: t.boolean,
+    wording: literals("save", "action"),
+  }),
   ListEditor: element<ListEditor>()("aster-list-editor", {
+    personal: personalCodes,
     fieldPresentation: fieldPresentations,
     list: t.optional(t.instance(ListEdit)),
     columns: checked<ListEditor["columns"]>("ListEditor.columns", v => Array.isArray(v) && v.every(listCell)),
     label: t.string,
     addLabel: t.string,
     readOnlyReason: t.optional(t.string),
-    empty: checked<ListEditor["empty"]>("ListEditor.empty", view),
+    empty: checked<ListEditor["empty"]>("ListEditor.empty", viewOrText),
     editing: literals("always", "row"),
     row: t.optional(checked<NonNullable<ListEditor["row"]>>("ListEditor.row", fn)),
     chrome: t.object({ add: t.optional(t.boolean), actions: t.optional(t.boolean) }),
@@ -543,6 +583,7 @@ export const asterComponents = Object.freeze({
     selection: t.optional(t.instance(Selection)),
   }),
   RuleEditor: element<RuleEditor>()("aster-rule-editor", {
+    personal: personalCodes,
     list: t.optional(t.instance(ListEdit)),
     category: t.string,
     label: t.string,
@@ -575,6 +616,12 @@ export const asterComponents = Object.freeze({
     value: bindable(t.optional(t.string)),
     label: t.string,
     controls: t.optional(t.string),
+  }),
+  Steps: element<Steps>()("aster-steps", {
+    items: bindable(stepItems),
+    value: bindable(t.optional(t.string)),
+    label: t.string,
+    problems: checked<Steps["problems"]>("Steps.problems", v => v === undefined || (typeof v === "object" && v !== null && fn((v as { marks?: unknown }).marks))),
   }),
   Disclosure: element<Disclosure>()("aster-disclosure", {
     label: t.string,
@@ -635,6 +682,7 @@ export const asterComponents = Object.freeze({
     managed: t.boolean,
     preserveContent: t.boolean,
     beforeClose: checked<Window["beforeClose"]>("Window.beforeClose", v => v === undefined || fn(v)),
+    unsaved: literals("ask", "allow"),
     chrome: windowChrome,
     footer: checked<Window["footer"]>("Window.footer", view),
     status: checked<Window["status"]>("Window.status", view),
@@ -720,6 +768,8 @@ export const asterComponents = Object.freeze({
     modal: t.boolean,
     dismissOnEscape: t.boolean,
     dismissOnBackdrop: t.boolean,
+    beforeClose: checked<Dialog["beforeClose"]>("Dialog.beforeClose", v => v === undefined || fn(v)),
+    unsaved: literals("ask", "allow"),
     initialFocus,
   }),
   Toaster: element<Toaster>()("aster-toaster", {

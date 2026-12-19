@@ -26,6 +26,38 @@ replacement types, optional suppression, lifecycle and placement. `overrides` on
 the instance apply only within those permissions, after any derived variant.
 Commands and publications cannot be replaced through overrides.
 
+A definition's `appearance` describes how the whole composition presents
+itself. `appearance: { motion: off }` reduces motion for everything the
+composition shows, including nested compositions and children whose own
+`motion` is `on`; outside it, motion is unaffected. `system`, the default,
+leaves each element's setting in charge, under the operating system's
+setting and [[staticMethod:setMotion]] (see [[staticMethod:motionAt]]).
+Validation rejects other values, with their YAML location:
+
+```yaml
+version: 1
+name: Kiosk
+appearance: { motion: off }
+model: { type: kiosk }
+```
+
+`motion` also takes an object ([[object:AppMotionOptions]]) that sets the
+effects its components inherit (see [[staticMethod:motionAt]]). A component's own
+`motion` can turn an effect back on or off below it, but never restores
+motion the composition turns off:
+
+```yaml
+version: 1
+name: Fleet
+appearance:
+  motion: { enabled: system, effects: { switch: off, reorder: on } }
+model: { type: fleet }
+children:
+  tiles:
+    type: TileGrid
+    props: { motion: { effects: { switch: on } } }
+```
+
 The supported layout nodes are `stack`, `deck`, `outlet` and `child`. One child
 has one placement. A child can be eager or on-demand and retained or recreated
 after deactivation. Registration contracts validate resolved props before lazy
@@ -288,16 +320,23 @@ asterComponents.Form }`, to keep an application's allowlist deliberate. It is an
 exported value, not a function. Contracts cover the controls' public writable
 properties, including inherited field bindings. Omitted properties preserve the
 element's own defaults; explicit `undefined` is accepted only where supported.
+Every contract, including those `defineElement` and `compositeElement` derive,
+accepts `motion` (`inherit`, `off` or `on`; see [[attr:AsterElement.motion]]):
+
+```yaml
+children:
+  devices: { type: TileGrid, props: { motion: off } }
+```
 
 It includes:
 
 - Fields: Field, NumberField, CompositeField, Check, Select, RadioGroup, Picker,
   TreePicker, DateField, Choice, Switch, Slider and FieldSelection.
 - Values: Meter, StatusIcon and Sparkline.
-- Collections and editors: Grid, TileGrid, Listbox, Form, ListEditor,
+- Collections and editors: Grid, TileGrid, Listbox, Form, Problems, ListEditor,
   RuleEditor, FilterBuilder, TreeNavigator and Slicer.
 - Layout and navigation: Stack, HorizontalLayout, VerticalLayout, Section,
-  Accordion, Disclosure, Split, Tabs, Breadcrumbs, Carousel, Sidebar and
+  Accordion, Disclosure, Split, Tabs, Steps, Breadcrumbs, Carousel, Sidebar and
   Dashboard.
 - Actions and overlays: Button, CommandBar, Menu, Dialog, Window, Toaster and
   ProgressStatus.

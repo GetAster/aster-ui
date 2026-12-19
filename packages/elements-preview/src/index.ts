@@ -1,6 +1,10 @@
-export { ConversationSession, type ConversationEntry, type ConversationAdapter, type ConversationWindow, type ConversationTarget, type ConversationSessionOptions, type ConversationOperation } from "./conversation/session.ts";
-export { ContextualHierarchy, type HierarchyLevel } from "./hierarchy/hierarchy.ts";
-export { ConversationReader, type ConversationEntryRenderer, type ConversationContextProvider, type ConversationPassage, type ConversationPassageProvider, type ConversationReaderActions, type ConversationReadingLocation } from "./conversation/view.ts";
+export { ConversationSession, ConversationUnshownError, type ConversationWithdrawal, type ConversationEntry, type ConversationAdapter, type ConversationWindow, type ConversationTarget, type ConversationSessionOptions, type ConversationOperation, type ConversationChange, type ConversationSink, type ConversationReviewOutcome, type ConversationReviewRequest, type ConversationSendState, type PrincipalRef, type ConversationAttachment, type ConversationOrder, type ConversationOrderPart, type ConversationReplyRef, type ConversationReplyTarget, type ConversationUndoSend, type ConversationUnsentReply, type ConversationHeldReply } from "./conversation/session.ts";
+export { ConversationDraftFiles, type ConversationDraftFile, type ConversationFileOptions, type ConversationFileRefusal, type ConversationUploadRequest } from "./conversation/draft-files.ts";
+export { windowedConversation, type WindowedConversationOptions, type ChangeHints, type ChangeWatch } from "./conversation/windowed-adapter.ts";
+export { webDataChangeHints, type WebDataChangeHintsOptions, type WebDataHintStats } from "./conversation/webdata-hints.ts";
+export { ContextualHierarchy, type HierarchyEntry, type HierarchyLevel } from "./hierarchy/hierarchy.ts";
+export { ConversationPane, ConversationReader, type ConversationEntryRenderer, type ConversationContextProvider, type ConversationPassage, type ConversationPassageProvider, type ConversationReaderActions, type ConversationReadingLocation } from "./conversation/view.ts";
 export { AccountMenu } from "./account-menu/account-menu.ts";
 export type { ConversationComposerOptions } from "./conversation/composer.ts";
+export type { AttachmentPreviewOptions, PreviewKind as AttachmentPreviewKind, OfficePreviewLoaders, OfficeDocumentModule, OfficeWorkbookModule, OfficePresentationModule, OfficeSheetValues, OfficeRenderedPage } from "./conversation/preview.ts";
 export { TitleBar, type TitleBarChrome } from "./title-bar/title-bar.ts";

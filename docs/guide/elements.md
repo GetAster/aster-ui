@@ -337,7 +337,9 @@ button on click), so focus never falls to the page between the input and the
 calendar. A grid row being edited would otherwise end its edit when focus left
 it (`date-field.ts:58`).
 
-`setClock(fn)` sets where "today" comes from, in UTC (`dates.ts:79`). The demo
+In a scope with a data context, "today" is the context's day
+([[attr:DataContext.dayChanged]]), so the picker agrees with relative dates.
+Without one, `setClock(fn)` sets where "today" comes from, in UTC. The demo
 gives it its own clock, so `?now=` freezes the calendar's today along with
 everything else (`apps/showcase/src/workspace/main.ts:15`). The grid's filter row uses
 the same calendar and parser for date columns.
@@ -362,6 +364,17 @@ above the sections, and each field points to it with `aria-describedby`
 field. The grid is CSS: `--columns` and `--span`, collapsing to one column in
 a narrow container (`styles/elements.css`, the form block). `focusFirst()`
 focuses the first invalid field.
+
+A form in an `aster-dialog`, a sheet or an `aster-window` keeps its draft when
+someone tries to close over it (`base/unsaved.ts`). Escape, the Close control,
+a backdrop press, a swipe and the app's own `close()` all ask first, in the
+panel's action area rather than in a second dialog: Keep editing (focused)
+and Discard changes. Keep editing, a second Escape, or a click back into the
+form returns focus to the field with the values as they were. Discard reverts
+the form's model and closes. A clean, reverted or saved form closes at once;
+during a save the question waits for the reply and offers no discard. The
+dialog or window nearest the form owns it. Set `unsaved = "allow"` when the
+app keeps drafts itself, or `beforeClose` to ask its own question instead.
 
 ### `aster-section` (`section/section.ts`)
 
@@ -1175,11 +1188,14 @@ The following capabilities are outside the current element contracts:
 - **A replay's changes said in words.** A replayed field, row or condition is
   drawn as pending; only added and removed list rows are also said, because a
   replay is built as a new record.
-- **Form association** through `ElementInternals`; bound fields wrap native
+- **Form association for bound controls.** Standalone `Field` and `Choice`
+  are form-associated through `ElementInternals`; bound fields wrap native
   controls instead.
 - **`@getaster/react`**, the generated wrappers.
-- **i18n, RTL, high contrast** (v1). Dates and counts are formatted for
-  `en-GB`, and the calendar starts on Monday.
+- **A separate high-contrast identity.** Forced colours is supported;
+  without page settings dates and counts are formatted for `en-GB` and the
+  calendar starts on Monday. Message catalogs, regional formats and
+  right-to-left layout exist.
 - **Manual screen-reader testing** has not been done. Automated axe and
   keyboard checks cover the paths they exercise; they do not establish
   VoiceOver or NVDA usability.

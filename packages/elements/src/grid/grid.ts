@@ -7,6 +7,7 @@ const COLUMN_FIELDS_CHROME = Object.freeze({ search: false, filter: false });
 import { columnField, columnFieldSource, columnPath, columnPathTitle, offerStoredColumnPaths, readableColumn } from "./column-fields.ts";
 import { actionIcons } from "../action-icons.ts";
 import { defineMessages, messagesOf } from "../messages/messages.ts";
+import { failedOutcome, OUTCOME_TEXT, problemsView, validatePersonal } from "../problems/config.ts";
 import { presentField, resolveFieldPresentation, validateFieldPresentations, type FieldPresentations, type FieldPresentation } from "../field/presentation.ts";
 import { computed, effect, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
 import {
@@ -46,12 +47,15 @@ import {
   type Preferences,
   type RegionalFormats,
   type Value,
+  isDeliberate,
 } from "@getaster/data";
+import { fadeIn, measureKeys, playKeys, stillRows } from "../continuity.ts";
+import { motionAt } from "../motion.ts";
 import { preferencesOf } from "../preferences/scope.ts";
 import { html, nothing } from "lit-html";
 import { live } from "lit-html/directives/live.js";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
-import { holds, pressDrag } from "../base/drag.ts";
+import { dragPreview, holds, pressDrag, type DragPreview } from "../base/drag.ts";
 import { inlineSign, inlineSpan, inlineStep, isRtl, scrollFromStart, scrollToStart } from "../base/direction.ts";
 import { formatValue } from "../field/values.ts";
 import { controlFor } from "../form/controls.ts";
@@ -73,7 +77,7 @@ import "../filter/filter-builder.ts";
 import type { Dialog } from "../dialog/dialog.ts";
 import "../button/button.ts";
 import "../tree/navigator.ts";
-import { treeOutdentParents, treeParent, treePathIncludes, type GridTreeMove, type GridTreeReorder, type GridTreeReparent } from "./tree-move.ts";
+import { treeChildLevel, treeOutdentParents, treeParent, treePathIncludes, type GridTreeMove, type GridTreeReorder, type GridTreeReparent } from "./tree-move.ts";
 import "../dialog/dialog.ts";
 import type { Option } from "../select/choice.ts";
 import { containsText, parseRange, rangeText, withDate } from "./filters.ts";
@@ -185,6 +189,12 @@ const GRID_TEXT = defineMessages("aster.gridText", {
   keptRows: "Kept {count} selected rows not loaded here.",
   selection: "Selection",
   rowNotSaved: "The row couldn’t be saved.",
+  rowNotSavedNamed: "Row “{row}” wasn’t saved.",
+  rowNotSavedPlain: "A row wasn’t saved.",
+  rowUnconfirmedNamed: "Check whether row “{row}” was saved.",
+  rowUnconfirmedPlain: "Check whether a row was saved.",
+  showRow: "Show row",
+  problemAt: "{label}: {message}",
 });
 
 /** Where a non-focus scroll puts the requested row or cell. */
@@ -362,6 +372,12 @@ interface Layout {
 }
 
 const OVERSCAN = 400;
+/** How long a deliberate change waits for its rows before they appear without motion. */
+const DELIBERATE_LIMIT_MS = 400;
+/** Rows just outside the viewport that still take part in motion. */
+const ROW_MARGIN = 40;
+/** More rows than this passing others fade into place instead. */
+const CROSSING = 3;
 /** The leading selection column's track, kept in step with the stylesheet. */
 const SELECT_WIDTH = 44;
 
@@ -535,7 +551,7 @@ export class Grid extends AsterElement {
   #offered: GridView | undefined;
   #collection: Collection | undefined;
   readonly #selected = signal<KeyText | undefined>(undefined);
-  /** The row a touch or pen is dragging, drawn lifted. */
+  /** The row being dragged, faint where it was until it is dropped and saved. */
   readonly #lifted = signal<KeyText | undefined>(undefined);
   #grouping: Grouping | undefined;
   readonly #options = new Map<string, PickerOptions>();
@@ -545,6 +561,28 @@ export class Grid extends AsterElement {
   #scrollWidth = 0;
   /** The rows the observer watches. A removed row must go: it would report 0×0 out of the document. */
   readonly #observedRows = new Set<HTMLElement>();
+  /** The rows last shown, kept in place and out of reach while a new query loads its first rows. */
+  #held: { readonly collection: unknown; readonly top: number; readonly bottom: number; readonly rows: unknown;
+    readonly countText: string | undefined; readonly rowCount: number } | undefined;
+  #holding = false;
+  /** A new query goes to the top once its rows replace the held ones. */
+  #toTopPending = false;
+  /**
+   * Where the rows were when a person asked for a sort, grouping, filter or
+   * a group to open or close, until the rows it produces render. A query
+   * change waits for its first rows; a group plays on its next render.
+   */
+  #intent: {
+    readonly first: Map<string, DOMRect>; readonly timer: ReturnType<typeof setTimeout>; readonly query: boolean;
+    readonly still: (() => HTMLElement) | undefined;
+    /** The group being opened or closed, and how many rows there were: it plays once they change. */
+    /** A group or tree node opening or closing, and how many rows there were before. */
+    readonly group: { readonly id: string; readonly rows: number } | undefined;
+  } | undefined;
+  /** The row whose edit is being saved: if saving moves it, it slides to its new place. */
+  #saving: { readonly key: KeyText; keys: readonly (KeyText | undefined)[] | undefined } | undefined;
+  /** The group just opened, and the timer that ends its reveal: meanwhile its rows fade in and its placeholders stay blank. */
+  #revealing: [id: string, timer: ReturnType<typeof setTimeout>] | undefined;
   readonly #filterTimers = new Map<string, ReturnType<typeof setTimeout>>();
   #anchor: { index: number; delta: number } | undefined;
   /**
@@ -576,6 +614,7 @@ export class Grid extends AsterElement {
     return this.#base.value;
   }
   set base(v: Criteria | undefined) {
+    if (isDeliberate() && JSON.stringify(v) !== JSON.stringify(this.#base.peek())) this.#intend(true);
     this.#base.value = v;
   }
   /** The view in use. Set by the page, it's also what Reset goes back to. */
@@ -587,6 +626,7 @@ export class Grid extends AsterElement {
     for (const column of v?.columns ?? []) if (column.sortField !== undefined && (typeof column.sortField !== "string" || !column.sortField.trim())) throw new TypeError("Column sortField must be a nonempty server field path");
     this.#offered ??= v;
     this.#viewRequest++;
+    if (isDeliberate()) this.#intendView(v);
     this.#view.value = v;
   }
   get label(): string {
@@ -842,6 +882,65 @@ export class Grid extends AsterElement {
         (row?.querySelector<HTMLElement>(".aster-grid-controls button") ?? this.querySelector<HTMLElement>(".aster-grid-scroll"))?.focus();
       });
     }
+  }
+
+  #failed(edit: EditModel): boolean {
+    const outcome = edit.outcome.value;
+    return !!outcome && outcome.applied !== "yes" && !edit.conflict.value;
+  }
+
+  /**
+   * A failed row says what kind of failure it was, then lists the problems on
+   * columns with no editor open, each opening that cell's editor. Server text
+   * shows only for `personal` codes. It is the row's one announcement.
+   */
+  #outcomeNote(edit: EditModel, columns: readonly { readonly field: string }[], open: string | undefined): View {
+    const messages = messagesOf(this);
+    const editable = (name: string) => columns.some(c => c.field === name) && this.#fieldEditable(name) && !this.#collection?.type.field(name)?.computed;
+    const view = problemsView(failedOutcome(edit.outcome.value), {
+      destinations: [], aliases: {}, personal: this.#personal.value, actions: {},
+      rendered: editable, label: name => this.#title(name), fieldErrors: edit.errors.value, messages,
+    });
+    if (!view) return nothing;
+    // Row mode shows every editable cell's message beside it; cell mode only the open one.
+    const elsewhere = view.claimed.filter(c => open !== undefined && c.field !== open);
+    return html`<div class="aster-grid-row-note aster-error" role="alert">
+      <span>${view.heading}${view.body ? ` ${view.body}` : ""}</span>
+      ${elsewhere.map(c => html`<button type="button" class="aster-grid-row-problem" @pointerdown=${keepFocus}
+        @click=${() => this.#editCell(c.field)}>${GRID_TEXT.text(this, "problemAt", { label: c.label, message: c.message })}</button>`)}
+      ${view.notes.map(n => html`<span>${n}</span>`)}
+      ${view.reference ? html`<span class="aster-grid-row-reference">${OUTCOME_TEXT.in(messages, "reference", { reference: view.reference })}</span>` : nothing}
+    </div>`;
+  }
+
+  /** Moves the open editor to another cell of the row being edited, keeping its draft. */
+  #editCell(field: string): void {
+    const editing = this.#editing.peek();
+    if (!editing) return;
+    const column = this.#visibleColumns(this.#view.peek()!).findIndex(c => c.field === field);
+    if (column < 0) return;
+    this.#editing.value = { ...editing, field, column };
+    requestAnimationFrame(() => this.#focusEditor(editing.key, column));
+  }
+
+  /** A failed row the person can't see: scrolled away, or not in the rows shown. */
+  #unseenFailure(): View {
+    const editing = this.#editing.value;
+    if (!editing || !this.#failed(editing.edit)) return nothing;
+    const keys = this.#layout().keys;
+    const { start, end } = this.#heights.window(this.#top.value, this.#viewport.value, OVERSCAN);
+    const index = keys.indexOf(editing.key);
+    if (index >= start && index < end) return nothing;
+    const first = this.#visibleColumns(this.#view.peek()!)[0]?.field;
+    const entity = this.#entity(editing.key);
+    const name = first && entity ? entity[first] : undefined;
+    // Only proof that the save didn't apply may say it wasn't saved.
+    const refused = editing.edit.outcome.value?.applied === "no";
+    const text = typeof name === "string" || typeof name === "number"
+      ? GRID_TEXT.text(this, refused ? "rowNotSavedNamed" : "rowUnconfirmedNamed", { row: String(name) })
+      : GRID_TEXT.text(this, refused ? "rowNotSavedPlain" : "rowUnconfirmedPlain");
+    return html`<span class="aster-grid-note aster-error">${text}${index >= 0 ? html` <button type="button" class="aster-grid-tool"
+      @click=${() => { this.#activate(index, editing.column); requestAnimationFrame(() => this.#focusEditor(editing.key, editing.column)); }}>${GRID_TEXT.text(this, "showRow")}</button>` : nothing}</span>`;
   }
 
   #entity(key: KeyText): Entity | undefined {
@@ -1417,6 +1516,15 @@ export class Grid extends AsterElement {
   }
 
   /** Sugar for an `edit` feature's `mode`: a whole row (`"row"`, the default) or one cell (`"cell"`). */
+  /**
+   * Server codes whose messages are written for the person: a failed row
+   * shows such a message as written. Default none: the row note says what
+   * kind of failure it was. `"all"` shows every server message as written.
+   */
+  get personal(): readonly string[] | "all" { return this.#personal.value; }
+  set personal(v: readonly string[] | "all") { this.#personal.value = validatePersonal(v ?? []); }
+  readonly #personal = this.prop<readonly string[] | "all">([]);
+
   get editMode(): "row" | "cell" {
     return featureEditMode(this.#features.value);
   }
@@ -1609,7 +1717,7 @@ export class Grid extends AsterElement {
   /** What sits below the rows: loading while empty, the empty template once the query is known to match nothing. */
   #contentState(layout: Layout, count: number | undefined): View {
     if (this.#rootState()?.status.value === "error") return nothing;
-    if (this.#busy(count) && layout.keys.length === 0) return this.#loadingView();
+    if (this.#busy(count) && layout.keys.length === 0 && !this.#holding) return this.#loadingView();
     if (count !== 0) return nothing;
     const empty = this.#empty.value !== nothing && this.#empty.value !== "" ? this.#empty.value : this.#text("empty");
     return html`<div class="aster-grid-empty">${empty || nothing}</div>`;
@@ -1969,6 +2077,23 @@ export class Grid extends AsterElement {
     this.onDisconnect(effect(() => this.#driftAnnounce()));
     this.onDisconnect(effect(() => this.#viewChanged()));
     this.onDisconnect(effect(() => this.#selectionChanged()));
+    // Runs as the rows change, before they render: a saved row that moved is followed.
+    this.onDisconnect(effect(() => {
+      this.#version.value;
+      const keys = this.#grouping ? undefined : this.#collection?.keys.value;
+      untracked(() => {
+        const saving = this.#saving;
+        if (!saving || !keys) return;
+        if (saving.keys && saving.keys.indexOf(saving.key) !== keys.indexOf(saving.key)) this.#intend(false);
+        saving.keys = keys;
+      });
+    }));
+    // A deliberate query change on a shared collection, made by the page.
+    this.onDisconnect(effect(() => {
+      const change = this.#external()?.deliberateChange.value;
+      if (change && !change.ready) untracked(() => this.#intend(true));
+    }));
+    this.onDisconnect(() => { this.#drop(); this.#revealGroup(); });
     this.listen(document, "pointerdown", (e) => {
       if (this.#panel.peek() && !(e.target as Element).closest(".aster-grid-panel, .aster-grid-tool")) this.#panel.value = undefined;
     });
@@ -2034,6 +2159,10 @@ export class Grid extends AsterElement {
     const { start, end } = this.#heights.window(this.#top.value, this.#viewport.value, OVERSCAN);
     const top = this.#heights.offset(start);
     const bottom = this.#heights.total() - this.#heights.offset(end);
+    const held = this.#held;
+    // A new query's first rows replace the last ones, rather than an empty grid between them.
+    const holding = this.#holding = !!held && held.collection === collection && layout.keys.length === 0 && !this.#tree
+      && this.#busy(count) && this.#rootState()?.status.value !== "error";
     const active = this.#active.value;
     const selection = this.#selection.value;
     const selectedKeys = selection?.keys.value ?? [];
@@ -2084,6 +2213,10 @@ export class Grid extends AsterElement {
       countText = matches === undefined ? undefined : matches === 1 ? this.#text("oneMatch")
         : this.#text("matches", { count: new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(matches) }, matches);
     }
+    // The held rows keep the count and row count they were shown with, until the new ones replace them.
+    const rowCount = holding ? held!.rowCount : layout.atLeast !== undefined || layout.estimate ? -1
+      : (layout.first !== undefined && layout.total !== undefined ? layout.total : count ?? 0) + (filters ? 2 : 1);
+    if (holding) countText = held!.countText;
     const describedBy = countText !== undefined && (customCount !== undefined || tree || layout.atLeast !== undefined || layout.estimate || !toolbarShown) ? countId : nothing;
     const frozenStyle = (i: number): StyleEntries => ({ "inset-inline-start": i < frozen ? `var(--frozen-${i})` : undefined });
     return html`<div class="aster-grid-chrome">
@@ -2095,12 +2228,11 @@ export class Grid extends AsterElement {
       <div class="aster-grid-scroll" role=${this.#groupedFields(view).length || this.#tree ? "treegrid" : "grid"} tabindex="0" aria-label=${this.#label.value}
         ?data-fixed-columns=${fixedColumns && !roomForEditor} ?data-head-hidden=${!headerShown}
         data-selection-appearance=${selectionAppearance}
-        aria-rowcount=${layout.atLeast !== undefined || layout.estimate ? -1
-          : (layout.first !== undefined && layout.total !== undefined ? layout.total : count ?? 0) + (filters ? 2 : 1)} aria-colcount=${totalColumns + (this.#rowControls.value || this.#open.value.length ? 1 : 0)}
+        aria-rowcount=${rowCount} aria-colcount=${totalColumns + (this.#rowControls.value || this.#open.value.length ? 1 : 0)}
         aria-describedby=${describedBy}
         aria-multiselectable=${this.#selectionAllowed() && selection?.multiple ? "true" : nothing}
         aria-activedescendant=${activeId && (activeCell.row < 0 || (activeCell.row >= start && activeCell.row < end)) ? activeId : nothing} aria-busy=${this.#busy(count) ? "true" : "false"}
-        ?data-draggable=${canMoveRows}
+        ?data-draggable=${canMoveRows} ?data-holding=${holding}
         @scroll=${(e: Event) => this.#scrolled(e.currentTarget as HTMLElement)}
         @wheel=${() => { this.#reveal = undefined; }}
         @keydown=${(e: KeyboardEvent) => this.#key(e, columns.length)}
@@ -2124,8 +2256,8 @@ export class Grid extends AsterElement {
                 </div>`
               : nothing}
           </div>
-          <div class="aster-grid-spacer" ${styles({ height: `${top}px` })}></div>
-          ${each(
+          <div class="aster-grid-spacer" ${styles({ height: `${holding ? held!.top : top}px` })}></div>
+          ${holding ? held!.rows : this.#hold(layout.keys.length > 0 && collection, top, bottom, countText, rowCount, each(
             rows.map((i) => ({ i, item: layout.at(i) })),
             ({ i, item }) => (item.kind === "group" ? item.id : (item.key ?? `?${i}`)),
             ({ i, item }) => {
@@ -2206,14 +2338,16 @@ export class Grid extends AsterElement {
                   ? html`<p class="aster-grid-row-note" role="alert">${GRID_TEXT.text(this, "conflictNote", { fields: conflict.fields.map((f) => type.field(f)?.title ?? f).join(", ") })}
                       <button type="button" @pointerdown=${keepFocus} @click=${() => edit!.rebase()}>${GRID_TEXT.text(this, "keepMine")}</button>
                       <button type="button" @pointerdown=${keepFocus} @click=${() => (edit!.discard(), this.#endEdit(true))}>${GRID_TEXT.text(this, "takeTheirs")}</button></p>`
-                  : formError
-                    ? html`<p class="aster-grid-row-note aster-error" role="alert">${formError}</p>`
-                    : nothing}
+                  : edit && this.#failed(edit)
+                    ? this.#outcomeNote(edit, columns, rowMode ? undefined : editing!.field)
+                    : formError
+                      ? html`<p class="aster-grid-row-note aster-error" role="alert">${formError}</p>`
+                      : nothing}
                 ${[...shared].map(([reason, id]) => html`<p class="aster-grid-row-note aster-hint" id=${id}>${reason}</p>`)}
               </div>`;
             },
-          )}
-          <div class="aster-grid-spacer" ${styles({ height: `${bottom}px` })}></div>
+          ))}
+          <div class="aster-grid-spacer" ${styles({ height: `${holding ? held!.bottom : bottom}px` })}></div>
         </div>
         ${this.#contentState(layout, count)}
       </div>
@@ -2251,7 +2385,14 @@ export class Grid extends AsterElement {
       this.#shownColumn = column;
       this.#scrollColumn(scroll, column, "nearest");
     }
+    const holding = this.#holding;
+    for (const row of this.querySelectorAll<HTMLElement>(".aster-grid-table > .aster-grid-row")) if (row.inert !== holding) row.inert = holding;
+    if (this.#toTopPending && !holding) {
+      this.#toTopPending = false;
+      scroll.scrollTop = 0;
+    }
     const rows = [...this.querySelectorAll<HTMLElement>(".aster-grid-row[data-key]")];
+    const added = rows.filter((row) => !this.#observedRows.has(row));
     const shown = new Set(rows);
     for (const row of this.#observedRows) {
       if (shown.has(row)) continue;
@@ -2264,7 +2405,7 @@ export class Grid extends AsterElement {
       this.#observedRows.add(row);
     }
     // Heights replaced estimates above the viewport: keep the same row at the same place.
-    const anchor = this.#anchor;
+    const anchor = holding ? undefined : this.#anchor;
     if (anchor) {
       this.#anchor = undefined;
       const want = this.#heights.offset(anchor.index) + anchor.delta;
@@ -2276,9 +2417,9 @@ export class Grid extends AsterElement {
     const revealKey = reveal === undefined ? undefined : this.#heights.keyAt(reveal);
     // Settled once the row is drawn at a height measured before this pass, so its place no longer moves.
     const settled = revealKey !== undefined && this.#heights.has(revealKey) && rows.some((r) => r.dataset.key === revealKey);
-    const fresh = rows.filter((r) => !this.#heights.has(r.dataset.key!));
+    const fresh = holding ? [] : rows.filter((r) => !this.#heights.has(r.dataset.key!));
     if (fresh.length > 0) this.#measured(fresh.map((r) => [r, r.getBoundingClientRect().height]));
-    if (reveal !== undefined) {
+    if (reveal !== undefined && !holding) {
       // Keep the keyboard's row in view rather than the row that was at the top.
       this.#anchor = undefined;
       this.#revealRow(reveal, true);
@@ -2302,6 +2443,7 @@ export class Grid extends AsterElement {
       }
     }
     if (focusBefore && !focusBefore.isConnected && document.activeElement === document.body) this.focus({ preventScroll: true });
+    this.#playIntent(scroll, added);
   }
 
   // ── toolbar and panels ──
@@ -2454,6 +2596,7 @@ export class Grid extends AsterElement {
       ${this.#grouping?.root.error.value !== undefined ? html`<span class="aster-grid-note aster-error" role="status">${this.#text("groupsFailed")}</span>
         <button type="button" class="aster-grid-tool" @click=${() => { this.focus({ preventScroll: true }); void this.#grouping?.retry(); }}>${this.#text("retryGroups")}</button>` : nothing}
       ${this.#refused.value ? html`<span class="aster-grid-note aster-grid-refused">${this.#refused.value}</span>` : nothing}
+      ${this.#unseenFailure()}
       ${this.#tree?.searching.value
         ? html`<span class="aster-grid-note" role="status">${this.#text("treeSearching")}</span>`
         : this.#tree?.tooBroad.value
@@ -2917,7 +3060,7 @@ export class Grid extends AsterElement {
                 if (open) return close(false);
                 this.#filterCalendarField.value = column.field;
                 const shown = current && "value" in current && typeof current.value === "string" ? current.value : undefined;
-                this.#filterCalendar.show(/\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? shown, today());
+                this.#filterCalendar.show(/\d{4}-\d{2}-\d{2}/.exec(text)?.[0] ?? shown, today(this.#ctx.peek() ?? scopeOf(this)?.ctx));
                 closeOutside(this.#filterCalendar, this);
               }}>
               <svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg>
@@ -2932,7 +3075,7 @@ export class Grid extends AsterElement {
             id: dialog,
             anchor,
             value: undefined,
-            today: today(),
+            today: today(this.#ctx.peek() ?? scopeOf(this)?.ctx),
             label: this.#text("chooseFilterDate", { field: title }),
             choose: (d) => {
               close(true);
@@ -3439,6 +3582,7 @@ export class Grid extends AsterElement {
   }
 
   #commitView(view: GridView): void {
+    this.#intendView(view);
     const beforeGroups = this.#groupedFields(this.#view.peek());
     const afterGroups = this.#groupedFields(view);
     const focused = this.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>(".aster-grid-group-tools") : null;
@@ -3532,8 +3676,8 @@ export class Grid extends AsterElement {
     untracked(() => {
       if (this.#lastQuery !== undefined && this.#lastQuery !== key) {
         this.#page.value = 0;
-        const scroll = this.querySelector<HTMLElement>(".aster-grid-scroll");
-        if (scroll) scroll.scrollTop = 0;
+        // The rows on screen stay where they are until the new ones replace them.
+        this.#toTopPending = true;
         this.#top.value = 0;
         this.#reveal = undefined;
         // A sort or filter made from the header or filter row keeps the active cell there.
@@ -3545,6 +3689,50 @@ export class Grid extends AsterElement {
   }
 
   #lastQuery: string | undefined;
+
+  /** Remembers the rows being shown, to hold while the next query loads. */
+  #hold<T>(collection: unknown, top: number, bottom: number, countText: string | undefined, rowCount: number, rows: T): T {
+    this.#held = collection ? { collection, top, bottom, countText, rowCount, rows } : undefined;
+    return rows;
+  }
+
+  /** A view that changes what the rows are, or their order, is a deliberate change to them. */
+  #intendView(view: GridView | undefined): void {
+    const rows = (v: GridView | undefined) => JSON.stringify([v?.sort, v?.groupBy, v?.filters, v?.criteria]);
+    if (this.#view.peek() && rows(view) !== rows(this.#view.peek())) this.#intend(true);
+  }
+
+  /** Records where the rows are now, for the change about to be made; see `#intent`. */
+  #intend(query: boolean, group?: { readonly id: string; readonly rows: number }): void {
+    this.#drop();
+    const scroll = this.querySelector<HTMLElement>(".aster-grid-scroll");
+    if (!scroll || (this.#tree && query) || motionAt(this, "reorder") === "off") return;
+    const table = scroll.querySelector<HTMLElement>(".aster-grid-table")!;
+    const first = measureKeys(table, scroll.getBoundingClientRect(), ROW_MARGIN);
+    // A sort or grouping that replaces the rows crossfades from a picture of them.
+    const still = query ? stillRows(table) : undefined;
+    this.#intent = { first, query, still, group, timer: setTimeout(() => this.#drop(), DELIBERATE_LIMIT_MS) };
+  }
+
+  #drop(): void {
+    clearTimeout(this.#intent?.timer);
+    this.#intent = undefined;
+  }
+
+  /** Plays the change `#intent` recorded, once the rows it produced are on screen. */
+  #playIntent(scroll: HTMLElement, added: readonly HTMLElement[]): void {
+    const intent = this.#intent;
+    if (!intent) {
+      if (added.length && this.#revealing && motionAt(this, "reorder") === "on") fadeIn(this, added);
+      return;
+    }
+    if (intent.query && (this.#holding || this.#rootState()?.status.peek() === "loading")) return;
+    // A group or node whose rows load before they take any room plays when they arrive.
+    if (intent.group && (this.#grouping ?? this.#tree)?.rows.peek().length === intent.group.rows) return;
+    this.#drop();
+    // A few nearby rows slide; a wholesale sort or regrouping, whose paths would cross, crossfades.
+    playKeys(this, scroll.querySelector(".aster-grid-table")!, intent.first, scroll.getBoundingClientRect(), ROW_MARGIN, { crossing: CROSSING, still: intent.still });
+  }
 
   /**
    * Loads the pages the viewport shows, once scrolling pauses: of the
@@ -3773,7 +3961,27 @@ export class Grid extends AsterElement {
       const target = (rows[index] as GroupingHeader).path;
       if (parent && JSON.stringify(parent.slice(0, target.length)) === JSON.stringify(target)) this.#activate(index, 0);
     }
-    void grouping.toggle(id).catch(() => {});
+    this.#toggleOpen(grouping, id);
+  }
+
+  /**
+   * Starts revealing group `id` as it opens, or ends the reveal when it
+   * runs out, its group closes or another opens. For 400 ms, with or without
+   * motion, the group shows no placeholders: rows that arrive by then fill
+   * blank space instead of replacing a flash of placeholders.
+   */
+  /** Opens or closes group or tree node `id`, recording the rows to slide and starting or ending its reveal. */
+  #toggleOpen(rows: Tree | Grouping, id: string): void {
+    this.#intend(false, { id, rows: rows.rows.peek().length });
+    if (!rows.open.peek().has(id)) this.#revealGroup(id);
+    else if (this.#revealing?.[0] === id) this.#revealGroup();
+    void rows.toggle(id).catch(() => {});
+  }
+
+  #revealGroup(id?: string): void {
+    clearTimeout(this.#revealing?.[1]);
+    this.#revealing = id ? [id, setTimeout(() => this.#revealGroup(), DELIBERATE_LIMIT_MS)] : undefined;
+    this.querySelector(".aster-grid-scroll")?.toggleAttribute("data-revealing", !!id);
   }
 
   #reorderGroup(field: string, step: -1 | 1): void {
@@ -4152,6 +4360,7 @@ export class Grid extends AsterElement {
     const touch = holds(e);
     const title = this.#treeMoveTitle(tree, key);
     let label: HTMLElement | undefined;
+    let preview: DragPreview | undefined;
     let guide: HTMLElement | undefined;
     let indent = 0;
     let over: TreeDropTarget | undefined;
@@ -4161,12 +4370,11 @@ export class Grid extends AsterElement {
     };
     pressDrag(e, { distance: 6, escape: true, capture: scroll, scroller: () => scroll, inset: () => this.querySelector<HTMLElement>(".aster-grid-headgroup")?.offsetHeight ?? 0 }, {
       lift: () => {
+        preview = dragPreview(row, row.parentElement!, e.clientY, touch);
         label = document.createElement("div");
         label.className = "aster-grid-drag";
         label.textContent = title;
-        label.setAttribute("aria-hidden", "true");
-        label.toggleAttribute("data-touch", touch);
-        this.append(label);
+        preview.frame.append(label);
         if (handle && outdentParents.length) {
           guide = document.createElement("span");
           guide.className = "aster-grid-level-guide";
@@ -4175,7 +4383,7 @@ export class Grid extends AsterElement {
           indent = guide.getBoundingClientRect().width;
         }
         this.toggleAttribute("data-dragging", true);
-        if (touch) this.#lifted.value = key;
+        this.#lifted.value = key;
         const canDropAtTop = capabilities.reparent && treeParent(tree, key) !== undefined;
         this.toggleAttribute("data-top-level-drop", canDropAtTop);
         announce(this.#text(!capabilities.reorder
@@ -4183,8 +4391,7 @@ export class Grid extends AsterElement {
           : !capabilities.reparent ? "treePickedUpReorder" : "treePickedUpBoth", { field: title }));
       },
       move: (x, y) => {
-        // Above a finger, where it can be seen (below it near the top); beside a mouse pointer.
-        label!.style.translate = touch ? `${x - 24}px ${y < 72 ? y + 32 : y - 64}px` : `${x + 12}px ${y + 8}px`;
+        preview!.move(y);
         clearDrop();
         over = this.#treeDropTarget(tree, key, x, y);
         if (handle && over?.el === row) {
@@ -4200,11 +4407,19 @@ export class Grid extends AsterElement {
           (over.move.kind === "reparent" && over.move.toParent === over.move.fromParent)) {
           over = undefined;
           if (label!.textContent !== title) label!.textContent = title;
+          preview!.frame.removeAttribute("data-level");
           return;
         }
         const reason = this.#treeMoveRefusal(tree, over.move);
         const description = reason ?? this.#treeDropLabel(tree, over.move);
         if (label!.textContent !== description) label!.textContent = description;
+        // The picture takes the indent the row would have where it lands; a refused target keeps its own.
+        if (reason === undefined) {
+          preview!.frame.style.setProperty("--drop-level", String(treeChildLevel(tree, over.move.kind === "reorder" ? over.move.parent : over.move.toParent)));
+          preview!.frame.setAttribute("data-level", "");
+        } else {
+          preview!.frame.removeAttribute("data-level");
+        }
         over.el.setAttribute("data-drop", reason === undefined ? "ok" : "refused");
         if (over.move.kind === "reorder") over.el.setAttribute("data-drop-position", over.move.position);
       },
@@ -4212,12 +4427,16 @@ export class Grid extends AsterElement {
         this.toggleAttribute("data-dragging", false);
         this.removeAttribute("data-top-level-drop");
         this.#treeDragEnd = performance.now();
-        this.#lifted.value = undefined;
-        label?.remove();
         clearDrop();
         guide?.remove();
-        if (drop && over) void this.#applyTreeMove(tree, over.move);
-        else announce(this.#text("dragNotMoved", { field: title }));
+        // A dropped row's picture stays where it was let go until the move is saved and shown.
+        const done = () => {
+          this.#lifted.value = undefined;
+          preview!.frame.remove();
+        };
+        if (drop && over) return void this.#applyTreeMove(tree, over.move).finally(done);
+        done();
+        announce(this.#text("dragNotMoved", { field: title }));
       },
     });
   }
@@ -4370,12 +4589,16 @@ export class Grid extends AsterElement {
         if (JSON.stringify(value) !== JSON.stringify(baseline[field])) changes[field] = value;
       }
       if (!this.emit("edit-save", { key: editing.key, changes }, { cancelable: true })) return false;
-      const saved = await editing.edit.save();
+      const saving = this.#saving = { key: editing.key, keys: this.#grouping ? undefined : this.#collection?.keys.peek() };
+      // A failure that isn't the server's answer (the network, a handler) is reported the same way.
+      const saved = await editing.edit.save().catch(() => undefined).finally(() => { if (this.#saving === saving) this.#saving = undefined; });
       if (!saved) {
+        const outcome = editing.edit.outcome.peek();
         this.emit("edit-error", {
           key: editing.key,
           error: editing.edit.formError.peek() ?? GRID_TEXT.text(this, "rowNotSaved"),
           errors: editing.edit.errors.peek(),
+          ...(outcome ? { outcome } : {}),
         }, { cancelable: false });
         requestAnimationFrame(() => this.querySelector<HTMLElement>(`.aster-grid-row[data-editing] [aria-invalid="true"]`)?.focus());
         return false;
@@ -4605,7 +4828,7 @@ export class Grid extends AsterElement {
             @pointerdown=${(e: PointerEvent) => e.stopPropagation()}
             @click=${(e: MouseEvent) => {
               e.stopPropagation();
-              void this.#tree?.toggle(node.key!);
+              if (this.#tree) this.#toggleOpen(this.#tree, node.key!);
             }}><svg viewBox="0 0 10 10" data-mirror><path d="M3.5 2 6.5 5l-3 3"/></svg></button>`
         : html`<span class="aster-grid-opener" aria-hidden="true"></span>`
       : nothing}
@@ -4674,11 +4897,11 @@ export class Grid extends AsterElement {
     e.preventDefault();
     if (step(e) === 1) {
       if (node.folder === false) return true;
-      if (!node.open) void tree.expand(item.key);
-      else this.#activate(row + 1, 0);
+      if (node.open) this.#activate(row + 1, 0);
+      else this.#toggleOpen(tree, item.key);
       return true;
     }
-    if (node.open) tree.collapse(item.key);
+    if (node.open) this.#toggleOpen(tree, item.key);
     else if (node.parent !== undefined) {
       const at = untracked(() => tree.rows.value).findIndex((r) => r.key === node.parent);
       if (at >= 0) this.#activate(at, 0);

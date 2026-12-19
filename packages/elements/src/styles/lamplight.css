@@ -1,3 +1,5 @@
+/* The layer order every Aster sheet restates, so whichever loads first fixes it. */
+@layer aster.identity, aster.base, aster.elements, app;
 /* Lamplight: one warm lamp at the upper left, cool shadows (x = y / 2),
    stone paper with grain, ink rules, serif ledger figures, and one green
    ink that acts. Dark is the lamp dimmed, not a grey theme.
@@ -65,6 +67,7 @@
     --aster-t-ink: 160ms;
     --aster-t-micro: 120ms;
     --aster-t-caret: 180ms;
+    --aster-t-flash: 1.2s;
     --aster-t-scheme: 420ms;
 
     --aster-toast-bg: var(--aster-text);

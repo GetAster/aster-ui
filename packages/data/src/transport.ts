@@ -38,11 +38,17 @@ export type NetworkFailure = "unreachable" | "timeout";
  */
 export class NetworkError extends Error {
   readonly reason: NetworkFailure;
+  /**
+   * Whether the request may have reached the service. `false` only when the
+   * transport knows nothing left, so a write certainly didn't happen.
+   */
+  readonly sent: boolean;
 
-  constructor(reason: NetworkFailure, message?: string, cause?: unknown) {
+  constructor(reason: NetworkFailure, message?: string, cause?: unknown, sent = true) {
     super(message ?? (reason === "timeout" ? "The request timed out" : "The service could not be reached"), { cause });
     this.name = "NetworkError";
     this.reason = reason;
+    this.sent = sent;
   }
 }
 
@@ -54,6 +60,8 @@ export interface FetchTransportOptions {
 /**
  * A transport over `fetch` to `serviceRoot`, with or without a trailing slash.
  * A failed `fetch` becomes a `NetworkError`; an abort through a signal stays an abort.
+ * A failure is `sent: false` only when the browser reported itself offline
+ * before the request: a dropped connection can't be told from one that was never made.
  */
 export function fetchTransport(serviceRoot: string, init?: RequestInit, options: FetchTransportOptions = {}): Transport & { readonly serviceRoot: string } {
   const root = serviceRoot.replace(/\/+$/, "");
@@ -67,6 +75,8 @@ export function fetchTransport(serviceRoot: string, init?: RequestInit, options:
     const signals = timer ? [...callers, timer] : callers;
     if (signals.length) init2.signal = signals.length === 1 ? signals[0]! : AbortSignal.any(signals);
     if (request.body !== undefined) init2.body = request.body;
+    // A browser that knows it is offline fails the fetch without sending; any other failure may come after the request left.
+    const offline = typeof navigator !== "undefined" && navigator.onLine === false;
     try {
       const res = await fetch(`${root}/${request.url}`, init2);
       const headers: Record<string, string> = {};
@@ -78,7 +88,7 @@ export function fetchTransport(serviceRoot: string, init?: RequestInit, options:
       if (callers.some((s) => s.aborted)) throw e;
       if (timer?.aborted) throw new NetworkError("timeout", undefined, e);
       if (e instanceof Error && e.name === "AbortError") throw e;
-      throw new NetworkError("unreachable", undefined, e);
+      throw new NetworkError("unreachable", undefined, e, !offline);
     }
   };
   // The root the links of its own service may name.

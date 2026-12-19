@@ -72,9 +72,12 @@ Int64 compare exactly, timestamps by instant, GUIDs without regard to case.
 
 A comparison on a date field may take a [[object:RelativeDate]] as its value
 instead of a literal. It stays symbolic in the query and is resolved when the
-query runs: a [[class:Collection]] resolves it at each fetch and each local
-placement against its context's clock ([[attr:DataContext.now]]), and a page
-rule when it is evaluated. So `{ op: "ge", field: "due", value: { relative:
+query runs: a [[class:Collection]] resolves it once when its query is set,
+refreshed or reloaded, against its context's clock ([[attr:DataContext.now]]),
+and uses that value for every page and local placement until the next; a page
+rule resolves it when it is evaluated and again when the day changes
+([[attr:DataContext.dayChanged]]). Days are counted in the context's
+[[attr:DataContext.dayZone]], UTC unless the application chooses a zone. So `{ op: "ge", field: "due", value: { relative:
 "today", startOf: "week" } }` is still "this week" next week. A relative date
 that reaches [[staticMethod:toFilter]] or [[staticMethod:matches]] unresolved
 throws; call [[staticMethod:resolveRelative]] first.
@@ -249,11 +252,26 @@ A date computed when a query runs, written as data. Plain; every member except
 `relative` is optional.
 
 How it resolves ([[staticMethod:resolveRelative]]): start from the current
-instant (`now`) or from UTC midnight of today (`today`); if `startOf` is
+instant (`now`) or from the start of today (`today`); if `startOf` is
 given, move back to the Monday of that week or the first of that month
-(at midnight); add `months` (landing on the same day of the month, or its last
+(at its start); add `months` (landing on the same day of the month, or its last
 day when that is shorter, so 31 January plus one month is 28 February); then add
-`days` and `weeks`. All of it in UTC.
+`days` and `weeks`. Days, weeks and months are calendar ones in the day zone
+([[attr:DataContext.dayZone]], UTC by default). The week starts on Monday
+whatever the display locale, so a locale change never changes a saved query.
+
+- A day starts at its first instant in the zone: midnight, or the first moment
+  that exists where the clocks skip midnight, or the first midnight where they
+  repeat it.
+- `now` moved by days, weeks or months keeps its wall-clock time in the zone. A
+  time that happens twice that day (clocks going back) is its earlier
+  occurrence; a time that doesn't exist (clocks going forward) moves later by
+  the gap, so 01:30 on a day London skips from 01:00 to 02:00 is 02:30.
+- `{ relative: "today", days: -1 }` is the start of yesterday and
+  `{ relative: "now", days: -1 }` is this time yesterday, in every zone. In UTC
+  a calendar day is always 24 hours; in a zone with daylight saving, the span
+  across a change is 23 or 25 hours. There is no unit for an exact number of
+  hours.
 
 The result is a date (`2026-10-18`) for an `Edm.Date` field and a timestamp
 (`2026-10-18T00:00:00Z`) for an `Edm.DateTimeOffset` field. Any other field
@@ -267,12 +285,15 @@ type throws a [[class:CriteriaError]].
 { relative: "today", startOf: "week", days: 6 }               // 2026-10-18T00:00:00Z
 { relative: "today", startOf: "month", months: 1 }            // 2026-11-01T00:00:00Z
 { relative: "today", weeks: -2 }                              // 2026-10-01T00:00:00Z
+
+// The same clock, with dayZone "America/Los_Angeles" (UTC−7 that day):
+{ relative: "today" }                                         // 2026-10-15T07:00:00Z
 ```
 
 ## attr:RelativeDate.relative
 
-`"today"` starts from UTC midnight of the current day, `"now"` from the
-current instant. For a `Date` field the two give the same date. With
+`"today"` starts from the start of the current day in the day zone, `"now"`
+from the current instant. For a `Date` field the two give the same date. With
 `startOf`, both end at midnight.
 
 ## attr:RelativeDate.days
@@ -325,6 +346,8 @@ gives `false`. It reads the tree only.
   function from a navigation name and the type it leaves from to the related
   [[object:EntityType]]. It is called at every lambda, with the inner lambda's
   own type, so lambdas nest to any depth.
+- `zone`: optional; where days are counted, `"UTC"` by default. Pass the
+  context's [[attr:DataContext.dayZone]] so the result agrees with its views.
 
 Returns a copy with each relative date replaced by its value at `now`, or the
 same object when there is none. It doesn't modify its argument. Throws a

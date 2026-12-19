@@ -20,6 +20,8 @@ export function inputView(p: {
   readonly invalid?: boolean;
   readonly describedBy?: string;
   readonly rows?: number;
+  /** Native form participation, for a field with no edit model: the input's own `name`, `required` and `maxlength`. */
+  readonly form?: { readonly name: string; readonly required: boolean; readonly maxLength: number | undefined };
   readonly actions?: readonly TemplateResult[];
   readonly preserveDraft?: boolean;
   readonly combobox?: {
@@ -34,11 +36,13 @@ export function inputView(p: {
       aria-label=${p.label ?? nothing} placeholder=${p.placeholder || nothing} ?readonly=${p.readOnly} ?disabled=${p.disabled}
       aria-required=${p.required ? "true" : nothing} aria-invalid=${p.invalid ? "true" : nothing}
       aria-describedby=${p.describedBy ?? nothing} autocomplete=${p.autocomplete ?? nothing}
+      name=${p.form?.name || nothing} ?required=${p.form?.required} maxlength=${p.form?.maxLength ?? nothing}
       @input=${(e: InputEvent) => p.input((e.target as HTMLTextAreaElement).value, e)}></textarea>`
       : html`<input id=${p.id ?? nothing} type=${p.type ?? "text"} inputmode=${p.keyboard || nothing} dir=${p.direction ?? nothing} .value=${live(p.value)}
         aria-label=${p.label ?? nothing} placeholder=${p.placeholder || nothing} ?readonly=${p.readOnly} ?disabled=${p.disabled}
         aria-required=${p.required ? "true" : nothing} aria-invalid=${p.invalid ? "true" : nothing}
         aria-describedby=${p.describedBy ?? nothing} autocomplete=${p.autocomplete ?? "off"} ?data-op-ignore=${(p.autocomplete ?? "off").toLowerCase() === "off"} spellcheck="false"
+        name=${p.form?.name || nothing} ?required=${p.form?.required} maxlength=${p.form?.maxLength ?? nothing}
         @focus=${(e: FocusEvent) => p.readOnly && (e.target as HTMLInputElement).select()}
         role=${combo ? "combobox" : nothing} ?data-text-suggestions=${combo !== undefined} aria-expanded=${combo?.open ?? nothing}
         aria-controls=${combo?.listId ?? nothing} aria-autocomplete=${combo ? "list" : nothing}

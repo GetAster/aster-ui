@@ -251,9 +251,29 @@ message under a name that isn't a field; it's kept here too, and makes
 ## attr:EditModel.formError
 
 A signal of the message for a failure that isn't about one field: the
-server's message for a refused save with no field errors, or "This record
+server's message for a refused save with no field errors, a message aimed at
+nothing or at a field the person can't change here, or "This record
 has been deleted, so these changes can't be saved." `undefined` otherwise.
 Cleared when a save starts and on `accept()`.
+
+## attr:EditModel.outcome
+
+A signal of what the last [[method:EditModel.save]] that didn't simply succeed
+reported, as a [[object:WriteOutcome]]: whether the write took effect, the
+kind of failure, whether sending again is safe, the service's reference, and
+every message. It is set for refusals, for failures `save()` rethrows (a
+lost network, say), and for a save that was accepted but couldn't be read
+back. `undefined` after a plain success; cleared when a save starts.
+
+The model decides nothing about wording from it. An element uses it to say
+whether the details were kept, to offer a retry only when one is safe, and to
+show the reference.
+
+```ts
+await edit.save().catch(() => undefined);
+const o = edit.outcome.value;
+if (o?.applied === "unknown") showNote("We couldn’t confirm whether your changes were saved. Check before trying again.", o.reference);
+```
 
 ## attr:EditModel.recordErrors
 
@@ -677,11 +697,15 @@ In order:
 4. Sends a POST of the values for a new record, or a PATCH of the changed
    fields with the baseline's ETag (`If-Match`). `busy` is true meanwhile.
 5. On a 412 the context reloads the record. If that reload took the other
-   change in silently, the values are validated and sent once more; if it
-   raised a conflict, `conflict` says so.
+   change in silently, the fields and values submitted by this save are
+   validated against the reloaded record and sent once more with its new ETag.
+   Nothing typed since the save began is sent, and the other change is not
+   sent back. If the submitted values no longer validate, nothing is sent and
+   `errors` says why; if the reload raised a conflict, `conflict` says so.
 6. On success the saved record becomes the baseline, the new key (for a
    create) is set, and forced pending and errors are cleared. Values typed
-   while the save was in flight stay on top and remain pending. If the
+   while the save was in flight, including a newer value for a field that was
+   saved, stay on top and remain pending, and keep their errors. If the
    service accepted the write but the record could not be read back and its
    new version is unknown, the save still resolves to a `Saved`, built from
    the values sent, with `formError` saying the latest version couldn't be
@@ -689,12 +713,19 @@ In order:
    is sent: it resolves to `undefined`, `formError` says the version couldn't
    be confirmed, and the changes stay pending. When the service holds other
    values for fields being saved, `conflict` is raised and nothing is sent.
-7. On an `ODataError`, the server's field errors go to `errors`. An error
-   whose target is no property of the record, such as a header, goes to
-   `formError`, as does anything else a conflict or deletion doesn't explain.
+7. On an `ODataError`, an error aimed at a field the person can change here
+   goes to `errors`. One aimed at nothing, at no property of the record (a
+   header, say), or at a field that is computed, a key, read-only, hidden or
+   not shown goes to `formError`, as does anything else a conflict or deletion
+   doesn't explain. No message is dropped.
+8. When the write took effect but the answer can't be used (a 2xx whose body
+   can't be read, or a create whose record can't be located), it resolves to
+   `undefined` with `formError` saying it was saved, so it is not sent again.
+   For a create, every later `save()` resolves to `undefined` without
+   sending: the record exists, and the model can't tell which it is.
 
-Errors other than `ODataError` (a transport failure that isn't an OData
-response, a bug) are rethrown. The store changes only after the server
+Every failure sets [[attr:EditModel.outcome]]. Errors other than `ODataError`
+(a transport failure that isn't an OData response, a bug) are still rethrown. The store changes only after the server
 accepts the write, and the model ignores the store's echo of its own save.
 
 ```ts
@@ -739,6 +770,96 @@ Plain, read-only, `undefined` for a new record or a set without optimistic
 concurrency. It moves with the baseline: after a save, `accept(saved)`,
 `rebase()`, `discard()`, or an external change taken in. A save sends it as
 `If-Match`.
+
+## staticMethod:runWrites
+
+`runWrites(steps)` runs writes in order, as one action made of several (save
+a deployment, then raise the request), and stops at the first that fails.
+Resolves to a [[object:WriteRun]]; it never rejects, since a failure is in its
+step. Writes before the failure took effect, so sending the sequence again
+must start after them unless they are idempotent. Writes after it are
+`not-run`, with an outcome that is not applied and safe to send.
+
+```ts
+const run = await runWrites([
+  { write: () => ctx.action("Deployments", "Portal.save", params), type: deployments.type, aliases: { architecture: "dep_architecture" }, record: "deployment" },
+  { write: () => request.save(), edit: request },
+]);
+if (!run.ok) show(run.steps[run.failedAt!]);
+```
+
+## object:WriteStep
+
+- `write`: sends the write; a rejection is its failure.
+- `edit`: the [[class:EditModel]] or [[class:RecordEdit]] the write saves
+  through. A save that resolves to `undefined` (or `{ ok: false }`) failed
+  when the edit reports an outcome, errors or a conflict, and sent nothing
+  otherwise; its outcome is the edit's. When the edit is still saving from
+  an earlier call, the step fails with an `"unknown"` outcome and the steps
+  after it don't run.
+- `type`: the entity type a thrown failure's targets name, when there is no
+  `edit`.
+- `aliases`: target names the write uses for the form's fields, by target,
+  such as an action parameter called differently. A problem's `field` is the
+  aliased name; its `target` stays as the server sent it.
+- `record`: what the write changes, in the person's words, for messages.
+
+## type:WriteStepResult
+
+`state` is `"done"` (with the write's `value`), `"failed"` (with its
+[[object:WriteOutcome]], the `error` it raised when it raised one, and its
+`aliases`) or `"not-run"` (with an outcome that is not applied). `record` is
+carried from the step.
+
+## object:WriteRun
+
+- `ok`: every write was done.
+- `steps`: a [[type:WriteStepResult]] per step, in order.
+- `failedAt`: the index of the failed step, when one failed.
+
+## object:WriteOutcome
+
+What a failed or uncertain write reports ([[attr:EditModel.outcome]]). Plain
+data; no wording.
+
+- `applied`: `"yes"` for a 2xx other than 202; `"no"` when the service marked the
+  error `@AsterData.NotApplied`, answered 401 (HTTP says a 401 request was not
+  applied, including through [[class:Authentication]] when every attempt was
+  refused with 401), or the request was never sent; `"unknown"` otherwise. A
+  202 Accepted is work the service queued and may still fail, so it is
+  `"unknown"`. No other status or code is taken as "not applied". After a
+  write that may have taken effect, a retry that is refused leaves the
+  outcome `"unknown"` until a save succeeds: the refusal says nothing about
+  the earlier write. Nothing is resent automatically.
+- `category`: `"input"` (400, 409, 422), `"conflict"` (412, 428),
+  `"gone"` (404, 410), `"signed-out"` (401), `"forbidden"` (403),
+  `"limit"` (413, 429, 507), `"unavailable"` (503, 504, a request never
+  sent), `"dependency"` (502, or a 503 coded `Dependency…`), `"server"`
+  (500, an unreadable answer) or `"unknown"` (no answer after sending, or
+  a 202).
+- `retry`: when sending again can't duplicate or repeat an effect.
+  `"check-first"` whenever `applied` is `"unknown"`; `"no"` when it is
+  `"yes"`; otherwise `"after-fix"`, `"after-sign-in"`, `"later"`, `"safe"` or
+  `"no"` by category.
+- `reference`, `status`, `code`: from the answer, when there was one.
+- `problems`: every message, each once, as [[object:Problem]].
+
+## object:Problem
+
+One message of a failed write.
+
+- `message`: the server's text, or the client's when no answer came.
+- `code`, `params`: the detail's, for message catalogs.
+- `target`: the server's target, verbatim.
+- `field`: the field the target names on the record.
+- `reach` ([[type:ProblemReach]]): `"editable"` (a field the person can
+  change here, or a relationship), `"read-only"`, `"computed"`, `"key"`,
+  `"not-a-property"` or `"none"` (no target).
+
+## type:ProblemReach
+
+`"editable" | "read-only" | "computed" | "key" | "not-a-property" | "none"`;
+see [[object:Problem]].
 
 ## object:Conflict
 
@@ -1027,17 +1148,24 @@ Resolves to a [[object:ListSaveResult]]. Each write is its own request, in
 this order:
 
 1. Each row marked for deletion is deleted with its ETag. A refusal leaves it
-   marked with `removeError` "Couldn’t delete it: <the server's message>".
+   marked, with its [[attr:ListRow.removeOutcome]] and `removeError`.
 2. Each changed existing row's `edit.save()` runs; a refusal leaves its
    errors, conflict or form error on that row's model.
 3. Each new row is created in the order added, its links filled from rows
    created before it. A created row leaves the new rows; it reappears as an
-   existing row, with the same edit model, when the collection places it.
+   existing row, with the same edit model, when the collection places it. A
+   link fills from a row created in this save or an earlier one. A new row
+   linked to a row with no key (it failed, was removed, or was created where
+   it can't be located) is not sent, since it would be created unlinked; it
+   is in `failed`, with an outcome that is not applied.
 
-A failed write doesn't stop the others. On a replay, or while a save is
+A refused write doesn't stop the others. On a replay, or while a save is
 running, it resolves at once to empty lists. A failure that isn't an
-`ODataError` rejects and stops the remaining writes; that includes a pending
-deletion of a row no longer in the store. `busy` is true meanwhile.
+`ODataError` (a lost network, a pending deletion of a row no longer in the
+store) rejects and stops the remaining writes, unless
+[[attr:ListEditOptions.continueAfterFailure]] is set: then the row is in
+`failed` with its outcome and the other rows still go. `busy` is true
+meanwhile.
 
 ```ts
 const { saved, failed } = await tasks.save();
@@ -1153,6 +1281,14 @@ new ListEdit(ctx, fields, {
 });
 ```
 
+## attr:ListEditOptions.continueAfterFailure
+
+Whether [[method:ListEdit.save]] goes on with the other rows after a write
+that failed without the service refusing it, such as a lost network, rather
+than rejecting. The row stays pending, with its outcome in
+[[attr:ListSaveResult.outcomes]]. Set it only when the rows are independent
+writes. A refusal never stops the others either way. Default `false`.
+
 ## attr:ListEditOptions.scope
 
 The [[class:PageScope]] that [[attr:ListEditOptions.fieldRules]] read beyond
@@ -1190,8 +1326,15 @@ The row stays in `rows`, and an element shows it struck through with Undo
 
 ## attr:ListRow.removeError
 
-The message from the last `save()` that couldn't delete this row, absent
-otherwise. Cleared by `restore`.
+"Couldn’t delete it: " and the server's message, from the last `save()` that
+couldn't delete this row; absent otherwise. Cleared by `restore`. The server's
+text may not be written for people: [[class:ListEditor]] and
+[[class:RuleEditor]] word [[attr:ListRow.removeOutcome]] instead.
+
+## attr:ListRow.removeOutcome
+
+The [[object:WriteOutcome]] of the last `save()` that couldn't delete this row;
+absent otherwise. Cleared by `restore`.
 
 ## attr:ListRow.links
 
@@ -1210,6 +1353,12 @@ creations. Each create holds what was sent, not the server-assigned key.
 
 Row ids. A failed deletion keeps its old id; a failed new row keeps its
 `new:<n>` id.
+
+## attr:ListSaveResult.outcomes
+
+A map from a row id in `failed` to its [[object:WriteOutcome]], for every row
+whose failure says more than validation errors: a refusal, a write whose
+outcome is unknown, or a row not sent.
 
 ## class:RecordEdit
 
@@ -1392,9 +1541,17 @@ anything else in [[attr:RecordEdit.failure]]. Errors other than `ODataError` are
 
 ## attr:RecordEdit.failure
 
-A signal of the last save's message when the server refused it and no
-detail named a field or row (including a conflict); `undefined` otherwise.
-Cleared when the next save starts.
+A signal of the last save's message when the server refused it: every
+detail that names no field or row it can place, or else, when no detail was
+placed, the error's own message (including a conflict); `undefined`
+otherwise. Cleared when the next save starts.
+
+## attr:RecordEdit.outcome
+
+A signal of what the last save that didn't simply succeed reported, as a
+[[object:WriteOutcome]], like [[attr:EditModel.outcome]] for a lone edit.
+Set before a failure other than an `ODataError` is rethrown. Cleared when the
+next save starts.
 
 ## method:RecordEdit.revert
 

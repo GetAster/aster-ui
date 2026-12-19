@@ -156,7 +156,7 @@ export function echartsAdapter(options: EChartsAdapterOptions): ComponentAdapter
       };
       init(environment);
       let previous: ComponentEnvironment | undefined;
-      let previousMotion: boolean | undefined;
+      let previousMotion: "on" | "off" | undefined;
       return {
         update(current) {
           // Read data while hidden too, so showing the component uses the latest state.
@@ -183,15 +183,15 @@ export function echartsAdapter(options: EChartsAdapterOptions): ComponentAdapter
             ...option,
             // HTML tooltips would escape the host's presentation-only subtree.
             tooltip: { show: false },
-            animation: !current.reducedMotion && option.animation !== false,
-            ...(current.reducedMotion ? {
+            animation: current.motion === "on" && option.animation !== false,
+            ...(current.motion === "off" ? {
               animationDuration: 0, animationDurationUpdate: 0,
               series: (Array.isArray(option.series) ? option.series : option.series ? [option.series] : []).map((series: Record<string, unknown>) => ({ ...series, animation: false, animationDuration: 0, animationDurationUpdate: 0, universalTransition: false })),
             } : {}),
-          }, resolve), options.updateMode === "merge" && (previousMotion === undefined || previousMotion === current.reducedMotion)
+          }, resolve), options.updateMode === "merge" && (previousMotion === undefined || previousMotion === current.motion)
             ? { notMerge: false, replaceMerge: ["series"], silent: true }
             : { notMerge: true, silent: true });
-          previousMotion = current.reducedMotion;
+          previousMotion = current.motion;
           if (!previous || previous.width !== current.width || previous.height !== current.height || previous.pixelRatio !== current.pixelRatio) {
             chart!.resize({ width: current.width, height: current.height, silent: true });
           }

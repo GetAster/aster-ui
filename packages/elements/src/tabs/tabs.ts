@@ -5,6 +5,7 @@ import { AsterElement, define, each, read, uid, type Bindable, type View } from 
 import "../caret/caret-group.ts";
 import { defineMessages } from "../messages/messages.ts";
 import { overflowStrip, type OverflowStrip } from "./overflow.ts";
+import { problemBadge, problemsPhrase } from "./problem-badge.ts";
 
 const TABS_TEXT = defineMessages("aster.tabs", {
   scrollBackward: "Scroll tabs backward",
@@ -17,6 +18,8 @@ export interface TabItem {
   readonly label: string;
   readonly closable?: boolean;
   readonly disabled?: boolean;
+  /** Problems a failed save found on this tab, counted beside its label and in its name. */
+  readonly problems?: number;
 }
 
 /** Controlled tabs with optional retained lazy panels and owner-managed close requests. */
@@ -87,10 +90,11 @@ export class Tabs extends AsterElement {
           @keydown=${(e: KeyboardEvent) => this.#key(e, items)}>
           ${each(items, t => t.value, t => html`<span class="aster-tab-item" role="presentation">
             <button type="button" role="tab" id=${this.#tabId(t.value)} data-value=${t.value} title=${t.label}
+              aria-label=${ifDefined(problemsPhrase(this, t.problems) && `${t.label}, ${problemsPhrase(this, t.problems)}`)}
               aria-selected=${t.value === active ? "true" : "false"} ?disabled=${t.disabled}
               aria-controls=${ifDefined(renderer ? this.#panelId(t.value) : this.#controls.value)}
               tabindex=${t.value === active ? 0 : -1}
-              @click=${() => this.#choose(t.value)}>${t.label}</button>
+              @click=${() => this.#choose(t.value)}>${t.label}${problemBadge(t.problems)}</button>
             ${t.closable ? html`<button type="button" class="aster-tab-close" aria-label=${TABS_TEXT.text(this, "close", { label: t.label })}
               ?disabled=${t.disabled} tabindex=${t.value === active ? 0 : -1}
               @click=${() => this.#close(t.value)}><svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg></button>` : nothing}

@@ -47,14 +47,29 @@ export interface TypedSort<R> {
   readonly descending?: boolean;
 }
 
-/** `Criteria` over one registered set: its own fields are checked; criteria on related records stay untyped. */
+/** The value a field holds, without `null`. Int64 and Decimal fields hold exact strings. */
+type FieldValue<R, K extends keyof R> = NonNullable<R[K]>;
+
+/** Scalar fields whose values are strings. */
+type TextFieldName<R> = { [K in FieldName<R>]: FieldValue<R, K> extends string ? K : never }[FieldName<R>];
+
+/** One comparison per field, its value typed as that field's. A string field also takes a relative date. */
+type TypedComparison<R> = { [K in FieldName<R>]:
+  | { readonly op: "eq" | "ne" | "gt" | "ge" | "lt" | "le"; readonly field: K; readonly value: FieldValue<R, K> | null | (FieldValue<R, K> extends string ? RelativeDate : never) }
+  | { readonly op: "in"; readonly field: K; readonly values: readonly (FieldValue<R, K> | null)[] }
+}[FieldName<R>];
+
+/**
+ * `Criteria` over one registered set: field names are checked, and each value
+ * has its field's type, so an Int64 or Decimal value is the exact string from
+ * its source. Criteria on related records stay untyped.
+ */
 export type TypedCriteria<R> =
   | { readonly op: "and" | "or"; readonly args: readonly TypedCriteria<R>[] }
   | { readonly op: "not"; readonly arg: TypedCriteria<R> }
-  | { readonly op: "eq" | "ne" | "gt" | "ge" | "lt" | "le"; readonly field: FieldName<R>; readonly value: Value | RelativeDate }
+  | TypedComparison<R>
   | { readonly op: "eq" | "ne" | "gt" | "ge" | "lt" | "le"; readonly field: FieldName<R>; readonly other: FieldName<R> }
-  | { readonly op: "in"; readonly field: FieldName<R>; readonly values: readonly Value[] }
-  | { readonly op: "contains" | "startswith" | "endswith"; readonly field: FieldName<R>; readonly value: string; readonly caseInsensitive?: boolean }
+  | { readonly op: "contains" | "startswith" | "endswith"; readonly field: TextFieldName<R>; readonly value: string; readonly caseInsensitive?: boolean }
   | { readonly op: "any" | "all"; readonly field: ToManyName<R>; readonly where: Criteria }
   | { readonly op: "via"; readonly field: ToOneName<R>; readonly where: Criteria };
 

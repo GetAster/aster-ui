@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Action icons — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 46rem; margin: auto; }
+h2 { font-size: var(--aster-type-section); line-height: var(--aster-line-section); margin-block: 20px 8px; }
+#icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); gap: 6px 16px; padding: 0; margin: 0; list-style: none; }
+#icons li { display: flex; align-items: center; gap: 8px; }
+#icons code { color: var(--aster-text-2); }
+.view-switch { display: inline-flex; gap: 2px; }
+#view-pair { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+#view-status { margin: 0; color: var(--aster-text-2); }
+body.embedded h1 { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>Action icons</h1>
+<h2 id="pair-heading">Table and tiles</h2>
+<div id="view-pair">
+  <div class="view-switch" role="group" aria-label="View"><aster-button id="table-view"></aster-button><aster-button id="tiles-view"></aster-button></div>
+  <p id="view-status" role="status"></p>
+</div>
+<h2 id="all-heading">Every icon, by name</h2>
+<ul id="icons" aria-labelledby="all-heading"></ul>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./action-icons.js"></script></body></html>

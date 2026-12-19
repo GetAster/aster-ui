@@ -259,7 +259,8 @@ A child scope has its parent's unless given its own. See [Messages](messages.md)
 
 `{ locale: string; timeZone: string }`: a resolved BCP 47 formatting locale and
 IANA time zone, from `@getaster/data`. Formatting only: it does not choose the
-message language or set `lang` or `dir`.
+message language or set `lang` or `dir`, and it never changes which day a
+relative date means, which is [[attr:DataContext.dayZone]].
 
 ## method:PageScope.child
 

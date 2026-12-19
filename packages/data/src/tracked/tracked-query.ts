@@ -157,6 +157,11 @@ export class TrackedQuery {
     return this.#refusal.value;
   }
 
+  /** The delta link of the last change set applied in full; undefined before a baseline or in snapshot mode. */
+  get checkpoint(): string | undefined {
+    return this.#cursor;
+  }
+
   get definition(): TrackedQueryDefinition {
     return this.#definition;
   }

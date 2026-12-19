@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Review a reply before it is sent</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <link rel="stylesheet" href="../lib/aster-ui-preview.css">
+  <style>
+    body { margin: 0; background: var(--aster-page); color: var(--aster-text); }
+    .review-demo { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: var(--aster-gap); max-width: 960px; block-size: calc(100dvh - 32px); margin: 16px auto; padding-inline: 16px; box-sizing: border-box; }
+    .review-demo header { display: grid; gap: 4px; }
+    .review-demo header p { margin: 0; color: var(--aster-text-2); }
+    .review-demo aster-conversation-pane { border: 1px solid var(--aster-rule); min-block-size: 0; }
+  </style>
+</head>
+<body>
+  <div class="review-demo">
+    <header>
+      <aster-choice id="outcome"></aster-choice>
+      <p>Each review takes two seconds, so you can change the draft or press Stop review while it runs.</p>
+    </header>
+    <aster-conversation-pane></aster-conversation-pane>
+  </div>
+  <script type="module" src="./conversation-review.js"></script>
+</body>
+</html>
