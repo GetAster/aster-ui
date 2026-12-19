@@ -265,6 +265,51 @@ grid.features = [{ kind: "sort", multi: false }, { kind: "edit", mode: "cell" }]
 grid.multiSort = true; // sugar: removes the sort descriptor's multi: false
 ```
 
+### Narrow widths
+
+A grid responds to its own width, not the window's, at the library's
+shared breakpoints:
+**narrow** (560 px and below) and **medium** (840 px and below). Without
+configuration, a grid at the narrow breakpoint draws each row as a card of
+labelled values, and its frozen columns are those of the view at every width.
+
+`responsive` changes either, per breakpoint. It is plain data and defaults to
+`{}`, which keeps that behaviour.
+
+| Entry | Option | Meaning | Default |
+|---|---|---|---|
+| `narrow` | `layout` | `"cards"`, or `"rows"` to keep the table and scroll sideways | `"cards"` |
+| `narrow` | `frozen` | The most columns that stay frozen at the narrow breakpoint and below | the view's count |
+| `medium` | `frozen` | The most columns that stay frozen at the medium breakpoint and below | the view's count |
+
+`frozen` only lowers the view's count (`frozen` in the `GridView`), which is
+the wide value; a person's own freezing is untouched, and a grid never freezes
+more at a narrow width than at a wider one. A column released this way scrolls
+with the others, and the divider moves to the last column still frozen. A cap of
+`0` frees every frozen column. `narrowLayout` is sugar for
+`responsive.narrow.layout`.
+
+```ts
+// Wide: the view's two frozen columns. Medium and phone: one. Phone: rows.
+grid.responsive = { narrow: { layout: "rows", frozen: 1 }, medium: { frozen: 1 } };
+grid.narrowLayout = "cards"; // sugar: back to cards, the caps stay
+```
+
+```yaml
+children:
+  comparison:
+    type: Grid
+    props:
+      responsive:
+        narrow: { layout: rows, frozen: 1 }
+        medium: { frozen: 1 }
+```
+
+A composition that gives `narrowLayout` something other than `cards` or `rows`,
+a breakpoint other than `narrow` or `medium`, a `layout` under `medium`, or a
+`frozen` that isn't a non-negative integer fails validation with the file and
+line. See the [grid at narrow widths](../playground/responsive-grid.html) example.
+
 ### What the person can do
 
 - **Sort.** Pressing a header sorts by that column, ascending and then
@@ -460,8 +505,9 @@ content belong to it. `aria-rowcount` is -1 while the total isn't known
 exactly. Only the first sort key sets `aria-sort`.
 
 When the grid itself is narrower than 560 px (a container query, not the
-viewport width), each row is drawn as a card of labelled values. It is the same
-element with the same keys.
+viewport width), each row is drawn as a card of labelled values unless
+[`responsive`](#narrow-widths) keeps rows. It is the same element with the same
+keys.
 
 ### Example
 

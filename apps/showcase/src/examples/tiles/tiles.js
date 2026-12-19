@@ -106,6 +106,7 @@ deviceGrid.id = "devices";
 deviceGrid.collection = devices;
 deviceGrid.selection = deviceSelection;
 deviceGrid.label = "Your devices";
+deviceGrid.labels = { record: "1 device", recordCount: "{count} devices" };
 deviceGrid.publish = "devices";
 deviceGrid.presentTile = (d) => ({ title: String(d.name), description: `${d.platform}, ${d.online ? "Online" : "Offline"}, last seen ${d.lastSeen}` });
 deviceGrid.renderTile = (d) => html`<div class="device-card">${deviceIcon}<strong>${d.name}</strong><span>${d.platform}</span>

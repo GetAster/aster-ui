@@ -1,5 +1,5 @@
 import { batch, computed, effect, signal, untracked, type ReadonlySignal, type Signal } from "@preact/signals-core";
-import { creatable, invert, writable, type ChangeSet, type FieldChange } from "./changes/changeset.ts";
+import { creatableWithChildren, invert, own, writable, type NewEntity, type ChangeSet, type FieldChange } from "./changes/changeset.ts";
 import { Collection, type CollectionOptions } from "./collection/collection.ts";
 import { Summary } from "./collection/summary.ts";
 import { Groups } from "./collection/groups.ts";
@@ -327,9 +327,14 @@ export class DataContext {
     return computed(() => stored.value?.entity);
   }
 
-  async create(set: string, values: Entity, by?: object): Promise<Saved> {
+  /**
+   * Creates a record. Owned navigations in `values` are children created with it
+   * in one deep insert; any other name that isn't a field is a TypeError, raised
+   * before anything is sent.
+   */
+  async create(set: string, values: NewEntity, by?: object): Promise<Saved> {
     const type = this.schema.set(set).type;
-    const sent = creatable(type, values);
+    const sent = creatableWithChildren(type, values, navigation => this.schema.set(navigation.target).type);
     let record: StoredRecord;
     let unconfirmed = false;
     try {
@@ -339,7 +344,7 @@ export class DataContext {
       const named = e instanceof UnconfirmedWriteError && e.location !== undefined ? keyFromLink(type, set, e.location) : undefined;
       // Committed where the client can't tell: the write stays reported as applied, so nothing sends it again.
       if (!(e instanceof UnconfirmedWriteError) || !named) throw e;
-      record = { entity: { ...sent, ...named }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
+      record = { entity: { ...own(sent), ...named }, ...(e.etag === undefined ? {} : { etag: e.etag }) };
       unconfirmed = e.etag === undefined;
     }
     const key = this.store.put(set, record, save(by));

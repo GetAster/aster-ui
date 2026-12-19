@@ -49,6 +49,33 @@ $("#account").addEventListener("click", () => toaster.show("Signed in as Sam Tay
 const toaster = document.createElement("aster-toaster");
 document.body.append(toaster);
 
+// A phone's navigation: the Sidebar stays navigation content; the dialog supplies the scrim, focus and swipe.
+const destinations = [
+  { id: "devices", label: "My devices", icon: "▤" },
+  { id: "alerts", label: "Alerts", badge: "3", icon: "!" },
+  { id: "groups", label: "Groups", icon: "◫" },
+  { id: "settings", label: "Settings", icon: "⚙" },
+];
+const navSheet = $("#nav-sheet");
+navSheet.presentation = "sheet";
+navSheet.edge = "left";
+navSheet.title = "Fleet";
+navSheet.showCloseButton = true;
+navSheet.bodyLayout = "edge-to-edge";
+const sidebar = document.createElement("aster-sidebar");
+sidebar.label = "Destinations";
+sidebar.items = destinations;
+sidebar.value = "devices";
+sidebar.addEventListener("navigate", (event) => {
+  event.preventDefault();
+  sidebar.value = event.detail;
+  $("#heading").textContent = destinations.find((d) => d.id === event.detail)?.label ?? "";
+  navSheet.close();
+});
+navSheet.content = html`<div class="nav-sheet">${sidebar}</div>`;
+$("#menu").label = "Menu";
+$("#menu").addEventListener("click", (e) => navSheet.show(e.currentTarget));
+
 const out = $("#out");
 try {
   const mock = await createMockService({ metadata, data, wasm: new URL("../lib/odata_mock.wasm", import.meta.url) });

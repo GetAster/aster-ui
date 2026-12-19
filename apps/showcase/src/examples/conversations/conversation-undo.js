@@ -1,3 +1,4 @@
+import { NetworkError } from "@getaster/data";
 import { ConversationSession } from "@getaster/elements-preview";
 
 // Two conversations, each with its own session kept alive while the other is open,
@@ -17,6 +18,11 @@ const sinks = new Map();
 const sessions = Object.fromEntries(Object.entries(threads).map(([scope, thread]) => [scope, new ConversationSession({
   scope, title: thread.title,
   undoSend: true,
+  // Files are stored at once here; a held reply keeps its uploads for Undo.
+  files: {
+    maxFiles: 3,
+    upload: async (file) => ({ reference: `demo:${crypto.randomUUID()}`, name: file.name, size: file.size, type: file.type }),
+  },
   onUnsent: (replies) => console.info(`${replies.length} reply not sent`, replies),
   adapter: {
     replies: "entry",
@@ -24,8 +30,15 @@ const sessions = Object.fromEntries(Object.entries(threads).map(([scope, thread]
     async older() { return empty; },
     async newer() { return empty; },
     follow(_request, sink) { sinks.set(scope, sink); },
+    // Only the billing conversation can look a send up; the other leaves a send of unknown outcome to the person.
+    ...(scope === "billing" ? { async checkSend() { return thread.checkAnswer; } } : {}),
     async send({ text, replyTo }) {
-      if (thread.failNext) { thread.failNext = false; throw new Error("The service didn’t accept the reply."); }
+      if (thread.failNext) {
+        const kind = thread.failNext;
+        thread.failNext = false;
+        // A refusal says nothing was applied; a timeout leaves it unknown.
+        throw kind === "unknown" ? new NetworkError("timeout", "The request timed out") : new NetworkError("unreachable", "The service didn’t accept the reply.", undefined, false);
+      }
       const original = thread.entries.find(e => e.id === replyTo);
       const next = entry(String(thread.entries.length + 1).padStart(2, "0"), "Sam Rivera", text,
         original ? { replyTo: { entryId: original.id, author: original.author, excerpt: original.text } } : {});
@@ -36,7 +49,10 @@ const sessions = Object.fromEntries(Object.entries(threads).map(([scope, thread]
 })]));
 
 const pane = document.querySelector("aster-conversation-pane");
-pane.toaster = document.querySelector("aster-toaster");
+const toaster = document.querySelector("aster-toaster");
+// The default bottom position would cover the composer, and its attach button and file chips, during the countdown.
+toaster.chrome = { position: { block: "start" } };
+pane.toaster = toaster;
 const nav = document.querySelector("nav");
 const show = (scope) => {
   pane.session = sessions[scope];
@@ -51,9 +67,10 @@ for (const [scope, thread] of Object.entries(threads)) {
 }
 show("billing");
 
-// For trying withdrawal (deleting the entry a held reply answers stops it) and a send the service refuses.
+// For trying withdrawal (deleting the entry a held reply answers stops it), a send the service refuses and one whose outcome is unknown.
 globalThis.demo = {
   sessions,
   remove: (scope, id) => sinks.get(scope)?.apply({ removed: [id] }),
-  failNext: (scope) => { threads[scope].failNext = true; },
+  failNext: (scope, kind = "refused") => { threads[scope].failNext = kind; },
+  checkAnswer: (scope, answer) => { threads[scope].checkAnswer = answer; },
 };

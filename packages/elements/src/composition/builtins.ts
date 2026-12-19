@@ -31,9 +31,10 @@ import { validateValidationMessages } from "../field/standalone.ts";
 import { Switch } from "../switch/switch.ts";
 import { Grid, type GridToolbar } from "../grid/grid.ts";
 import { validateFeatures, type GridFeature } from "../grid/features.ts";
+import { validateResponsive, type GridResponsive } from "../grid/responsive.ts";
 import type { CapabilityValue, FieldPolicy } from "../grid/policy.ts";
 import { validateGridLabels, validateGridPresentation, type GridLabels, type GridPresentation } from "../grid/appearance.ts";
-import { TileGrid } from "../tile-grid/tile-grid.ts";
+import { TileGrid, validateTileGridLabels, type TileGridLabels } from "../tile-grid/tile-grid.ts";
 import { Listbox } from "../listbox/listbox.ts";
 import { Form } from "../form/form.ts";
 import { Problems } from "../problems/problems.ts";
@@ -206,6 +207,12 @@ const gridPolicy = t.object({
   selectable: t.optional(t.boolean),
   fields: t.optional(fieldPolicies),
 });
+const gridResponsive = t.custom<GridResponsive>("grid responsive widths", (value): value is GridResponsive => {
+  try { validateResponsive(value); return true; } catch { return false; }
+}, { type: "object", additionalProperties: false, properties: {
+  narrow: { type: "object", additionalProperties: false, properties: { layout: { enum: ["cards", "rows"] }, frozen: { type: "integer", minimum: 0 } } },
+  medium: { type: "object", additionalProperties: false, properties: { frozen: { type: "integer", minimum: 0 } } },
+} });
 const gridFeatures = t.custom<readonly GridFeature[]>("grid feature list", (value): value is readonly GridFeature[] => {
   try { validateFeatures(value); return true; } catch { return false; }
 }, { type: "array", items: { type: "object" } });
@@ -216,6 +223,9 @@ const gridPresentation = t.custom<GridPresentation>("grid presentation", (value)
 }, { type: "object" });
 const gridLabels = t.custom<GridLabels>("grid label bag", (value): value is GridLabels => {
   try { validateGridLabels(value); return true; } catch { return false; }
+}, { type: "object", additionalProperties: { type: "string" } });
+const tileGridLabels = t.custom<TileGridLabels>("tile grid label bag", (value): value is TileGridLabels => {
+  try { validateTileGridLabels(value); return true; } catch { return false; }
 }, { type: "object", additionalProperties: { type: "string" } });
 const milliseconds = t.custom("nonnegative milliseconds", (value): value is number => Number.isSafeInteger(value) && typeof value === "number" && value >= 0 && value <= 2_147_483_647, { type: "integer", minimum: 0, maximum: 2_147_483_647 });
 const sectionChrome = t.object({
@@ -321,6 +331,7 @@ export const asterComponents = Object.freeze({
     confirmLabel: t.optional(t.string),
     busy: bindable(t.boolean),
     popup: t.optional(literals("menu", "dialog", "listbox")),
+    disclosure: t.boolean,
     expanded: t.optional(bindable(t.boolean)),
     pressed: t.optional(bindable(t.boolean)),
     variant: literals("secondary", "primary"),
@@ -478,6 +489,8 @@ export const asterComponents = Object.freeze({
     expansion: checked<Grid["expansion"]>("Grid.expansion", v => v === undefined || object(v) && fn(v.content) && optionalBoolean(v.single) && optionalNumber(v.limit) && (v.canExpand === undefined || fn(v.canExpand))),
     policy: gridPolicy,
     features: gridFeatures,
+    responsive: gridResponsive,
+    narrowLayout: literals("cards", "rows"),
     sortable: gridCapability,
     filterable: gridCapability,
     groupable: gridCapability,
@@ -515,6 +528,7 @@ export const asterComponents = Object.freeze({
     selection: t.optional(t.instance(Selection)),
     selectable: t.boolean,
     policy: t.object({ selectable: t.optional(t.boolean), openable: t.optional(t.boolean) }),
+    labels: tileGridLabels,
     label: t.string,
     publish: t.string,
     presentTile: checked<TileGrid["presentTile"]>("TileGrid.presentTile", v => v === undefined || fn(v)),
@@ -534,6 +548,7 @@ export const asterComponents = Object.freeze({
     empty: checked<Listbox["empty"]>("Listbox.empty", viewOrText),
     label: t.string,
     chrome: t.object({ caret: t.optional(t.boolean) }),
+    activation: literals("double-click", "click"),
   }),
   Form: element<Form>()("aster-form", {
     density,
@@ -656,8 +671,11 @@ export const asterComponents = Object.freeze({
     label: t.string,
     persist: t.string,
     preferences: t.instance(Preferences),
-    chrome: t.object({ collapse: t.optional(t.custom<"toolbar" | "bar" | false>("toolbar, bar or false", (v): v is "toolbar" | "bar" | false => v === "toolbar" || v === "bar" || v === false, { enum: ["toolbar", "bar", false] })) }),
-    labels: t.object({ collapse: t.optional(t.string), restore: t.optional(t.string) }),
+    chrome: t.object({
+      collapse: t.optional(t.custom<"toolbar" | "bar" | false>("toolbar, bar or false", (v): v is "toolbar" | "bar" | false => v === "toolbar" || v === "bar" || v === false, { enum: ["toolbar", "bar", false] })),
+      switcher: t.optional(t.custom<"tabs" | false>("tabs or false", (v): v is "tabs" | false => v === "tabs" || v === false, { enum: ["tabs", false] })),
+    }),
+    labels: t.object({ collapse: t.optional(t.string), restore: t.optional(t.string), start: t.optional(t.string), end: t.optional(t.string) }),
   }),
   Carousel: element<Carousel>()("aster-carousel", {
     slides: checked<Carousel["slides"]>("Carousel.slides", v => Array.isArray(v) && new Set(v.filter(s => s?.id !== undefined).map(s => s.id)).size === v.filter(s => s?.id !== undefined).length && v.every(s => object(s) && typeof s.label === "string" && (s.id === undefined || typeof s.id === "string") && view(s.view))),
@@ -760,6 +778,7 @@ export const asterComponents = Object.freeze({
     content: checked<Dialog["content"]>("Dialog.content", view),
     bodyLayout: literals("padded", "edge-to-edge"),
     presentation: literals("dialog", "sheet"),
+    edge: literals("bottom", "top", "left", "right"),
     labelledBy: t.optional(t.string),
     title: t.string,
     header: t.boolean,

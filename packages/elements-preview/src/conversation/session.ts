@@ -1,7 +1,7 @@
 import { ConversationDraftFiles, type ConversationAttachment, type ConversationFileOptions } from "./draft-files.ts";
 export type { ConversationAttachment } from "./draft-files.ts";
-import { Lifetime } from "@getaster/data";
-import { batch, computed, signal } from "@preact/signals-core";
+import { Lifetime, writeOutcome, type WriteOutcome } from "@getaster/data";
+import { batch, computed, effect, signal } from "@preact/signals-core";
 
 /**
  * Where an entry sorts. Numbers and bigints compare exactly with each other,
@@ -76,6 +76,14 @@ export interface ConversationEntry<D = unknown, P extends PrincipalRef = Princip
   readonly text: string;
   readonly format?: "markdown";
   readonly kind?: "message" | "note" | "event";
+  /**
+   * Which side of the conversation this entry is on, relative to the person
+   * reading, as the application decides it: `"own"` for them and their team,
+   * `"other"` for the other party, `"neutral"` for system activity. Used only
+   * when the pane's `chrome.sides` is set. Not inferred from `role` or
+   * `principal`, and not a permission.
+   */
+  readonly side?: "own" | "other" | "neutral";
   readonly discussion?: string;
   readonly contexts?: readonly { readonly id: string; readonly label: string }[];
   readonly revision?: string;
@@ -151,6 +159,76 @@ export class ConversationUnshownError extends Error {
   }
 }
 
+/** A `checkSend` answer that found the entry of a partly applied send and says the host has reconciled it. */
+export interface ConversationReconciled<E extends ConversationEntry = ConversationEntry> {
+  readonly entry: E;
+  readonly reconciled: true;
+}
+
+/** A send that may have taken effect, in whole or in part, and blocks every other send until it is resolved. */
+export interface ConversationSendGuard {
+  /** `applied` is `"unknown"` or `"partial"`, or `"no"` for a `SendKeyExists` refusal: the request wrote nothing, but the message under its key may be stored. */
+  readonly outcome: WriteOutcome;
+  /** The failure's own text. */
+  readonly error: string;
+  /** What was sent, as it was sent; the draft may have moved on. */
+  readonly text: string;
+  readonly attachments: readonly ConversationAttachment[];
+  readonly replyTo?: ConversationReplyTarget;
+  /** A check is running. */
+  readonly checking: boolean;
+  /** The last check could not tell. */
+  readonly inconclusive: boolean;
+  /** The adapter has `checkSend`. */
+  readonly canCheck: boolean;
+}
+/**
+ * A send the person set aside while its outcome was unresolved. It may still
+ * take effect, so its content is never sent again as it was and its files are
+ * kept. `checkSetAside(id)` asks the adapter again, read-only.
+ */
+export interface ConversationSetAsideSend {
+  /** Names this attempt for `checkSetAside`. */
+  readonly id: string;
+  /** Its own outcome, `applied` `"unknown"` or `"partial"`. */
+  readonly outcome: WriteOutcome;
+  /** Its own failure text. */
+  readonly error: string;
+  readonly text: string;
+  readonly attachments: readonly ConversationAttachment[];
+  readonly replyTo?: ConversationReplyTarget;
+  /** A check is running. */
+  readonly checking: boolean;
+  /** The last check could not tell. */
+  readonly inconclusive: boolean;
+  /** The adapter has `checkSend`. */
+  readonly canCheck: boolean;
+}
+/**
+ * What `checkSend` found: `"sent"` (the entry is shown and the guard cleared),
+ * `"found"` (a partly applied send's entry is shown; it still needs
+ * reconciling), `"not-sent"` (the guard cleared), `"inconclusive"`, or
+ * `"ignored"` (nothing to check, or the answer was for another attempt).
+ */
+export type ConversationCheckResult = "sent" | "found" | "not-sent" | "inconclusive" | "ignored";
+/** How the person resolved a send they checked by hand: they found it in the conversation, or set it aside. */
+export type ConversationSendResolution = "found" | "set-aside";
+
+interface SentContent {
+  readonly key: string;
+  readonly generation: number;
+  readonly text: string;
+  readonly format?: "markdown";
+  readonly attachments: readonly ConversationAttachment[];
+  readonly replyTo?: ConversationReplyTarget;
+}
+interface Guard extends SentContent { readonly outcome: WriteOutcome; readonly error: string; readonly inconclusive: boolean }
+interface Aside {
+  readonly id: string; readonly key: string; readonly text: string; readonly files: string; readonly target: string;
+  readonly attachments: readonly ConversationAttachment[]; readonly replyTo?: ConversationReplyTarget;
+  readonly outcome: WriteOutcome; readonly error: string; readonly checking: boolean; readonly inconclusive: boolean;
+}
+
 export interface ConversationAdapter<E extends ConversationEntry = ConversationEntry> {
   open(request: { scope: string; at: ConversationTarget; signal: AbortSignal }): Promise<ConversationWindow<E>>;
   older(request: { scope: string; before: string; signal: AbortSignal }): Promise<ConversationWindow<E>>;
@@ -162,6 +240,15 @@ export interface ConversationAdapter<E extends ConversationEntry = ConversationE
    * adapter can make the write idempotent.
    */
   send?(request: { scope: string; text: string; format?: "markdown"; key: string; signal: AbortSignal; attachments?: readonly ConversationAttachment[]; replyTo?: string }): Promise<E>;
+  /**
+   * Reads whether the send made with `key` took effect, without changing
+   * anything. Resolve to the entry it created (sent); `"not-sent"` only when
+   * the service confirms nothing was applied; `undefined` when it can't tell.
+   * For a partly applied send, `{ entry, reconciled: true }` also says the
+   * host has reconciled it; the entry alone doesn't clear the guard.
+   * Optional: without it the person resolves the send by hand.
+   */
+  checkSend?(request: { scope: string; key: string; signal: AbortSignal }): Promise<E | ConversationReconciled<E> | "not-sent" | undefined>;
   /**
    * `"entry"` when `send` takes `replyTo`, the id of the entry a reply answers;
    * otherwise replies go to the conversation as a whole. Default `"conversation"`.
@@ -264,6 +351,25 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
   readonly sending = this.#sending as import("@preact/signals-core").ReadonlySignal<boolean>;
   readonly #sendError = signal<string | undefined>(undefined);
   readonly sendError = this.#sendError as import("@preact/signals-core").ReadonlySignal<string | undefined>;
+  readonly #sendOutcome = signal<WriteOutcome | undefined>(undefined);
+  /**
+   * What the last failed send's error means: whether it took effect, and what
+   * to do next. It outlives refusals while the send is unresolved, and clears
+   * on a confirmed send, a new draft or a send of different content.
+   */
+  readonly sendOutcome = this.#sendOutcome as import("@preact/signals-core").ReadonlySignal<WriteOutcome | undefined>;
+  #outcomeKey: string | undefined;
+  readonly #guard = signal<Guard | undefined>(undefined);
+  readonly #checking = signal(0);
+  readonly #checks = new Set<AbortController>();
+  #attempt = 0;
+  /** The send that may have taken effect, while it is unresolved. Every other send is refused until it is. */
+  readonly sendGuard = computed<ConversationSendGuard | undefined>(() => {
+    const g = this.#guard.value;
+    if (!g) return undefined;
+    const { key: _key, generation: _generation, format: _format, ...shown } = g;
+    return { ...shown, checking: this.#checking.value > 0, canCheck: !!this.adapter.checkSend };
+  });
   readonly #arrivals = signal(0);
   /** Newer entries beyond the window when it does not hold the newest, as the adapter reports them. */
   readonly arrivals = this.#arrivals as import("@preact/signals-core").ReadonlySignal<number>;
@@ -322,6 +428,13 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
     this.draftFormat = options.draftFormat;
     this.#reviewer = options.review;
     this.files = options.files ? new ConversationDraftFiles(options.files, options.scope, this.lifetime.signal) : undefined;
+    // Uploads the unresolved send refers to stay, whatever happens to the draft's chips.
+    this.files?.keep(() => new Set([...[...(this.#guard.peek()?.attachments ?? []), ...this.#aside.peek().flatMap(a => a.attachments)].map(a => a.reference), ...this.#linked]));
+    const stopOutcome = effect(() => {
+      const empty = !this.draft.value.trim() && !(this.files?.files.value.length) && !this.#replyTarget.value;
+      if (empty && !this.#guard.peek() && this.#sendOutcome.peek()) this.#sendOutcome.value = undefined;
+    });
+    this.lifetime.defer(stopOutcome);
     // A review is about one text; editing the draft ends it and clears its message.
     const stop = this.draft.subscribe(text => {
       if (this.#reviewing && text !== this.#reviewText) this.#reviewing.abort();
@@ -519,6 +632,7 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
   sendNow(id: string): boolean {
     const earliest = this.#held.peek().find(r => !r.stopped);
     if (!earliest || earliest.id !== id) return false;
+    if (this.#refuseGuarded()) return false;
     clearTimeout(this.#timers.get(id)); this.#timers.delete(id);
     this.#dispatch(id);
     return true;
@@ -568,6 +682,18 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
   async #deliver(reply: ConversationUnsentReply & { readonly key: string }): Promise<void> {
     const send = this.adapter.send;
     if (!send || this.lifetime.disposed) return;
+    // An earlier send may have taken effect: nothing else goes to the adapter until it is resolved.
+    if (this.#guard.peek()) {
+      batch(() => { this.#putBack(reply, true); this.#refuseGuarded(); this.#settleState(); });
+      return;
+    }
+    const aside = this.#setAside(reply.text, fileKey(reply.attachments), reply.replyTo?.entryId ?? "");
+    if (aside) {
+      batch(() => { this.#putBack(reply, true); this.#refuseAside(aside); this.#settleState(); });
+      return;
+    }
+    const generation = ++this.#attempt;
+    this.#begin(reply.key);
     batch(() => { this.#sending.value = true; this.#sendState.value = "sending"; this.#sendError.value = undefined; });
     try {
       const entry = await Promise.resolve().then(() => send.call(this.adapter, {
@@ -577,13 +703,13 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
       if (this.lifetime.disposed) return;
       try {
         if (entry instanceof ConversationUnshownError) throw entry.reason;
-        batch(() => { this.receive(entry, []); this.#lastSent.value = entry.id; });
+        batch(() => { this.#confirmed(); this.receive(entry, []); this.#lastSent.value = entry.id; });
       } catch (error) {
         this.#sendError.value = `Your message was sent, but it can't be shown here: ${errorText(error)}`;
       }
     } catch (error) {
       if (this.lifetime.disposed) return;
-      batch(() => { this.#sendError.value = errorText(error); this.#putBack(reply); });
+      batch(() => { this.#putBack(reply, true); this.#failed(error, { key: reply.key, generation, text: reply.text, ...(reply.format ? { format: reply.format } : {}), attachments: reply.attachments, ...(reply.replyTo ? { replyTo: reply.replyTo } : {}) }); });
     } finally {
       this.#sending.value = false;
       this.#settleState();
@@ -594,17 +720,26 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
     return !this.draft.peek().trim() && !(this.files?.files.peek().length) && !this.#replyTarget.peek();
   }
 
-  /** An unsent reply goes back only into an empty draft; otherwise it waits on its own, never merged. */
-  #putBack(reply: ConversationUnsentReply): void {
-    const { key: _key, sendsAt: _sendsAt, stopped: _stopped, ...plain } = reply as ConversationHeldReply & { key?: string };
+  /**
+   * An unsent reply goes back only into an empty draft; otherwise it waits on its own, never merged.
+   * A failed delivery (`retry`) keeps its key, so resending the same content is the same attempt.
+   */
+  #putBack(reply: ConversationUnsentReply, retry = false): void {
+    const { key, sendsAt: _sendsAt, stopped: _stopped, ...plain } = reply as ConversationHeldReply & { key?: string };
+    if (retry && key) this.#unsentKeys.set(plain, key);
     if (this.#draftEmpty()) this.#restore(plain);
     else this.#unsent.value = [...this.#unsent.peek(), plain];
   }
+
+  /** The send key of an unsent reply whose delivery failed; the reply object is public, the key is not. */
+  readonly #unsentKeys = new WeakMap<ConversationUnsentReply, string>();
 
   #restore(reply: ConversationUnsentReply): void {
     this.draft.value = reply.text;
     if (reply.attachments.length) this.files?.restore(reply.attachments);
     this.#replyTarget.value = reply.replyTo;
+    const key = this.#unsentKeys.get(reply);
+    if (key) this.#key = { text: reply.text, files: fileKey(this.files?.attachments.peek() ?? []), target: reply.replyTo?.entryId ?? "", key };
   }
 
   /** Stops every held reply and hands held and unsent replies to the host; nothing is sent or kept. */
@@ -635,6 +770,7 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
     const send = this.adapter.send, text = this.draft.peek();
     const attachments = this.files?.attachments.peek() ?? [];
     if (!send || (!text.trim() && !attachments.length) || this.lifetime.disposed) return Promise.resolve(false);
+    if (this.#refuseGuarded()) return Promise.resolve(false);
     // A file still uploading, or one that failed or was refused, would be left out without a word.
     if (this.files && !this.files.settled.peek()) {
       this.#sendError.value = this.files.uploading.peek() ? FILES_UPLOADING : FILES_UNSETTLED;
@@ -646,12 +782,18 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
       return Promise.resolve(false);
     }
     const files = fileKey(attachments), targetId = target?.entryId ?? "";
+    const aside = this.#setAside(text, files, targetId);
+    if (aside) {
+      this.#refuseAside(aside);
+      return Promise.resolve(false);
+    }
     if (this.#key?.text !== text || this.#key.files !== files || this.#key.target !== targetId) this.#key = { text, files, target: targetId, key: crypto.randomUUID() };
     const key = this.#key.key;
+    this.#begin(key);
     const carried = { ...(attachments.length ? { attachments } : {}), ...(target ? { replyTo: target.entryId } : {}) };
     this.#sendError.value = undefined;
     // A held reply settles without awaiting, before `pending` exists; only an unsettled attempt is shared.
-    let settled = false;
+    let settled = false, generation = 0;
     const pending = (async () => {
       try {
         if (this.#reviewer && !await this.#reviewed(text, key, carried)) return false;
@@ -661,12 +803,14 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
           return true;
         }
         this.#sending.value = true; this.#sendState.value = "sending";
+        generation = ++this.#attempt;
         const entry = await Promise.resolve().then(() => send.call(this.adapter, {
           scope: this.scope, text, ...(this.draftFormat ? { format: this.draftFormat } : {}), key, signal: this.lifetime.signal, ...carried,
         })).catch((error: unknown) => { if (error instanceof ConversationUnshownError) return error; throw error; });
         if (this.lifetime.disposed) return false;
         // The service confirmed the write: the key and the draft are spent, whatever happens to showing it.
         this.#key = undefined;
+        this.#confirmed();
         if (this.draft.peek() === text) this.draft.value = "";
         if (this.files && fileKey(this.files.attachments.peek()) === files) this.files.clear();
         if (target && this.#replyTarget.peek()?.entryId === target.entryId) this.#replyTarget.value = undefined;
@@ -678,12 +822,263 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
         }
         return true;
       } catch (error) {
-        if (!this.lifetime.disposed) this.#sendError.value = errorText(error);
+        if (!this.lifetime.disposed) {
+          // A failure before the adapter was called is not a send that may have taken effect.
+          if (generation) this.#failed(error, { key, generation, text, ...(this.draftFormat ? { format: this.draftFormat } : {}), attachments, ...(target ? { replyTo: target } : {}) });
+          else this.#sendError.value = errorText(error);
+        }
         return false;
       } finally { this.#sending.value = false; this.#settleState(); this.#send = undefined; settled = true; }
     })();
     if (!settled) this.#send = pending;
     return pending;
+  }
+
+  /** A new send's key: a different one starts a new draft's story, so the last failure no longer describes it. */
+  #begin(key: string): void {
+    if (this.#outcomeKey !== key && !this.#guard.peek()) { this.#sendOutcome.value = undefined; this.#outcomeKey = undefined; }
+  }
+
+  #confirmed(): void {
+    this.#sendOutcome.value = undefined; this.#outcomeKey = undefined;
+  }
+
+  /** Sends set aside unresolved, each under its own key and outcome. Memory only. */
+  readonly #aside = signal<readonly Aside[]>([]);
+  readonly #asideChecks = new Map<string, AbortController>();
+  /** Uploads a stored message links; never offered to `discard`. */
+  readonly #linked = new Set<string>();
+  /** The set-aside attempt whose content this is, if any. */
+  #setAside(text: string, files: string, target: string): Aside | undefined {
+    return this.#aside.peek().find(a => a.text === text && a.files === files && a.target === target);
+  }
+  /**
+   * Files in the draft that an unresolved or set-aside send also carries,
+   * with that attempt's id (`undefined` for the active guard). If the earlier
+   * send landed, the service may refuse the file here, so the person can check
+   * that send or attach a separate copy. Judged from what the session holds,
+   * never from an error.
+   */
+  readonly sharedFiles = computed<readonly { readonly attachment: ConversationAttachment; readonly attempt?: string }[]>(() => {
+    const draft = this.files?.attachments.value ?? [];
+    if (!draft.length) return [];
+    const holders = new Map<string, string | undefined>();
+    const files = fileKey(draft), target = this.#replyTarget.value?.entryId ?? "";
+    // The unchanged content of an attempt is refused as that attempt; only other content shares its files.
+    for (const a of this.#aside.value) {
+      if (a.text === this.draft.value && a.files === files && a.target === target) continue;
+      for (const f of a.attachments) if (!holders.has(f.reference)) holders.set(f.reference, a.id);
+    }
+    const guard = this.#guard.value;
+    if (guard && !(guard.text === this.draft.value && fileKey(guard.attachments) === files)) for (const f of guard.attachments) holders.set(f.reference, undefined);
+    return draft.flatMap(attachment => holders.has(attachment.reference) ? [{ attachment, ...(holders.get(attachment.reference) ? { attempt: holders.get(attachment.reference)! } : {}) }] : []);
+  });
+  /** Sends set aside while unresolved; each can be checked again. */
+  readonly setAside = computed<readonly ConversationSetAsideSend[]>(() => this.#aside.value.map(a => ({
+    id: a.id, outcome: a.outcome, error: a.error, text: a.text, attachments: a.attachments,
+    ...(a.replyTo ? { replyTo: a.replyTo } : {}), checking: a.checking, inconclusive: a.inconclusive, canCheck: !!this.adapter.checkSend,
+  })));
+
+  /** Refuses a send while an earlier one is unresolved: no adapter call, no new key. */
+  #refuseGuarded(): boolean {
+    if (!this.#guard.peek()) return false;
+    this.#sendError.value = SEND_GUARDED;
+    return true;
+  }
+
+  /** Records a failed adapter send: its text, what it means, and, when it may have taken effect, the guard. */
+  #failed(error: unknown, sent: SentContent): void {
+    const earlier = this.#outcomeKey === sent.key ? this.#sendOutcome.peek() : undefined;
+    const outcome = afterEarlierSend(earlier, writeOutcome(error, undefined));
+    const text = errorText(error);
+    batch(() => {
+      this.#sendError.value = text;
+      this.#sendOutcome.value = outcome; this.#outcomeKey = sent.key;
+      if (needsGuard(outcome)) this.#guard.value = { ...sent, outcome, error: text, inconclusive: false };
+      // A confirmed non-application spends the key; the person's next send is a new attempt.
+      else if (outcome.applied === "no") this.#retireKey(sent.key);
+    });
+    const guard = this.#guard.peek();
+    if (guard && guard.generation === sent.generation && (outcome.applied === "unknown" || usedKey(outcome))) void this.#check(guard);
+  }
+
+  #clearGuard(): void {
+    for (const check of this.#checks) check.abort();
+    this.#checks.clear();
+    batch(() => { this.#guard.value = undefined; this.#checking.value = 0; });
+  }
+
+  /** The sent content is spent: what is still in the draft goes, what the person has since written stays. */
+  #settle(guard: Guard, entry?: E): void {
+    batch(() => {
+      this.#clearGuard();
+      this.#key = undefined;
+      this.#confirmed();
+      this.#sendError.value = undefined;
+      if (this.draft.peek() === guard.text) this.draft.value = "";
+      if (this.files && fileKey(this.files.attachments.peek()) === fileKey(guard.attachments)) this.files.clear();
+      if (guard.replyTo && this.#replyTarget.peek()?.entryId === guard.replyTo.entryId) this.#replyTarget.value = undefined;
+      // A held reply that failed waits as unsent under the same key; it was sent, so it must not be offered again or have its uploads discarded.
+      this.#spend(guard.key, guard.attachments);
+      if (entry) this.#lastSent.value = entry.id;
+    });
+    if (!entry) return;
+    try { this.receive(entry, []); } catch (error) { this.#sendError.value = `Your message was sent, but it can't be shown here: ${errorText(error)}`; }
+  }
+
+  /**
+   * Asks the adapter's `checkSend` whether the unresolved send took effect.
+   * It changes nothing at the service; the session calls it once by itself
+   * after an unknown outcome. An answer for any other attempt is ignored.
+   */
+  checkSend(): Promise<ConversationCheckResult> {
+    const guard = this.#guard.peek();
+    return guard ? this.#check(guard) : Promise.resolve("ignored");
+  }
+
+  async #check(guard: Guard): Promise<ConversationCheckResult> {
+    const check = this.adapter.checkSend;
+    if (!check || this.lifetime.disposed) return "ignored";
+    const request = new AbortController();
+    this.#checks.add(request);
+    batch(() => { this.#checking.value = this.#checks.size; this.#guard.value = guard.inconclusive ? { ...guard, inconclusive: false } : guard; });
+    let found: E | ConversationReconciled<E> | "not-sent" | undefined;
+    try {
+      found = await Promise.resolve().then(() => check.call(this.adapter, { scope: this.scope, key: guard.key, signal: request.signal }));
+    } catch { found = undefined; }
+    this.#checks.delete(request);
+    const current = this.#guard.peek();
+    if (this.lifetime.disposed || request.signal.aborted || current?.generation !== guard.generation || current.key !== guard.key) return "ignored";
+    this.#checking.value = this.#checks.size;
+    const partial = current.outcome.applied === "partial";
+    // A lookup can't rule out effects outside the service, so "not-sent" settles only a send that had none.
+    if (found === "not-sent" && !partial && !current.outcome.externalEffects) {
+      // The service confirmed nothing was applied: the draft may go again, deliberately, under a fresh key.
+      batch(() => {
+        this.#clearGuard();
+        this.#retireKey(current.key);
+        this.#sendOutcome.value = { ...current.outcome, applied: "no", retry: "safe" };
+        this.#sendError.value = NOT_SENT;
+      });
+      return "not-sent";
+    }
+    if (found && found !== "not-sent") {
+      const reconciled = "reconciled" in found && found.reconciled === true && "entry" in found;
+      const entry = reconciled ? (found as ConversationReconciled<E>).entry : found as E;
+      if (!partial || reconciled) { this.#settle(current, entry); return "sent"; }
+      try { this.receive(entry, []); } catch { /* shown or not, the person reconciles it */ }
+      this.#guard.value = { ...current, inconclusive: false };
+      return "found";
+    }
+    this.#guard.value = { ...current, inconclusive: true };
+    return "inconclusive";
+  }
+
+  /**
+   * Resolves an unresolved send the person checked by hand. `"found"`: it is in
+   * the conversation, so it counts as sent. `"set-aside"`: it is left unresolved
+   * with a warning, and the next send is a separate one under a fresh key.
+   * Neither says it wasn't sent. What the person has written since stays.
+   */
+  resolveSend(resolution: ConversationSendResolution): boolean {
+    const guard = this.#guard.peek();
+    if (!guard) return false;
+    if (resolution === "found") { this.#settle(guard); return true; }
+    // The attempt stays pending under its key: its content is never sent again as it was, and its files are kept.
+    const aside: Aside = {
+      id: `aside:${guard.key}`, key: guard.key, text: guard.text, files: fileKey(guard.attachments), target: guard.replyTo?.entryId ?? "",
+      attachments: guard.attachments, ...(guard.replyTo ? { replyTo: guard.replyTo } : {}), outcome: guard.outcome, error: guard.error,
+      checking: false, inconclusive: guard.inconclusive,
+    };
+    batch(() => {
+      this.#clearGuard();
+      this.#aside.value = [...this.#aside.peek().filter(a => a.key !== aside.key), aside];
+      this.#refuseAside(aside);
+    });
+    return true;
+  }
+
+  /**
+   * Asks the adapter's `checkSend` again about a send set aside. It changes
+   * nothing at the service. Found: it is shown and that attempt is retired;
+   * its uploads stay with the stored message, and the draft is cleared only if
+   * it is still that content. Confirmed not applied: the content may go again,
+   * under a fresh key; never for a partly applied send or one with possible
+   * external effects. Anything else leaves it set aside. An answer for an
+   * attempt that has since been retired is ignored.
+   */
+  checkSetAside(id: string): Promise<ConversationCheckResult> {
+    const check = this.adapter.checkSend, aside = this.#aside.peek().find(a => a.id === id);
+    if (!check || !aside || this.lifetime.disposed) return Promise.resolve("ignored");
+    this.#asideChecks.get(id)?.abort();
+    const request = new AbortController();
+    this.#asideChecks.set(id, request);
+    this.#updateAside(id, { checking: true, inconclusive: false });
+    return (async (): Promise<ConversationCheckResult> => {
+      let found: E | ConversationReconciled<E> | "not-sent" | undefined;
+      try { found = await Promise.resolve().then(() => check.call(this.adapter, { scope: this.scope, key: aside.key, signal: request.signal })); }
+      catch { found = undefined; }
+      if (this.#asideChecks.get(id) === request) this.#asideChecks.delete(id);
+      const current = this.#aside.peek().find(a => a.id === id);
+      if (this.lifetime.disposed || request.signal.aborted || !current) return "ignored";
+      const partial = current.outcome.applied === "partial";
+      if (found && found !== "not-sent") {
+        const reconciled = "reconciled" in found && found.reconciled === true && "entry" in found;
+        const entry = reconciled ? (found as ConversationReconciled<E>).entry : found as E;
+        if (partial && !reconciled) {
+          try { this.receive(entry, []); } catch { /* shown or not, the person reconciles it */ }
+          this.#updateAside(id, { checking: false, inconclusive: false });
+          return "found";
+        }
+        batch(() => {
+          this.#aside.value = this.#aside.peek().filter(a => a.id !== id);
+          this.#spend(current.key, current.attachments);
+          if (this.draft.peek() === current.text && fileKey(this.files?.attachments.peek() ?? []) === current.files
+            && (this.#replyTarget.peek()?.entryId ?? "") === current.target) {
+            this.draft.value = ""; this.files?.clear(); this.#replyTarget.value = undefined; this.#key = undefined;
+          }
+          if (this.#sendError.peek() === asideText(current)) this.#sendError.value = undefined;
+          this.#lastSent.value = entry.id;
+        });
+        try { this.receive(entry, []); } catch (error) { this.#sendError.value = `Your message was sent, but it can't be shown here: ${errorText(error)}`; }
+        return "sent";
+      }
+      if (found === "not-sent" && !partial && !current.outcome.externalEffects) {
+        batch(() => {
+          this.#aside.value = this.#aside.peek().filter(a => a.id !== id);
+          this.#retireKey(current.key);
+          this.#sendError.value = NOT_SENT;
+          this.#sendOutcome.value = { ...current.outcome, applied: "no", retry: "safe" }; this.#outcomeKey = current.key;
+        });
+        return "not-sent";
+      }
+      this.#updateAside(id, { checking: false, inconclusive: true });
+      return "inconclusive";
+    })();
+  }
+
+  #refuseAside(aside: Aside): void {
+    this.#sendError.value = asideText(aside);
+  }
+
+  #updateAside(id: string, change: Partial<Pick<Aside, "checking" | "inconclusive">>): void {
+    this.#aside.value = this.#aside.peek().map(a => a.id === id ? { ...a, ...change } : a);
+  }
+
+  /**
+   * A key confirmed not applied is never used again: the next deliberate send
+   * of that content mints a fresh one. A newer draft's key is left alone.
+   */
+  #retireKey(key: string): void {
+    if (this.#key?.key === key) this.#key = undefined;
+    for (const reply of this.#unsent.peek()) if (this.#unsentKeys.get(reply) === key) this.#unsentKeys.delete(reply);
+  }
+
+  /** A stored send: its unsent copy goes, and its uploads stay with the message. */
+  #spend(key: string, attachments: readonly ConversationAttachment[]): void {
+    for (const a of attachments) this.#linked.add(a.reference);
+    const unsent = this.#unsent.peek(), left = unsent.filter(r => this.#unsentKeys.get(r) !== key);
+    if (left.length !== unsent.length) this.#unsent.value = left;
   }
 
   #reviewText: string | undefined;
@@ -821,9 +1216,58 @@ function targetOf(entry: ConversationEntry): ConversationReplyTarget {
   const excerpt = plain.length > EXCERPT ? `${plain.slice(0, EXCERPT - 1).trimEnd()}…` : plain;
   return { entryId: entry.id, author: entry.principal?.displayName ?? entry.author, excerpt, note: entry.kind === "note" };
 }
+const SEND_GUARDED = "An earlier message may already have been sent. Check the conversation, then choose what to do with it before sending again.";
+const NOT_SENT = "It wasn't sent.";
+/** Whether a send error is the session's own word on a send set aside, complete as it stands. */
+export function isSetAsideText(error: string): boolean {
+  return error === SET_ASIDE || error === SET_ASIDE_EFFECTS;
+}
+function asideText(aside: Aside): string {
+  return aside.outcome.applied === "partial" || aside.outcome.externalEffects ? SET_ASIDE_EFFECTS : SET_ASIDE;
+}
+const SET_ASIDE = "You set the earlier message aside. It may still have been sent, so it won't be sent again as it was. You can send a changed message, but if the earlier one arrived, the recipient will get both.";
+const SET_ASIDE_EFFECTS = "You set the earlier message aside. Part of it may already have been sent, or it may have had effects elsewhere, so it won't be sent again as it was. You can send a changed message, but the recipient may get both.";
 const FILES_UPLOADING = "Wait for the files to finish uploading before sending.";
 const FILES_UNSETTLED = "Remove or retry the files that couldn't be added before sending.";
 /** One draft's files, by what they refer to; a change gives the send a new key. */
 const fileKey = (files: readonly ConversationAttachment[]): string => files.map(f => f.reference).join("\n");
 
+/** `text` as a sentence of its own, so another can follow it. */
+export function sentence(text: string): string {
+  const trimmed = text.trimEnd();
+  return /[.!?…:;)”"']$/u.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
 function errorText(error: unknown): string { return error instanceof Error ? error.message : "The conversation could not be updated."; }
+
+/** A send that may have been stored, in whole or in part, and isn't settled yet. */
+function unresolved(outcome: WriteOutcome | undefined): boolean {
+  return outcome?.applied === "unknown" || outcome?.applied === "partial";
+}
+
+/**
+ * Whether a failed send must be settled before another: it may have been
+ * stored (unless it is a validation refusal the person can correct), it was
+ * stored but not shown, or its key was already used, so it is checked rather
+ * than sent again. Another 409 the service marks not applied doesn't guard.
+ */
+function needsGuard(outcome: WriteOutcome): boolean {
+  return (unresolved(outcome) && !outcome.correctable) || outcome.applied === "yes" || usedKey(outcome);
+}
+
+/** The key was already used: the message may be stored, though this request applied nothing. */
+function usedKey(outcome: WriteOutcome): boolean {
+  return outcome.status === 409 && outcome.code === "SendKeyExists";
+}
+
+/** A later answer never makes an unresolved earlier send look safer than it was. */
+function afterEarlierSend(earlier: WriteOutcome | undefined, next: WriteOutcome): WriteOutcome {
+  if (!earlier || !unresolved(earlier)) return next;
+  // After a correctable refusal a later refusal still can't prove the earlier one had no effect.
+  if (earlier.correctable) return next.applied === "no" ? { ...next, applied: "unknown", retry: "check-first", correctable: true } : next;
+  const effects = earlier.externalEffects || next.externalEffects ? { externalEffects: true as const } : {};
+  const { correctable: _, ...later } = next;
+  if (next.applied === "no" || next.correctable) return { ...later, applied: earlier.applied, retry: earlier.retry, ...effects };
+  if (next.applied === "unknown" && earlier.applied === "partial") return { ...later, applied: "partial", retry: "no", ...effects };
+  return { ...later, ...effects };
+}

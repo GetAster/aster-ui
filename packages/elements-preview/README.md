@@ -64,7 +64,7 @@ shows the complete connection contract.
 ## Documentation and support
 
 - [Conversation reader guide](https://ui.getaster.now/docs/guide/conversation-preview.html)
-- [Live example](https://ui.getaster.now/docs/playground/conversations.html)
+- [Live example](https://ui.getaster.now/playground/conversations.html)
 - [API reference](https://ui.getaster.now/docs/reference/)
 - [Report a bug](https://github.com/GetAster/aster-ui/issues)
 

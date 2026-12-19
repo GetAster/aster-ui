@@ -55,7 +55,7 @@ const entries = [
     attachment("demo:status", "session-status.json", "application/json"),
   ]),
   entry("02", "Priya Shah", "Our renewal quote and the bundle support asked for.", [
-    attachment("demo:pdf", "seat-licence-renewal.pdf", "application/pdf"),
+    { ...attachment("demo:pdf", "seat-licence-renewal.pdf", "application/pdf"), details: ["1 page", "Signed"] },
     attachment("demo:archive", "support-bundle-20261202.tar.gz", "application/gzip"),
   ]),
   entry("03", "Sam Rivera", "Two that shouldn't open: one isn't what it claims, one is too big. And a status file cut short.", [
@@ -126,3 +126,21 @@ pane.session = new ConversationSession({
   },
 });
 void pane.session.open();
+
+// The application's own list of the same files. Its Preview button opens the pane's preview, with the pane's limits and
+// resolver, only where `attachmentPreviewState` says it will work; Download stays the application's.
+const all = entries.flatMap(e => e.attachments ?? []);
+const reasons = { "too-large": "Too large to preview", type: "No preview for this type", unavailable: "Not available" };
+const list = document.querySelector("#files");
+for (const [index, file] of all.entries()) {
+  const state = pane.attachmentPreviewState(file);
+  const item = Object.assign(document.createElement("li"), { innerHTML: "<span></span>" });
+  item.firstChild.textContent = file.name;
+  if (state === true) {
+    const button = Object.assign(document.createElement("button"), { type: "button", textContent: "Preview" });
+    button.setAttribute("aria-label", `Preview ${file.name}`);
+    button.addEventListener("click", () => pane.previewAttachment(all, { index, opener: button }));
+    item.append(button);
+  } else item.append(Object.assign(document.createElement("span"), { className: "why", textContent: reasons[state] }));
+  list.append(item);
+}

@@ -1,6 +1,6 @@
 import { computed } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
-import { inlineSign } from "../base/direction.ts";
+import { inlineSign, inlineStep } from "../base/direction.ts";
 import { styles } from "../base/styles.ts";
 import type { Preferences } from "@getaster/data";
 import { AsterElement, define, uid, type View } from "../base/element.ts";
@@ -13,6 +13,9 @@ const SPLIT_TEXT = defineMessages("aster.split", {
   restore: "Restore pane",
   collapsed: "Collapsed",
   pixels: "{count} pixels",
+  panes: "Panes",
+  start: "Start",
+  end: "End",
 });
 
 const STEP = 16;
@@ -25,16 +28,29 @@ export interface SplitChrome {
    * none, with the host driving `collapsed`.
    */
   readonly collapse?: "toolbar" | "bar" | false;
+  /**
+   * In single-pane mode (`narrow` single, container narrow), `"tabs"` shows a
+   * tab list above the panes that chooses the active pane; `false` (default)
+   * leaves the choice to the host.
+   */
+  readonly switcher?: "tabs" | false;
 }
-/** Text for the collapse control; the defaults are "Collapse pane" and "Restore pane". */
+/**
+ * Text for the collapse control (defaults "Collapse pane" and "Restore pane")
+ * and for the switcher's tabs (defaults "Start" and "End").
+ */
 export interface SplitLabels {
   readonly collapse?: string;
   readonly restore?: string;
+  readonly start?: string;
+  readonly end?: string;
 }
 export interface SplitNarrow {
   readonly mode: "stack" | "single";
 }
 const COLLAPSE = new Set<unknown>(["toolbar", "bar", false]);
+const CHROME_KEYS = new Set(["collapse", "switcher"]);
+const LABEL_KEYS = new Set(["collapse", "restore", "start", "end"]);
 
 /**
  * Two panes side by side with a resize bar between them. The bar is an ARIA
@@ -78,6 +94,9 @@ export class Split extends AsterElement {
   #resize: ResizeObserver | undefined;
   #observed: Element | undefined;
   #stopDrag: (() => void) | undefined;
+  #settle = 0;
+  #seenNarrow: boolean | undefined;
+  #seenActual: number | undefined;
 
   get size(): number { return this.width; }
   set size(v: number) { this.width = v; }
@@ -99,16 +118,17 @@ export class Split extends AsterElement {
   get chrome(): SplitChrome { return this.#chrome.value; }
   set chrome(v: SplitChrome | undefined) {
     const next = v ?? {};
-    for (const key of Object.keys(next)) if (key !== "collapse") throw new TypeError(`Unknown split chrome '${key}'`);
+    for (const key of Object.keys(next)) if (!CHROME_KEYS.has(key)) throw new TypeError(`Unknown split chrome '${key}'`);
     if (next.collapse !== undefined && !COLLAPSE.has(next.collapse)) throw new TypeError("Split chrome.collapse must be toolbar, bar or false");
+    if (next.switcher !== undefined && next.switcher !== "tabs" && next.switcher !== false) throw new TypeError("Split chrome.switcher must be tabs or false");
     this.#chrome.value = Object.freeze({ ...next });
   }
-  /** Text for the collapse control. Default `{}`; see SplitLabels. */
+  /** Text for the collapse control and the switcher tabs. Default `{}`; see SplitLabels. */
   get labels(): SplitLabels { return this.#labels.value; }
   set labels(v: SplitLabels | undefined) {
     const next = v ?? {};
     for (const [key, text] of Object.entries(next)) {
-      if (key !== "collapse" && key !== "restore") throw new TypeError(`Unknown split label '${key}'`);
+      if (!LABEL_KEYS.has(key)) throw new TypeError(`Unknown split label '${key}'`);
       if (text !== undefined && typeof text !== "string") throw new TypeError(`Split label '${key}' must be a string`);
     }
     this.#labels.value = Object.freeze({ ...next });
@@ -154,6 +174,9 @@ export class Split extends AsterElement {
   }
   override disconnectedCallback(): void {
     this.#resize?.disconnect(); this.#resize = undefined; this.#observed = undefined;
+    cancelAnimationFrame(this.#settle);
+    this.#settle = 0;
+    this.#seenNarrow = this.#seenActual = undefined;
     this.#stopDrag?.();
     super.disconnectedCallback();
   }
@@ -169,16 +192,23 @@ export class Split extends AsterElement {
     }
     const pane = this.querySelector<HTMLElement>(`:scope > .aster-split-layout > [data-pane=${this.#pane.peek()}]`);
     if (!pane || pane === this.#observed) return;
+    // Reads happen here; the state they change re-lays out the observed boxes, so it is written next frame, outside this delivery.
     this.#resize ??= new ResizeObserver(entries => {
       for (const entry of entries) {
         if (entry.target === this) {
           const layout = this.querySelector(":scope > .aster-split-layout");
-          this.#fitsNarrow.value = !!layout && getComputedStyle(layout).getPropertyValue("--split-narrow").trim() === "1";
+          this.#seenNarrow = !!layout && getComputedStyle(layout).getPropertyValue("--split-narrow").trim() === "1";
         } else if (entry.target === this.#observed) {
           const box = entry.target.getBoundingClientRect();
-          this.#actual.value = Math.round(this.#orientation.peek() === "horizontal" ? box.width : box.height);
+          this.#seenActual = Math.round(this.#orientation.peek() === "horizontal" ? box.width : box.height);
         }
       }
+      this.#settle ||= requestAnimationFrame(() => {
+        this.#settle = 0;
+        if (this.#seenNarrow !== undefined) this.#fitsNarrow.value = this.#seenNarrow;
+        if (this.#seenActual !== undefined) this.#actual.value = this.#seenActual;
+        this.#seenNarrow = this.#seenActual = undefined;
+      });
     });
     this.#resize.disconnect();
     this.#resize.observe(this);
@@ -269,17 +299,26 @@ export class Split extends AsterElement {
       this.#focusPane = !!this.querySelector(`:scope > .aster-split-layout > [data-pane=${inactive}]`)?.contains(focused)
         || Array.from(this.querySelectorAll(controls)).some(control => control.contains(focused));
     }
+    // Present whenever single-pane mode is configured; CSS shows it only in a narrow container, so the observed boxes never depend on this render.
+    const switcher = this.#chrome.value.switcher === "tabs" && this.#responsive.value && !vertical && this.#narrow.value.mode === "single";
+    const tabs = single && switcher;
     this.style.setProperty(`--split-${sized}`, `${width}px`);
     this.style.removeProperty(`--split-${other}`);
     const pane = (name: "start" | "end", view: View) => {
       const hidden = single ? name !== active : collapsed && name === sized;
       return html`<div class="aster-split-pane" tabindex="0" data-pane=${name} ?data-sized=${name === sized}
-        id=${name === sized ? controls : nothing} ?inert=${hidden} aria-hidden=${hidden ? "true" : nothing}>${view}</div>`;
+        id=${this.#paneId(name)} ?inert=${hidden} aria-hidden=${hidden ? "true" : nothing}
+        role=${tabs ? "tabpanel" : nothing} aria-labelledby=${tabs ? `${this.#id}-tab-${name}` : nothing}>${view}</div>`;
     };
+    const tab = (name: "start" | "end") => html`<button type="button" role="tab" class="aster-split-tab" id=${`${this.#id}-tab-${name}`}
+      aria-selected=${name === active ? "true" : "false"} aria-controls=${this.#paneId(name)} tabindex=${name === active ? 0 : -1}
+      @click=${() => this.#choose(name)}>${this.#labels.value[name] ?? SPLIT_TEXT.text(this, name)}</button>`;
     const control = !single && this.#collapsible.value ? this.#chrome.value.collapse ?? "toolbar" : false;
     const name = collapsed ? this.#labels.value.restore ?? SPLIT_TEXT.text(this, "restore") : this.#labels.value.collapse ?? SPLIT_TEXT.text(this, "collapse");
     const toggle = () => { this.collapsed = !collapsed; this.#save(); };
-    return html`${control === "toolbar" ? html`<div class="aster-split-tools"><button type="button" aria-expanded=${!collapsed} aria-controls=${controls} @click=${toggle}>${name}</button></div>` : nothing}
+    return html`${switcher ? html`<div class="aster-split-switcher" role="tablist" aria-label=${SPLIT_TEXT.text(this, "panes")}
+        @keydown=${(e: KeyboardEvent) => this.#tabKey(e)}>${tab("start")}${tab("end")}</div>` : nothing}
+      ${control === "toolbar" ? html`<div class="aster-split-tools"><button type="button" aria-expanded=${!collapsed} aria-controls=${controls} @click=${toggle}>${name}</button></div>` : nothing}
       <div class="aster-split-layout" data-orientation=${this.#orientation.value} data-sized=${sized} ?data-responsive=${this.#responsive.value} ?data-collapsed=${collapsed} data-single-pane=${single ? active : nothing}
         ${styles({ [`--split-${sized}`]: `${width}px` })}>
       ${pane("start", this.#startView.value)}
@@ -292,6 +331,32 @@ export class Split extends AsterElement {
       ${control === "bar" ? html`<button type="button" class="aster-split-edge" aria-expanded=${!collapsed} aria-controls=${controls}
         aria-label=${name} title=${name} @click=${toggle}><svg viewBox="0 0 10 10" aria-hidden="true" data-mirror><path d="M6 2 3 5l3 3"/></svg></button>` : nothing}
       ${pane("end", this.#endView.value)}</div>`;
+  }
+
+  #paneId(name: "start" | "end"): string {
+    return `${this.#id}-${name}`;
+  }
+
+  #choose(name: "start" | "end"): void {
+    if (name === this.#active.peek()) return;
+    this.#active.value = name;
+    this.emit("active-change", name, { cancelable: false });
+  }
+
+  /** Two tabs, activated on focus: arrows follow the text direction, Home and End pick the ends. */
+  #tabKey(e: KeyboardEvent): void {
+    const order = ["start", "end"] as const;
+    let next: "start" | "end";
+    switch (e.key) {
+      case "Home": next = "start"; break;
+      case "End": next = "end"; break;
+      case "ArrowLeft":
+      case "ArrowRight": next = order[(order.indexOf(this.#active.peek()) + inlineStep(e.key, this) + 2) % 2]!; break;
+      default: return;
+    }
+    e.preventDefault();
+    this.#choose(next);
+    this.querySelector<HTMLElement>(`#${this.#id}-tab-${next}`)?.focus({ preventScroll: true });
   }
 
   #drag(e: PointerEvent): void {

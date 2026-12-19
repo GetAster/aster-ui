@@ -3,10 +3,11 @@
 // templates, HTML and CSS for native controls Aster provides as elements, and
 // for CSS that restyles Aster or bypasses its theme tokens. Rules and the
 // aster-allow comment that silences one are in docs/guide/aster-lint.md.
-// Exits 1 on blocking findings, 2 on a usage error. Recommendations are advisory.
+// Exits 1 on blocking findings; 2 on a usage error, an explicit file of an
+// unsupported type, or a run that checked no files. Recommendations are advisory.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { RECOMMENDATIONS, kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
+import { RECOMMENDATIONS, SUPPORTED_EXTENSIONS, kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
 
 const SKIP = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 
@@ -44,6 +45,7 @@ for (let i = 0; i < args.length; i++) {
 }
 if (paths.length === 0) paths.push(".");
 
+/** Files under a path. A file named on the command line is yielded whatever its type, so an unsupported one is reported. */
 function* files(path: string): Generator<string> {
   const stat = statSync(path, { throwIfNoEntry: false });
   if (!stat) usage(`no such file or directory: ${path}`);
@@ -59,9 +61,11 @@ function* files(path: string): Generator<string> {
 const findings: Finding[] = [];
 const recommendations: Finding[] = [];
 const allowances: Allowance[] = [];
+const unsupported: string[] = [];
 let checked = 0;
 for (const root of paths) for (const file of files(root)) {
   const name = relative(process.cwd(), file) || file;
+  if (!kindOf(name)) { unsupported.push(name); continue; }
   const report = lintSource(name, readFileSync(file, "utf8"), { theme: themes.has(resolve(file)), errors: [...errors] });
   if (!report) continue;
   checked++;
@@ -72,6 +76,13 @@ for (const root of paths) for (const file of files(root)) {
 for (const f of findings) console.log(`${f.file}:${f.line}:${f.column}  ${f.rule}  ${f.message}`);
 for (const f of recommendations) console.log(`${f.file}:${f.line}:${f.column}  recommendation ${f.rule}  ${f.message}`);
 if (listAllowances) for (const a of allowances) console.log(`allowed ${a.file}:${a.line}  ${a.rules.join(", ")}: ${a.reason || "(no reason)"}`);
+const supported = SUPPORTED_EXTENSIONS.join(" ");
+for (const name of unsupported) console.error(`${name}: not checked; aster-lint reads ${supported}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+if (checked === 0) {
+  const where = paths.map(p => p === "." ? "the current directory" : p).join(", ");
+  console.error(`aster-lint: no supported files found in ${where}; nothing was checked. It reads ${supported}. Name the application's source directories or files.`);
+  process.exit(2);
+}
 console.log(`${findings.length ? "✗" : "✓"} ${plural(checked, "file")} checked, ${plural(findings.length, "problem")}, ${plural(recommendations.length, "recommendation")}, ${plural(allowances.length, "allowance")}`);
-process.exit(findings.length ? 1 : 0);
+process.exit(unsupported.length ? 2 : findings.length ? 1 : 0);

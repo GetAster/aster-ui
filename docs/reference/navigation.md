@@ -69,6 +69,11 @@ remain available without animation.
 `"vertical"` (the default) is a column. `"horizontal"` is one scrolling row.
 `"auto"` is a row on a phone and a column otherwise.
 
+On a narrow screen choose `"auto"` for a few top-level sections that fit a
+scrolling row. For deeper or longer navigation, keep a vertical Sidebar in a
+left-edge sheet ([[attr:Dialog.edge]] `"left"`); see
+[navigation on a narrow screen](../guide/app-shells.md#navigation-on-a-narrow-screen).
+
 ## attr:Sidebar.persist
 
 The name under which this viewer's folded groups are kept in the preferences.

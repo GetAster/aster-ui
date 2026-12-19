@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Replies and internal notes</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <link rel="stylesheet" href="../lib/aster-ui-preview.css">
+  <style>
+    body { margin: 0; background: var(--aster-page); color: var(--aster-text); }
+    .audience-demo { display: grid; grid-template-rows: auto minmax(0, 1fr); max-width: 960px; block-size: calc(100dvh - 32px); margin: 16px auto; border: 1px solid var(--aster-rule); }
+    .audience-demo nav { display: flex; gap: 2px; padding: 8px; border-block-end: 1px solid var(--aster-rule); }
+    .audience-demo nav button { padding: 8px 10px; border-radius: var(--aster-r-ctl); }
+    .audience-demo nav button[aria-current="true"] { background: var(--aster-accent-soft); font-weight: 600; }
+    .audience-demo nav button:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
+  </style>
+</head>
+<body>
+  <div class="audience-demo">
+    <nav aria-label="Audience"></nav>
+    <aster-conversation-pane></aster-conversation-pane>
+  </div>
+  <aster-toaster></aster-toaster>
+  <script type="module" src="./conversation-audiences.js"></script>
+</body>
+</html>

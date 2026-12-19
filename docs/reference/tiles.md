@@ -110,6 +110,32 @@ An optional [[class:Selection]]. Its `multiple`, `ordered` and `maxOrdered` sett
 behaviour, ranks and limits. Default `undefined`: focus, activation and actions work without selection.
 Choose `fallback: false` for a single selection that may be empty.
 
+## attr:TileGrid.labels
+
+Text for this grid, by text key; every entry is optional and a missing entry
+keeps the default. `{name}` placeholders are filled by the grid. The count
+reads `record` for exactly one record ("1 record") and `recordCount`
+otherwise ("{count} records"). Other keys include `noRecords`,
+`moreRecords`, `loading` and the tile action names. An entry wins over the
+page's message catalogue, which wins over the default, so one grid can say
+"2 contacts" while another on the page says "2 tickets". An unknown key or a
+non-string value throws a `TypeError` naming `labels.<key>`; the YAML
+validator refuses the same. Reactive. Default `{}`.
+
+A grid that changes the noun gives both `record` and `recordCount`:
+
+```ts
+grid.labels = { record: "1 device", recordCount: "{count} devices" };
+```
+
+A grid that sets only `recordCount` keeps the page catalogue's or the default
+singular at a count of one, so `{ recordCount: "{count} devices" }` reads
+"1 record" and "2 devices". Labels take plain strings only. For a language with
+other plural forms, do not use `labels`: give the page message catalogue
+`aster.tileGrid.recordCount` as plural forms (see [Messages](messages.md)), and
+`record` then needs no translation. [[attr:TileGrid.empty]] still supplies a view for the empty
+state; `labels.noRecords` rewords only its default text.
+
 ## attr:TileGrid.label
 
 The accessible name of the grid. Default `""`; always supply a meaningful name.

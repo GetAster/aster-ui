@@ -20,9 +20,9 @@ export const Breadcrumbs = bindElement<
 
 export const Button = bindElement<
   InstanceType<typeof Elements.Button>,
-  "label" | "accessibleLabel" | "labelled" | "busyLabel" | "confirmLabel" | "busy" | "popup" | "expanded" | "pressed" | "variant" | "tone" | "size" | "layout" | "disabled" | "type" | "icon" | "reason" | "motion",
+  "label" | "accessibleLabel" | "labelled" | "busyLabel" | "confirmLabel" | "busy" | "popup" | "disclosure" | "expanded" | "pressed" | "variant" | "tone" | "size" | "layout" | "disabled" | "type" | "icon" | "reason" | "motion",
   { "click": MouseEvent }
->("aster-button", ["label", "accessibleLabel", "labelled", "busyLabel", "confirmLabel", "busy", "popup", "expanded", "pressed", "variant", "tone", "size", "layout", "disabled", "type", "icon", "reason", "motion"], ["click"]);
+>("aster-button", ["label", "accessibleLabel", "labelled", "busyLabel", "confirmLabel", "busy", "popup", "disclosure", "expanded", "pressed", "variant", "tone", "size", "layout", "disabled", "type", "icon", "reason", "motion"], ["click"]);
 
 export const CaretGroup = bindElement<
   InstanceType<typeof Elements.CaretGroup>,
@@ -80,9 +80,9 @@ export const DateField = bindElement<
 
 export const Dialog = bindElement<
   InstanceType<typeof Elements.Dialog>,
-  "density" | "content" | "bodyLayout" | "presentation" | "labelledBy" | "title" | "header" | "footer" | "showCloseButton" | "modal" | "dismissOnEscape" | "dismissOnBackdrop" | "initialFocus" | "beforeClose" | "unsaved" | "motion",
+  "density" | "content" | "bodyLayout" | "presentation" | "edge" | "labelledBy" | "title" | "header" | "footer" | "showCloseButton" | "modal" | "dismissOnEscape" | "dismissOnBackdrop" | "initialFocus" | "beforeClose" | "unsaved" | "motion",
   { "open": CustomEvent<unknown>; "closeerror": CustomEvent<unknown>; "close": CustomEvent<unknown> }
->("aster-dialog", ["density", "content", "bodyLayout", "presentation", "labelledBy", "title", "header", "footer", "showCloseButton", "modal", "dismissOnEscape", "dismissOnBackdrop", "initialFocus", "beforeClose", "unsaved", "motion"], ["open", "closeerror", "close"]);
+>("aster-dialog", ["density", "content", "bodyLayout", "presentation", "edge", "labelledBy", "title", "header", "footer", "showCloseButton", "modal", "dismissOnEscape", "dismissOnBackdrop", "initialFocus", "beforeClose", "unsaved", "motion"], ["open", "closeerror", "close"]);
 
 export const Disclosure = bindElement<
   InstanceType<typeof Elements.Disclosure>,
@@ -116,9 +116,9 @@ export const Form = bindElement<
 
 export const Grid = bindElement<
   InstanceType<typeof Elements.Grid>,
-  "fieldPresentation" | "ctx" | "set" | "base" | "view" | "label" | "publish" | "preferences" | "persist" | "presentation" | "labels" | "summaries" | "lookups" | "rowMenu" | "columnMenu" | "filterOperators" | "tree" | "rowControls" | "expansion" | "policy" | "sortable" | "filterable" | "groupable" | "resizable" | "movable" | "hideable" | "freezable" | "editable" | "features" | "multiSort" | "personal" | "editMode" | "selectionAppearance" | "selectionColumn" | "rules" | "progressPolicy" | "empty" | "loading" | "loadingMessage" | "error" | "autoFetch" | "pageSize" | "keepPages" | "exactCount" | "chrome" | "toolbar" | "showHeader" | "showToolbar" | "showFilterRow" | "showHeaderMenu" | "showPagingBar" | "collection" | "selection" | "selectable" | "motion",
+  "fieldPresentation" | "ctx" | "set" | "base" | "view" | "label" | "publish" | "preferences" | "persist" | "presentation" | "labels" | "summaries" | "lookups" | "rowMenu" | "columnMenu" | "filterOperators" | "tree" | "rowControls" | "expansion" | "policy" | "sortable" | "filterable" | "groupable" | "resizable" | "movable" | "hideable" | "freezable" | "editable" | "features" | "responsive" | "narrowLayout" | "multiSort" | "personal" | "editMode" | "selectionAppearance" | "selectionColumn" | "rules" | "progressPolicy" | "empty" | "loading" | "loadingMessage" | "error" | "autoFetch" | "pageSize" | "keepPages" | "exactCount" | "chrome" | "toolbar" | "showHeader" | "showToolbar" | "showFilterRow" | "showHeaderMenu" | "showPagingBar" | "collection" | "selection" | "selectable" | "motion",
   { "sort-change": CustomEvent<unknown>; "filter-change": CustomEvent<unknown>; "criteria-change": CustomEvent<unknown>; "selection-change": CustomEvent<{ readonly keys: Selection["keys"]["value"] }>; "moved": CustomEvent<unknown>; "cell-double-click": CustomEvent<unknown>; "row-open": CustomEvent<unknown>; "edit-start": CustomEvent<unknown>; "cell-change": CustomEvent<unknown>; "edit-save": CustomEvent<unknown>; "edit-error": CustomEvent<unknown>; "cell-context-menu": CustomEvent<unknown>; "cell-click": CustomEvent<unknown>; "row-click": CustomEvent<unknown> }
->("aster-grid", ["fieldPresentation", "ctx", "set", "base", "view", "label", "publish", "preferences", "persist", "presentation", "labels", "summaries", "lookups", "rowMenu", "columnMenu", "filterOperators", "tree", "rowControls", "expansion", "policy", "sortable", "filterable", "groupable", "resizable", "movable", "hideable", "freezable", "editable", "features", "multiSort", "personal", "editMode", "selectionAppearance", "selectionColumn", "rules", "progressPolicy", "empty", "loading", "loadingMessage", "error", "autoFetch", "pageSize", "keepPages", "exactCount", "chrome", "toolbar", "showHeader", "showToolbar", "showFilterRow", "showHeaderMenu", "showPagingBar", "collection", "selection", "selectable", "motion"], ["sort-change", "filter-change", "criteria-change", "selection-change", "moved", "cell-double-click", "row-open", "edit-start", "cell-change", "edit-save", "edit-error", "cell-context-menu", "cell-click", "row-click"], ["collection","selection"]);
+>("aster-grid", ["fieldPresentation", "ctx", "set", "base", "view", "label", "publish", "preferences", "persist", "presentation", "labels", "summaries", "lookups", "rowMenu", "columnMenu", "filterOperators", "tree", "rowControls", "expansion", "policy", "sortable", "filterable", "groupable", "resizable", "movable", "hideable", "freezable", "editable", "features", "responsive", "narrowLayout", "multiSort", "personal", "editMode", "selectionAppearance", "selectionColumn", "rules", "progressPolicy", "empty", "loading", "loadingMessage", "error", "autoFetch", "pageSize", "keepPages", "exactCount", "chrome", "toolbar", "showHeader", "showToolbar", "showFilterRow", "showHeaderMenu", "showPagingBar", "collection", "selection", "selectable", "motion"], ["sort-change", "filter-change", "criteria-change", "selection-change", "moved", "cell-double-click", "row-open", "edit-start", "cell-change", "edit-save", "edit-error", "cell-context-menu", "cell-click", "row-click"], ["collection","selection"]);
 
 export const HorizontalLayout = bindElement<
   InstanceType<typeof Elements.HorizontalLayout>,
@@ -128,9 +128,9 @@ export const HorizontalLayout = bindElement<
 
 export const Listbox = bindElement<
   InstanceType<typeof Elements.Listbox>,
-  "collection" | "selection" | "publish" | "renderRow" | "empty" | "label" | "chrome" | "motion",
+  "collection" | "selection" | "publish" | "renderRow" | "empty" | "label" | "chrome" | "activation" | "motion",
   { "row-open": CustomEvent<unknown>; "row-menu": CustomEvent<unknown> }
->("aster-listbox", ["collection", "selection", "publish", "renderRow", "empty", "label", "chrome", "motion"], ["row-open", "row-menu"]);
+>("aster-listbox", ["collection", "selection", "publish", "renderRow", "empty", "label", "chrome", "activation", "motion"], ["row-open", "row-menu"]);
 
 export const ListEditor = bindElement<
   InstanceType<typeof Elements.ListEditor>,
@@ -225,8 +225,8 @@ export const Sparkline = bindElement<
 export const Split = bindElement<
   InstanceType<typeof Elements.Split>,
   "size" | "orientation" | "collapsible" | "pane" | "chrome" | "labels" | "collapsed" | "responsive" | "narrow" | "active" | "start" | "end" | "width" | "min" | "max" | "label" | "preferences" | "persist" | "motion",
-  { "narrowed-change": CustomEvent<boolean> }
->("aster-split", ["size", "orientation", "collapsible", "pane", "chrome", "labels", "collapsed", "responsive", "narrow", "active", "start", "end", "width", "min", "max", "label", "preferences", "persist", "motion"], ["narrowed-change"]);
+  { "narrowed-change": CustomEvent<boolean>; "active-change": CustomEvent<"start" | "end"> }
+>("aster-split", ["size", "orientation", "collapsible", "pane", "chrome", "labels", "collapsed", "responsive", "narrow", "active", "start", "end", "width", "min", "max", "label", "preferences", "persist", "motion"], ["narrowed-change", "active-change"]);
 
 export const Stack = bindElement<
   InstanceType<typeof Elements.Stack>,
@@ -260,9 +260,9 @@ export const Tabs = bindElement<
 
 export const TileGrid = bindElement<
   InstanceType<typeof Elements.TileGrid>,
-  "collection" | "selection" | "policy" | "selectable" | "label" | "publish" | "presentTile" | "renderTile" | "actions" | "empty" | "layout" | "shape" | "contentAction" | "virtualized" | "motion",
+  "collection" | "selection" | "policy" | "selectable" | "labels" | "label" | "publish" | "presentTile" | "renderTile" | "actions" | "empty" | "layout" | "shape" | "contentAction" | "virtualized" | "motion",
   { "tile-open": CustomEvent<unknown> }
->("aster-tile-grid", ["collection", "selection", "policy", "selectable", "label", "publish", "presentTile", "renderTile", "actions", "empty", "layout", "shape", "contentAction", "virtualized", "motion"], ["tile-open"], ["collection","selection"]);
+>("aster-tile-grid", ["collection", "selection", "policy", "selectable", "labels", "label", "publish", "presentTile", "renderTile", "actions", "empty", "layout", "shape", "contentAction", "virtualized", "motion"], ["tile-open"], ["collection","selection"]);
 
 export const Toaster = bindElement<
   InstanceType<typeof Elements.Toaster>,

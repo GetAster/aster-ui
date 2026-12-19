@@ -72,6 +72,9 @@ function editable(target: EventTarget | null): boolean {
   return !["button", "checkbox", "radio", "range", "color", "file", "image", "reset", "submit"].includes(target.type);
 }
 
+/** How long after a touch ends its click may still arrive; a tap with no click is over then. */
+const TAP_CLICK_MS = 400;
+
 /**
  * Measures the keyboard while `root` is open and an editable element inside it
  * has focus. Returns a function that stops watching and clears the
@@ -85,19 +88,29 @@ export function watchKeyboard(root: HTMLElement): () => void {
 
   const update = () => {
     if (!root.isConnected) return stop();
-    const edges = hiddenEdges(read());
+    // A press holding the measurement keeps it as it was until its click lands.
+    const edges = !pending && hiddenEdges(read());
     if (!edges) return;
     claim?.set(edges.bottom);
     pan?.set(edges.top);
   };
   // A press that takes focus from a field (a button that focuses itself on pointerdown, or any mouse press) would
   // otherwise move the layout before its click lands. The measurement stays until the press is over; by then the
-  // visual viewport readings say whether a keyboard is still up.
-  let pressed = false, pending = false;
-  const down = () => { pressed = true; };
-  const up = () => {
+  // visual viewport readings say whether a keyboard is still up. Safari on iOS moves focus and sends the click after
+  // a touch ends, so a tap is over at its click, or shortly after it ends when no click follows.
+  let pressed = false, pending = false, timer = 0;
+  const done = () => {
+    clearTimeout(timer);
+    window.removeEventListener("click", done, true);
     pressed = false;
-    if (pending) setTimeout(() => { if (pending) end(); });
+    if (pending) end();
+  };
+  const down = () => { clearTimeout(timer); pressed = true; };
+  const up = (e: PointerEvent) => {
+    const tap = e.type == "pointerup" && e.pointerType == "touch";
+    if (tap) window.addEventListener("click", done, true);
+    clearTimeout(timer);
+    timer = window.setTimeout(done, tap ? TAP_CLICK_MS : 0);
   };
   const release = () => { if (pressed && claim) pending = true; else end(); };
   const begin = () => {
@@ -129,6 +142,7 @@ export function watchKeyboard(root: HTMLElement): () => void {
     window.removeEventListener("pointerdown", down, true);
     window.removeEventListener("pointerup", up, true);
     window.removeEventListener("pointercancel", up, true);
+    done();
     end();
   }
 

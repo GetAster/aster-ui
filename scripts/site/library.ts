@@ -1,3 +1,4 @@
+import { combineStyles } from "../combine-styles.ts";
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 
@@ -17,7 +18,7 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
   copyFileSync(join(ROOT, "packages/elements-preview/src/styles/rich-text.css"), join(LIB, "aster-ui-rich-text.css"));
   copyFileSync(WASM, join(LIB, "odata_mock.wasm"));
   const STYLES = join(ROOT, "packages/elements/src/styles");
-  writeFileSync(join(LIB, "aster-ui.css"), ["base.css", "field-selection.css", "elements.css"].map((f) => readFileSync(join(STYLES, f), "utf8").replace('@import "./field-selection.css";', "")).join("\n"));
+  writeFileSync(join(LIB, "aster-ui.css"), combineStyles(["base.css", "elements.css"].map((f) => join(STYLES, f))));
   copyFileSync(join(STYLES, "fonts.css"), join(LIB, "fonts.css"));
   cpSync(join(STYLES, "fonts"), join(LIB, "fonts"), { recursive: true });
   mkdirSync(join(LIB, "themes"), { recursive: true });

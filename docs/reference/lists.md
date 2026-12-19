@@ -18,6 +18,12 @@ itself or edits as a whole.
 
 ### The listbox
 
+Keep a listbox's rows to text and status: its options are `role="option"`, and
+interactive controls (buttons, links, checkboxes) don't belong inside an option
+in the ARIA listbox pattern. Put actions for the chosen record beside or below
+the list, where they are in the tab order after it and act on the selection. For
+rows that carry their own actions, use [[class:Grid]] (see [[group:grid]]).
+
 A listbox shows the rows of a [[class:Collection]] and keeps one of them
 selected. The selection is a [[class:Selection]] that the page makes and owns,
 so a detail view, a toolbar or a page rule can follow it without the listbox
@@ -172,7 +178,8 @@ keyboard scrolls the selected row into view.
 | Input | Effect |
 |---|---|
 | Click on a row | Selects it. A click that ends a text selection inside the row doesn't. |
-| Double-click on a row | Fires `row-open`. |
+| Double-click on a row | Fires `row-open`. With `activation = "click"` it doesn't; the first click already did. |
+| Click on a row, with `activation = "click"` | Selects it and fires `row-open` once. Not for a Shift, Ctrl, Cmd or Alt click, for the second click of a double-click, or for a click on a button, link, checkbox or editor inside the row. |
 | Right-click on a row | Selects it and fires `row-menu` at the pointer. The browser's menu is suppressed. |
 | Down and Up | Select the next and previous row. They stop at the ends. With nothing selected, either selects the first row. |
 | Home and End | Select the first and last row. |
@@ -242,6 +249,19 @@ Default `nothing`. Reactive. In YAML, give text.
 The listbox's accessible name, as `aria-label`. Always set it: there is no
 visible label to fall back on. Default `""`. Reactive.
 
+## attr:Listbox.activation
+
+`"double-click"` (default) fires `row-open` on a double-click. `"click"` fires it
+on a plain click, which also selects the row, for a list that opens a record as
+soon as it is chosen. In click mode a double-click opens once, a modified click
+only selects, and a click on a control inside the row (a button, link, checkbox,
+input or other focusable element) does its own work and doesn't open the row.
+Enter fires `row-open` in both modes. Rows should not hold interactive controls
+(see [[class:Listbox]]); as a safeguard, if one does, a click, a double-click or
+Enter that lands on that control leaves its own action alone and doesn't open the
+row. Reactive. The YAML composition catalog
+accepts `activation: click`; any other value is a diagnostic.
+
 ## attr:Listbox.chrome
 
 The parts of the listbox it draws, as [[object:ListboxChrome]]. Default `{}`: every
@@ -307,8 +327,9 @@ is dropped by the selection. It doesn't fire `row-open`.
 
 ## event:Listbox.row-open
 
-Fires for Enter on the selected row, or a double-click on a row, but not when the
-target is an editor inside the row. The `detail` is `{ key }`: the row's key
+Fires for Enter on the selected row, and for a double-click on a row (or a click,
+with [[attr:Listbox.activation]] `"click"`), but not when the target is an editor
+inside the row. The `detail` is `{ key }`: the row's key
 text. It bubbles and can be cancelled. A double-click selects the row first
 (through its first click). Use it to open the record, such as showing its detail
 on a narrow screen.

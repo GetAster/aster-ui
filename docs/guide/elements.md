@@ -397,6 +397,9 @@ storage by default), and a store that can't save is ignored. With `collapsible`,
 collapse control in a row above the panes (the default), as a chevron on the
 bar (`"bar"`), or nowhere (`false`, for a host's own control); `labels` names
 it, such as `{ collapse: "Hide the inspector", restore: "Show the inspector" }`.
+With `narrow: "single"`, `chrome.switcher: "tabs"` adds a tab list above the one
+visible pane at phone width, named by `labels.start` and `labels.end`; the
+split sets `active` and fires `active-change`.
 
 ### `aster-list-editor` (`list-edit/list-edit.ts`)
 

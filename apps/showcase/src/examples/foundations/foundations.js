@@ -37,6 +37,10 @@ Object.assign(split, { size: 280, min: 160, max: 520, label: "Resize project nav
   end: html`<aster-split id="level-split" .orientation=${"vertical"} .size=${135} .min=${80} .max=${240} .label=${"Resize project notes"}
     .start=${html`<div class="layout-content"><h3>Project notes</h3><aster-field .label=${"Working note"} .labelled=${true} .multiline=${true} .placeholder=${"This note survives resizing and collapse"}></aster-field></div>`}
     .end=${html`<div class="layout-content"><aster-horizontal-layout .gap=${"large"} .content=${html`<div><strong>Budget review</strong><p>Friday, 10:00</p></div><div><strong>Owner</strong><p>Alex Morgan</p></div>`}></aster-horizontal-layout></div>`}></aster-split>` });
+Object.assign(byId("switcher-split"), { narrow: "single", size: 200, min: 140, max: 320, label: "Resize the message list",
+  chrome: { switcher: "tabs" }, labels: { start: "Messages", end: "Reading" },
+  start: html`<div class="layout-content"><h3>Messages</h3><p>Budget review, Friday</p></div>`,
+  end: html`<div class="layout-content"><h3>Budget review</h3><aster-field .label=${"Reply"} .labelled=${true} .multiline=${true} .placeholder=${"A draft stays here while you switch panes"}></aster-field></div>` });
 const inspector = byId("inspector-split");
 Object.assign(inspector, { pane: "end", size: 260, min: 200, max: 420, label: "Resize the inspector", collapsible: true,
   chrome: { collapse: "bar" }, labels: { collapse: "Hide the inspector", restore: "Show the inspector" },

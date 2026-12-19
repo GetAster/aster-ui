@@ -11,7 +11,7 @@ const nativeEvents: Readonly<Record<string, Readonly<Record<string, string>>>> =
   Field: { input: "Event" },
   Form: { "form-submit": "CustomEvent<FormSubmitDetail>" },
   Grid: { "selection-change": 'CustomEvent<{ readonly keys: Selection["keys"]["value"] }>' },
-  Split: { "narrowed-change": "CustomEvent<boolean>" },
+  Split: { "narrowed-change": "CustomEvent<boolean>", "active-change": "CustomEvent<\"start\" | \"end\">" },
   Switch: { change: "Event" },
 };
 const borrowedCollectionBindings: Readonly<Record<string, readonly string[]>> = {

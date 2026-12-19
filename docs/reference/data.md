@@ -544,15 +544,19 @@ html`<span>${computed(() => lead.value?.name ?? "")}</span>`;
 ## method:DataContext.create
 
 - `set`: the entity set.
-- `values`: the new record's properties.
+- `values`: the new record's properties, and for an owned navigation the
+  children created with it (see "Creating a record with its children").
 - `by`: optional; the writer, passed on as the change's `origin.by`, so it can
   recognise and ignore the echo of its own save.
 
-Sends only what the server needs: computed fields, unknown fields, and values
-equal to the field's `$DefaultValue` (or `null` when it has none) are left
-out ([[staticMethod:creatable]]). Resolves to a [[object:Saved]] once the
+Sends only what the server needs: computed fields and values equal to the
+field's `$DefaultValue` (or `null` when it has none) are left out
+([[staticMethod:creatable]]). A name that is neither a field nor an owned
+navigation throws a `TypeError` naming it, before anything is sent. Resolves to a [[object:Saved]] once the
 server's answer is in the store, so every collection the record belongs to
-has it. Rejects with an [[class:ODataError]]: a 400 with
+has it. When the outcome is unknown, sending the same create again can make a
+second record; check first ([[attr:EditModel.unresolvedCreate]] guards this
+for an edit model). Rejects with an [[class:ODataError]]: a 400 with
 [[method:ODataError.fieldErrors]] for invalid values, a 403 for a property the
 caller may not set, a 409
 ([[attr:ODataError.isDuplicate]]) for a key that's taken. When the service
@@ -565,6 +569,33 @@ const saved = await ctx.create("Projects", { name: "Website refresh", state: "ac
 saved.key;                  // '[201]': the key the server assigned
 saved.record.entity.id;     // 201
 ```
+
+### Creating a record with its children
+
+A navigation annotated `AsterData.Owned` holds children that can't exist
+without their parent. Give it an array (or one record, for a single-valued
+navigation) in `values` and the create is one deep insert: the parent and its
+children are written together or not at all.
+
+```ts
+const saved = await ctx.create("Invoices", {
+  number: "INV-7",
+  lines: [{ quantity: 2, notes: [{ text: "gift wrap" }] }, { quantity: 1 }],
+});
+saved.change.values;   // the record's values and its `lines`, as sent
+```
+
+Each child is checked against its own entity type the same way as the parent,
+at every level: computed fields and default values are left out. A key that is
+not a field of the type nor an owned navigation, including a navigation that
+is not owned, throws a `TypeError` naming it; nothing is sent when any child at
+any level fails the check. Children are never added to a record by naming a
+related record that already exists; use a deep update through a
+[[class:RecordEdit]] to change an existing record's children.
+
+Undoing a create ([[method:DataContext.undo]]) deletes the new record, and the
+service removes its owned children with it. Undoing that delete creates the
+record again from its own fields only; the children are not restored.
 
 ## method:DataContext.action
 
@@ -855,11 +886,13 @@ mode returns to `"tracked"` if a later read is accepted. Read it in an
 ## attr:NetworkError.sent
 
 Whether the request may have reached the service. `false` only when the
-transport knows nothing left, so a write certainly didn't happen;
-[[staticMethod:fetchTransport]] reports `false` only when the browser said it
-was offline before the request, since a dropped connection can't be told from
-one that was never made. A custom transport passes it as the fourth
-constructor argument: `new NetworkError("unreachable", undefined, cause, false)`.
+transport knows nothing left, so a write certainly didn't happen.
+[[staticMethod:fetchTransport]] always reports `true`: once a request is
+dispatched, a dropped connection can't be told from one that was never made,
+and a browser that reports itself offline can still reach a service on the
+same machine or network. A custom transport that has proof the request never
+left, for example because it refused to dispatch it, passes `false` as the
+fourth constructor argument: `new NetworkError("unreachable", undefined, cause, false)`.
 
 ## attr:TrackedQuery.definition
 
@@ -1207,6 +1240,12 @@ try {
 }
 ```
 
+An adapter that talks to its own service can report that service's answer in
+the same terms: `new ODataError(status, code, message, details?, target?,
+etag?, { reference?, outcome?, externalEffects?, databaseRolledBack?,
+wellFormed? })`. `outcome` is `"not-applied"`, `"unknown"` or `"partial"`;
+pass `wellFormed: true` only when `code` and `message` are the service's own.
+
 ## attr:ODataError.status
 
 The HTTP status. The ones the data core and its edit models treat specially
@@ -1246,13 +1285,48 @@ the response's `X-Aster-Operation-Id` header, else the error object's
 `@AsterData.OperationId`. `undefined` when the answer carried neither, and
 always for an error the client raised without an answer.
 
+## attr:ODataError.outcome
+
+What the service said became of the write: `"not-applied"`, `"partial"` (it
+kept some of it) or `"unknown"`; `undefined` when the answer said nothing the
+client relies on. Read from the error object's `@AsterData.Outcome`
+(`NotApplied`, `Partial`, `Unknown`). The older `@AsterData.NotApplied: true`
+counts as `"not-applied"` only when `@AsterData.Outcome` is absent. Signals
+that contradict each other, a value the client doesn't know, "not applied" on
+a status other than a 4xx or 503 (or, with an explicit
+`@AsterData.Outcome`, a 501 for a request the service refused before running
+it, or a 507 `ResponseTooLarge` for a batch member it skipped), and possible external effects beside "not
+applied" all read as `"unknown"`, so no malformed answer can make a resend
+look safe. Errors the client raises before sending (status 0, or a version
+check it made itself) are `"not-applied"`.
+
 ## attr:ODataError.notApplied
 
-`true` when the error is known to have changed nothing: the service marked the
-error object `@AsterData.NotApplied`, or the client refused before sending
-(status 0, or a version check it made itself). `false` means a failed write
-may or may not have taken effect; [[attr:EditModel.outcome]] reports that as
-`applied: "unknown"`.
+`true` when [[attr:ODataError.outcome]] is `"not-applied"`. `false` means a
+failed write may have taken effect, in whole or in part;
+[[attr:EditModel.outcome]] reports that as `applied: "unknown"` or
+`"partial"`.
+
+## attr:ODataError.externalEffects
+
+`true` when the error object carries `@AsterData.ExternalEffects: true`: the
+service ran code that may have had effects outside its databases. Possible,
+not confirmed.
+
+## attr:ODataError.wellFormed
+
+`true` when the answer was an OData error object with a `code` string and a
+`message` string, both with text. It describes the shape only, not what the
+error means: whether a refusal can be corrected also depends on its code
+(see `WriteOutcome.correctable`). `false` for an error page from a proxy, a
+JSON shape that isn't an OData error, an empty code or message, and errors
+the client raised itself; their `code` and `message` are then the client's.
+
+## attr:ODataError.databaseRolledBack
+
+`true` when the error object also carries `@AsterData.DatabaseRolledBack:
+true` with an unknown outcome and external effects: every database change
+was rolled back, and only the effects elsewhere are in doubt.
 
 ## method:ODataError.fieldErrors
 

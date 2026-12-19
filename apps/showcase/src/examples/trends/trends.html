@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trends and status — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css"><link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; background: var(--aster-surface); }
+main { max-width: 64rem; margin: auto; display: grid; gap: calc(var(--aster-gap) * 2); }
+h1, h2 { margin: 0; }
+p { margin: 0; color: var(--aster-text-2); }
+.bar { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+section { display: grid; gap: var(--aster-gap); min-inline-size: 0; }
+#funds { block-size: 23rem; min-inline-size: 0; }
+#performance { display: block; --component-height: 18rem; }
+.fund-latest { display: flex; align-items: center; gap: 12px; justify-content: end; }
+.fund-latest aster-sparkline { inline-size: 7em; block-size: 1.75em; flex: none; }
+.fund-position { display: inline-flex; align-items: center; gap: 6px; }
+body.embedded h1, body.embedded #theme-row { display: none; }
+@media (max-width: 760px) { body { padding: 12px; } #funds { block-size: 30rem; } }
+</style></head><body><main>
+<h1>Trends and status</h1>
+<div class="bar" id="theme-row"><div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div><div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div></div>
+<p>Six sample funds against their benchmarks, as the value of 100 invested in July 2025. The sparkline in each row shows the trend at a glance, the status icon says whether the fund is ahead of its benchmark, and the line chart below shows the selected fund month by month. All figures are invented.</p>
+<section aria-labelledby="funds-title">
+  <h2 id="funds-title">Funds</h2>
+  <aster-grid id="funds"></aster-grid>
+  <p>Choose a fund to chart it. Focus or hover a status icon for the reason.</p>
+</section>
+<section aria-labelledby="chart-title">
+  <h2 id="chart-title">Fund against benchmark</h2>
+  <p id="chart-note">A month without a published figure leaves a gap in the line. It is never drawn as zero or joined across.</p>
+  <aster-component id="performance"></aster-component>
+</section>
+<p><a href="./">Back to the playground</a></p>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./trends.js"></script></body></html>

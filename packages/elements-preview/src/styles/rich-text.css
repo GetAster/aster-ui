@@ -1,6 +1,7 @@
 @layer aster.elements {
   aster-rich-text, aster-rich-markdown { display: block; min-inline-size: 0; }
   .aster-rich-text {
+    container-type: inline-size;
     border: 1px solid var(--aster-rule);
     border-radius: var(--aster-r-ctl);
     background: var(--aster-surface);
@@ -58,6 +59,10 @@
     min-inline-size: 7.5rem;
     padding-inline: 7px 4px;
     border-color: var(--aster-rule);
+  }
+  /* Narrow field: the style button takes its content width, freeing room for one more control. */
+  @container (max-width: 24rem) {
+    button.aster-rich-text-style { min-inline-size: 0; }
   }
   .aster-rich-text-input [role="textbox"] {
     min-block-size: 5rem;

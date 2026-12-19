@@ -13,7 +13,7 @@ export interface StatusGlyphOptions {
   readonly status: StatusKind;
   /** The accessible name. Default: the status word. */
   readonly label?: string | undefined;
-  /** `false` hides the glyph from assistive technology, for when adjacent text already says it. Ignored with a `reason`. */
+  /** `false` is for an icon beside text that already says the status: the glyph is hidden from assistive technology, or, with a `reason`, named by the reason alone so neither is announced twice. */
   readonly labelled?: boolean | undefined;
   /** Why: the accessible description. An icon with a reason takes focus. */
   readonly reason?: string | undefined;
@@ -26,7 +26,8 @@ export interface StatusGlyphOptions {
 export function statusGlyph(o: StatusGlyphOptions): View {
   const reason = o.reason?.trim() ? o.reason : undefined;
   const exposed = o.labelled !== false || reason !== undefined;
-  const name = o.label || STATUS_TEXT.in(o.messages, o.status);
+  // Beside its own word, a focusable icon still needs a name: the reason, which the tooltip then does not repeat as a description.
+  const name = o.labelled === false && reason !== undefined ? reason : o.label || STATUS_TEXT.in(o.messages, o.status);
   // The tooltip is always there, so the glyph is not rebuilt when a reason comes or goes.
   return html`<aster-tooltip .text=${reason ?? ""} .focusable=${true}><span class="aster-status-icon" data-status=${o.status} data-tone=${STATUS_TONES[o.status]} data-size=${o.size ?? "inline"}
     role=${exposed ? "img" : nothing} aria-label=${exposed ? name : nothing} aria-hidden=${exposed ? nothing : "true"}>${STATUS_GLYPHS[o.status]}</span></aster-tooltip>`;

@@ -156,7 +156,7 @@ Every built-in message by key, in English: the source catalog for translating
 Aster. Keys start with `aster.` and the component, such as `aster.grid.sort`,
 `aster.field.optional` or `aster.dialog.close`. Where English chooses between a
 singular and a plural key, such as `aster.grid.row` and `aster.grid.rows`,
-translate both keys. The grid uses `aster.grid.row` for exactly one row. Supply the other counts as plural forms of `aster.grid.rows`.
+translate both keys. The grid uses `aster.grid.row` for exactly one row. Supply the other counts as plural forms of `aster.grid.rows`. The tile grid does the same with `aster.tileGrid.record` and `aster.tileGrid.recordCount`; a grid's own [[attr:TileGrid.labels]] win over both.
 
 ## staticMethod:defineMessages
 

@@ -60,6 +60,8 @@ revenue against a target over thirty days. It draws only once the whole range
 has loaded, because a line over part of the range would join days that haven't
 arrived yet. For one small trend in text or a grid cell, use
 [`aster-sparkline`](../reference/#class:Sparkline) instead.
+[Show trends and status](trends-and-status.md) compares the options and links a
+[working example](../playground/trends.html) with gaps, sparklines and status icons.
 
 ```javascript
 import { computed } from "@preact/signals-core";

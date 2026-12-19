@@ -120,7 +120,7 @@ Run these after each change, and fix what they report before handing the work ba
 bunx aster-lint src index.html
 \`\`\`
 
-\`aster-lint\` reports native controls that Aster provides as elements and CSS that restyles Aster or bypasses its theme tokens; [the aster-lint guide](${docs}guide/aster-lint.md) lists its rules. For YAML screens, \`authoring.validate(definition, sources)\` reports the file, line and column of a name that is not registered; see [Compose a workspace](${docs}guide/declarative-workspace.md). Look up exact signatures in \`node_modules/@getaster/elements/custom-elements.json\`, the packages' type declarations or the [API reference](${docs}reference/index.md) rather than inferring them from examples. Then run the user's own tests.
+\`aster-lint\` reports native controls that Aster provides as elements, in HTML, TypeScript and Astro templates, and CSS that restyles Aster or bypasses its theme tokens. It fails, with exit code 2, when it checks no files or is given a file type it doesn't read; [the aster-lint guide](${docs}guide/aster-lint.md) lists its rules. For YAML screens, \`authoring.validate(definition, sources)\` reports the file, line and column of a name that is not registered; see [Compose a workspace](${docs}guide/declarative-workspace.md). Look up exact signatures in \`node_modules/@getaster/elements/custom-elements.json\`, the packages' type declarations or the [API reference](${docs}reference/index.md) rather than inferring them from examples. Then run the user's own tests.
 
 ## 6. Backends without OData
 
@@ -136,6 +136,7 @@ For a SQL database, REST APIs or legacy services, the server side is [Aster WebD
 - [App shells](${docs}guide/app-shells.md): the plain and window application shells, and when to use each
 - [Filter, group and export](${docs}guide/filter-group-export.md): query controls and exports
 - [Dashboard widgets](${docs}guide/dashboard-widgets.md): reports and dashboards over the same data
+- [Show trends and status](${docs}guide/trends-and-status.md): sparklines, status icons and line charts, with the optional chart package and accessible values
 - [All guides](${docs}guide/index.md)
 - [API reference](${docs}reference/index.md): generated Markdown for every public API
 
@@ -148,6 +149,7 @@ Search this list by the task you are building before adding a feature. Each entr
 - Filters users compose (All, Any, Not, relative dates, related records): [Advanced filtering](${examples}playground/filtering.html)
 - Grouped reports, exact totals and CSV export: [Reporting](${examples}playground/reporting.html)
 - Charts sharing filters and selection with a grid: [Charts](${examples}playground/components.html)
+- Trends over time and status at a glance: a line chart of two series with gaps for missing months, sparklines and status icons in a grid, and the chart's numbers as a table: [Trends and status](${examples}playground/trends.html) and [its code](${examples}playground/trends.js); the [guide](${docs}guide/trends-and-status.md) says when to use each
 - A dashboard people arrange, with saved layouts: [Dashboard](${examples}examples/dashboard.html)
 - Forms, field groups, resizable panes and settings: [Fields and layouts](${examples}playground/foundations.html); [named displays](${examples}playground/formatting.html) for people, commits and other compact values
 - Dates, times and numbers in each person's region and time zone: [Regional formats](${examples}playground/regional-dates.html)
@@ -158,7 +160,9 @@ Search this list by the task you are building before adding a feature. Each entr
 - Saves that fail, with Try again, Check status and signing in again: [Save outcomes](${examples}playground/save-outcomes.html) and [its code](${examples}playground/save-outcomes.js)
 - Messages, tickets or a support inbox, with replies to one entry: [Conversations](${examples}playground/conversations.html)
 - Files attached to messages or tickets, with Preview and Download (images, logs read in parts, JSON, PDFs, and optional Word, Excel and PowerPoint through Aster Office): [Attachment preview](${examples}playground/conversation-attachments.html) and [its code](${examples}playground/conversation-attachments.js)
+- Replies and internal notes as two sessions over one history: [Replies and notes](${examples}playground/conversation-audiences.html) and [its code](${examples}playground/conversation-audiences.js)
 - A review step before a message is sent: [Review before sending](${examples}playground/conversation-review.html) and [its code](${examples}playground/conversation-review.js)
+- Pane options: hiding the header, marking your own messages, quiet system lines, the text measure and padding: [Pane options](${examples}playground/conversation-options.html) and [its code](${examples}playground/conversation-options.js)
 - Undo send, in the composer and in a toast with the time left: [Undo send](${examples}playground/conversation-undo.html)
 - A screen declared in YAML: [Workspace YAML](${examples}playground/composition.ui.yaml) and [its model](${examples}playground/composition-model.js)
 - [Source](https://github.com/GetAster/aster-ui). [Report a problem or ask a question](${docs}guide/support.md): issues, discussions and private security reports

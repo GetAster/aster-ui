@@ -225,7 +225,8 @@ export class Tooltip extends AsterElement {
     const target = own ?? trigger;
     if (target !== this.#described) this.#undescribe();
     this.#described = target;
-    describe(target, this.#id, active);
+    // A trigger already named by this text would hear it twice.
+    describe(target, this.#id, active && target.getAttribute("aria-label") !== this.#text.peek());
     const anchor = `--${this.#id}`;
     const base = this.#baseAnchor;
     const name = active ? (base ? `${base}, ${anchor}` : anchor) : base;

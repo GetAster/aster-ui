@@ -46,11 +46,16 @@ export function ruleIds(): ReadonlySet<string> {
   return ids;
 }
 
-type Kind = "css" | "html" | "js" | "composition";
+type Kind = "css" | "html" | "astro" | "js" | "composition";
+
+/** The file endings aster-lint checks, for messages and documentation. */
+export const SUPPORTED_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".html", ".htm", ".astro", ".css", ".ui.yaml", ".ui.yml", ".ui.json"];
+
 export function kindOf(file: string): Kind | undefined {
   if (/\.d\.ts$|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return undefined;
   if (/\.ui\.(?:yaml|yml|json)$/.test(file)) return "composition";
   if (/\.css$/.test(file)) return "css";
+  if (/\.astro$/.test(file)) return "astro";
   if (/\.html?$/.test(file)) return "html";
   if (/\.[cm]?[jt]sx?$/.test(file)) return "js";
   return undefined;
@@ -66,6 +71,12 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
     case "composition": lintCompositionControls(text, report); break;
     case "css": lintCss(text, 0, report, options); break;
     case "html": lintHtml(text, 0, report, options); break;
+    case "astro": {
+      const { text: template, incomplete } = scanAstro(text);
+      lintHtml(template, 0, report, options, template);
+      for (const offset of incomplete) report(offset, "astro-incomplete", "Could not tell where this expression, string or element ends, so the markup after it was not checked. Simplify it or move the logic into the frontmatter.");
+      break;
+    }
     case "js": lintJs(text, report, options); break;
   }
   const lines = lineStarts(text);
@@ -77,7 +88,8 @@ export function lintSource(file: string, text: string, options: LintOptions = {}
   const at = (offset: number) => { const line = lineOf(lines, offset); return { line, column: offset - lines[line - 1]! + 1 }; };
   for (const item of raw) {
     const { line, column } = at(item.offset);
-    const allowed = allowances.filter(a => a.rules.includes(item.rule) && (a.line === line || a.line === line - 1));
+    // An incomplete scan is never silenced: the markup it hid was not checked.
+    const allowed = item.rule === "astro-incomplete" ? [] : allowances.filter(a => a.rules.includes(item.rule) && (a.line === line || a.line === line - 1));
     if (allowed.length) { for (const a of allowed) a.used = true; continue; }
     (RECOMMENDATIONS.has(item.rule) && !blocking.has(item.rule) ? recommendations : findings).push({ file, line, column, rule: item.rule, message: item.message });
   }
@@ -121,7 +133,7 @@ type Report = (offset: number, rule: string, message: string) => void;
 
 function advice(what: string, rule: ElementRule): string {
   const use = rule.use.length > 1 ? `${rule.use.slice(0, -1).join(", ")} or ${rule.use.at(-1)}` : rule.use[0];
-  return `${what} has an Aster element: ${use} (${REFERENCE}#${rule.entries[0]}). If none fits, add "aster-allow ${rule.id}: <why>" and record the gap.`;
+  return `${what} has an Aster element: ${use} (${REFERENCE}#${rule.entries[0]}).${rule.guidance ? ` ${rule.guidance}` : ""} If none fits, add "aster-allow ${rule.id}: <why>" and record the gap.`;
 }
 
 // ── JavaScript and TypeScript: lit templates, innerHTML and createElement ──
@@ -200,6 +212,125 @@ function lintJs(text: string, report: Report, options: LintOptions): void {
     const rule = elementRule(tag, undefined);
     if (rule) report(match.index!, rule.id, advice(`createElement("${tag}")`, rule));
   }
+}
+
+// ── Astro ──
+
+/**
+ * An Astro file's markup alone, same length as the file so positions hold. The
+ * frontmatter, `<script>` and `<style>` bodies and `{…}` expressions are
+ * blanked; an attribute's expression becomes an opaque quoted value (a `type`
+ * expression becomes an empty one, which counts as text, as in lit templates);
+ * a component (`<Button>`, `<ui.Select>`) loses its first letter so it is not
+ * read as the native tag of the same name.
+ */
+export function astroTemplate(source: string): string {
+  return scanAstro(source).text;
+}
+
+/** `astroTemplate`'s text, with the offsets of the expressions whose end it could not determine. */
+export function scanAstro(source: string): { text: string; incomplete: readonly number[] } {
+  const incomplete = new Set<number>();
+  const out = source.split("");
+  const blank = (from: number, to: number) => { for (let k = from; k < to; k++) if (out[k] !== "\n" && out[k] !== "\r") out[k] = " "; };
+  const frontmatter = /^\uFEFF?[ \t]*---[ \t]*\r?\n(?:[ \t]*---|[\s\S]*?\r?\n[ \t]*---)[ \t]*(?:\r?\n|$)/.exec(source);
+  let i = 0;
+  if (frontmatter) { i = frontmatter[0].length; blank(0, i); }
+  /** The index after the `{…}` expression that opens at `at`; an unclosed one ends at the end of the file. */
+  const expressionEnd = (at: number): number => {
+    let depth = 0, last = "";
+    // A `/` starts a regex literal only where an operand may begin; after `<` it is a closing tag.
+    const operand = () => last === "" || /[(,=:[!&|?{};+\-*%~^]$/.test(last) || last === "=>" || /(?:^|[^\w$])(?:return|typeof|case|in|of|void|yield|await)$/.test(last);
+    for (let k = at; k < source.length; k++) {
+      const c = source[k]!;
+      if (/\s/.test(c)) continue;
+      if (c === "'" || c === '"') {
+        const open = k;
+        while (++k < source.length && source[k] !== c && source[k] !== "\n") if (source[k] === "\\") k++;
+        if (source[k] !== c) incomplete.add(open);
+        last = "x"; continue;
+      }
+      if (c === "`") { k = templateEnd(k); last = "x"; continue; }
+      if (c === "/" && source[k + 1] === "/") { const e = source.indexOf("\n", k); k = e < 0 ? source.length : e; continue; }
+      if (c === "/" && source[k + 1] === "*") { const e = source.indexOf("*/", k + 2); k = e < 0 ? source.length : e + 1; continue; }
+      if (c === "<" && operand() && /[A-Za-z>]/.test(source[k + 1] ?? "")) { k = markupEnd(k) - 1; last = "x"; continue; }
+      if (c === "/" && operand()) {
+        let j = k + 1, inClass = false;
+        while (j < source.length && source[j] !== "\n" && (inClass || source[j] !== "/")) { if (source[j] === "\\") j++; else if (source[j] === "[") inClass = true; else if (source[j] === "]") inClass = false; j++; }
+        if (source[j] === "/") { k = j; while (/[a-z]/.test(source[k + 1] ?? "")) k++; last = "x"; continue; }
+      }
+      if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) return k + 1;
+      last = c === ">" && last === "=" ? "=>" : /[\w$]/.test(c) ? (/[\w$]$/.test(last) ? last + c : c) : c;
+    }
+    incomplete.add(at);
+    return source.length;
+  };
+  /** The index after the JSX element that opens at `at`. Its text is not JavaScript, so a quote in it is just text. */
+  const markupEnd = (at: number): number => {
+    let k = at + 1;
+    for (; k < source.length && source[k] !== ">"; k++) {
+      const c = source[k]!;
+      if (c === '"' || c === "'") { const e = source.indexOf(c, k + 1); k = e < 0 ? source.length : e; }
+      else if (c === "{") k = expressionEnd(k) - 1;
+      else if (c === "`") k = templateEnd(k);
+    }
+    if (source[k - 1] === "/") return k + 1;
+    for (k++; k < source.length;) {
+      if (source[k] === "{") k = expressionEnd(k);
+      else if (source[k] === "<" && source[k + 1] === "/") { const e = source.indexOf(">", k); return e < 0 ? source.length : e + 1; }
+      else if (source[k] === "<" && /[A-Za-z>]/.test(source[k + 1] ?? "")) k = markupEnd(k);
+      else k++;
+    }
+    incomplete.add(at);
+    return source.length;
+  };
+  /** The index of the closing backtick of the template literal opening at `at`. */
+  const templateEnd = (at: number): number => {
+    for (let k = at + 1; k < source.length; k++) {
+      if (source[k] === "\\") k++;
+      else if (source[k] === "`") return k;
+      else if (source[k] === "$" && source[k + 1] === "{") k = expressionEnd(k + 1) - 1;
+    }
+    return source.length;
+  };
+  const opaque = (from: number, to: number, value: string) => {
+    blank(from, to);
+    out[from] = '"'; out[to - 1] = '"';
+    if (to - from > 2) out[from + 1] = value;
+  };
+  while (i < source.length) {
+    const c = source[i]!;
+    if (c === "{") { const end = expressionEnd(i); blank(i, end); i = end; continue; }
+    if (c !== "<") { i++; continue; }
+    if (source.startsWith("<!--", i)) { const e = source.indexOf("-->", i + 4); i = e < 0 ? source.length : e + 3; continue; }
+    const name = /^<\/?([A-Za-z][\w:.-]*)/.exec(source.slice(i, i + 80));
+    if (!name) { i++; continue; }
+    const tag = name[1]!;
+    const nameStart = i + (source[i + 1] === "/" ? 2 : 1);
+    if (/^[A-Z]/.test(tag) || tag.includes(".")) out[nameStart] = "_";
+    let j = i + name[0].length, quote = "";
+    for (; j < source.length; j++) {
+      const k = source[j]!;
+      if (quote) { if (k === quote) quote = ""; continue; }
+      if (k === '"' || k === "'") quote = k;
+      else if (k === ">") break;
+      else if (k === "{" || k === "`") {
+        const end = k === "{" ? expressionEnd(j) : templateEnd(j) + 1;
+        const attribute = /([^\s=]+)\s*=\s*$/.exec(source.slice(Math.max(0, j - 64), j))?.[1]?.toLowerCase();
+        if (attribute) opaque(j, end, attribute === "type" ? " " : "\uE000"); else blank(j, end);
+        j = end - 1;
+      }
+    }
+    i = j + 1;
+    if (source[nameStart - 1] === "/" || !/^(?:script|style)$/i.test(tag)) continue;
+    if (source[j - 1] === "/") continue;
+    const close = source.toLowerCase().indexOf(`</${tag.toLowerCase()}`, i);
+    const end = close < 0 ? source.length : close;
+    blank(i, end);
+    i = end;
+  }
+  return { text: out.join(""), incomplete: [...incomplete].sort((a, b) => a - b) };
 }
 
 // ── HTML ──

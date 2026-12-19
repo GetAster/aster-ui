@@ -4,6 +4,100 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.31
+
+If a reply might already have reached the server, the conversation composer now asks you to check before sending again. Failed saves say more too: when only part of a change was kept, or the service may have done something outside its own data, the message says so and offers Check status.
+
+- **Conversations:** choose which side each person's messages sit on, pin the message a ticket is waiting for, show upload progress, and open attachment previews from your own file list.
+- **Grids, panes and lists:** set a grid's layout for narrow and medium widths, switch between split panes with tabs, open sheets from any edge, and open list rows with one click.
+- **Checking your code:** `aster-lint` reads Astro templates and fails a run that checked nothing.
+
+**Before you upgrade:** read the breaking changes, especially if you render custom conversation entries or pass file lists to `aster-lint`, and the known issues after them.
+
+### Breaking changes
+
+- **`aster-lint` fails a run that checks nothing** (`@getaster/elements`, `aster-lint`).
+  - *Before:* a scan that found no supported file reported "0 files checked" and exited 0, and a file of an unsupported type named on the command line was skipped without a word.
+  - *Now:* when no supported file is found, it says so on standard error and exits 2. When you name a file of a type it does not read, it lists that file and exits 2, even if other paths were checked and even if they had findings. `.astro` files are now checked, and an Astro file whose markup it cannot fully follow is reported as `astro-incomplete`, a finding that exits 1 and cannot be silenced with `aster-allow`.
+  - *Migrate:* point the command at the directories or files that hold the application's sources, and remove unsupported files from the argument list. Expect new findings in `.astro` files. Move code the Astro scan cannot follow into the frontmatter.
+- **Custom conversation entries are drawn inside a wrapper** (`@getaster/elements-preview`, `entryRenderer`).
+  - *Before:* the pane placed what an `entryRenderer` returned directly in the entry, so `.ac-entry > .my-card` reached it.
+  - *Now:* the output is inside `div.ac-rendered`, which has no box of its own (`display: contents`), except around an `.ac-email` card, where it sizes the card to the text measure. The card's outer width is unchanged, except as described under Known issues. A selector that reaches your output through the pane's structure, such as `.ac-entry > x`, no longer matches.
+  - *Migrate:* give the root your renderer returns a class you own and style it by that class alone. See [Upgrading](docs/guide/upgrading.md#08x-patch).
+- **Custom conversation entries are cached** (`@getaster/elements-preview`, `entryRenderer`).
+  - *Before:* the renderer ran again on every update of the pane, so a control inside a custom entry could lose focus when the reader scrolled or focused a link.
+  - *Now:* an entry's view is kept until the entry object is replaced, the renderer is replaced, or a signal the renderer reads changes.
+  - *Migrate:* update a message by giving the pane a new entry object with the same `id` rather than changing the old one. Read viewer or permission state from a signal inside the renderer, or assign a new `entryRenderer` when it changes.
+- **A conversation send that may have been stored blocks further sends until it is resolved** (`@getaster/elements-preview`).
+  - *Before:* after any failed `adapter.send` the person could send the draft again, or send something else, at once.
+  - *Now:* when it is unknown whether the message was stored, or it was only partly applied, `send()` and `sendNow()` are refused until a check finds the entry, the service confirms it was not sent, or the person chooses **I found it** or **Set it aside**. `session.sendOutcome` and `session.sendGuard` expose the state, and the composer words it.
+  - *Migrate:* add `checkSend({ key, scope, signal })` to the adapter so the guard usually clears by itself, and make `send` idempotent on `key`. Code that retried by calling `send()` again must wait for the guard to clear. See [Upgrading](docs/guide/upgrading.md#08x-patch).
+- **`DataContext.create` refuses names that are not fields** (`@getaster/data`).
+  - *Before:* a flat create ignored or sent keys that were not properties of the entity type, such as the annotations on a row read from the service.
+  - *Now:* every key must be a field or an owned navigation, or the call throws a `TypeError` before anything is sent. Owned children in `values` are created with the parent in one deep insert.
+  - *Migrate:* drop annotation keys and navigations that are not owned before creating from a row you read. See [Upgrading](docs/guide/upgrading.md#08x-patch).
+- **`WriteOutcome.applied` can be `"partial"`** (`@getaster/data`, TypeScript and run time).
+  - *Before:* `applied` was `"yes"`, `"no"` or `"unknown"`.
+  - *Now:* a service that says it kept some of a write gives `"partial"`. A `switch` over `applied` that must cover every case no longer compiles.
+  - *Migrate:* handle `"partial"` like `"unknown"`, except that sending the same write again could repeat the part that was kept. Offer Check status, not Try again.
+- **A create whose outcome is unknown is not sent again by an edit model** (`@getaster/data`, `EditModel`).
+  - *Before:* a form could save again after a create whose response was lost, and could create the record twice.
+  - *Now:* `EditModel.save()` sends nothing while `EditModel.unresolvedCreate` holds the create. Edits stay available. A refusal the service marks as a correctable validation error does not set it.
+  - *Migrate:* check the service for the record by a reference your application assigned before saving, then call `EditModel.resolve(attempt, { key })` or `resolve(attempt, "not-applied")`. The guard is held in memory, so check before offering a restored form.
+- **`fetchTransport` treats every failed request as possibly sent** (`@getaster/data`).
+  - *Before:* a failure while the browser reported itself offline was `NetworkError.sent === false`, which made a write count as not applied.
+  - *Now:* `sent` is always `true` for `fetchTransport`: a dropped connection cannot be told from a request that never left, and a browser that reports itself offline can still reach a service on the same machine or network.
+  - *Migrate:* none for most applications; a failed write now reads as unknown, not as not applied. A custom transport that can prove the request never left still passes `false` as the fourth constructor argument.
+
+### Known issues
+
+- **Right-to-left pages bundled with Bun.** Bun's CSS bundler ties mirroring to the page's language instead of its `dir`, so a page with `lang="en" dir="rtl"` mirrors only in part. A short build plugin keeps the direction rules: see [Right-to-left pages bundled with Bun](docs/guide/supported-platforms.md#right-to-left-pages-bundled-with-bun). Earlier releases are affected too.
+- **`aster-lint` and file lists.** Naming a JavaScript or TypeScript test file (`.test` or `.spec` before the extension) or a `.d.ts` file makes the run exit 2, even if the other files pass. Run `aster-lint` on directories, which skips those files, or filter them out of a staged-file list and skip the command when nothing is left.
+- **Email cards under a `box-sizing` reset.** An unlayered `* { box-sizing: border-box }` makes an email card in a conversation 2ch narrower. Add `.ac-rendered { box-sizing: content-box; }` to the application's stylesheet to keep the width.
+
+### Conversations (`@getaster/elements-preview`)
+
+- **Pane chrome and reader sides.** `chrome` on `aster-conversation-pane` and `aster-conversation-reader` takes `header`, `position`, `events` (`"line"` draws an event as one quiet centred line), `own` (`"tint"` or `"end"`) and `sides` (`"start"` or `"end"`); `chrome: false` hides the header and the position row. `selfId` names the reader, marks that person's entries `data-own` and `data-role`, and drives `own`. With `chrome.sides`, each entry's `side` (`"own"`, `"other"` or `"neutral"`) seats a team's entries together, relative to whoever reads, with start and end following the page direction. The application decides each side. `Alt+End` still goes to the latest entry when the position row is hidden.
+- **Measure and padding.** `--aster-conversation-measure` sets the longest line of message text (`76ch`, or `none`), and `--aster-conversation-pad-inline` and `--aster-conversation-pad-block` set the space around the history, header and composer.
+- **Awaited message.** `awaiting` takes an entry id or `{ entryId, excerpt?, label? }`. While that entry is out of view, a strip above the composer names it with a **Show message** button that loads the window around it. `reveal(entryId, { block })` scrolls to an entry with `block` set to `"start"`, `"end"` or `"nearest"`, and resolves to whether it was shown.
+- **Attachment preview from your own list.** `pane.previewAttachment(files, { index, opener })` opens the preview sheet for an application's own file list and returns whether it opened. `pane.attachmentPreviewState(file)` says whether a file can be previewed (`true`, `"too-large"`, `"type"` or `"unavailable"`), so a Preview button can appear only where it works.
+- **Attachment details.** `ConversationAttachment.details` is a list of short texts, such as a page count or a scan result, shown after the size in the chip and in the preview.
+- **Measured upload progress.** A composer attachment's `progress` reports the fraction sent. The chip shows a determinate bar named with the file and the whole percentage, an indeterminate bar until you report, and Cancel and Retry. Each file's upload carries a stable `attempt` across retries, so your service can stage it once. The bar's filled part stays distinct from its track in light, dark and forced colours.
+- **Write outcomes in sends.** `writeOutcome(error)` from `@getaster/data` words any write your adapter sends. The composer says whether a failed send was not applied, may already have been sent, was only partly sent, or was stored but cannot be shown, and names effects beyond the service. After a lost answer, **Check again** looks up each send set aside, and a changed draft that shares a file with an earlier send says so.
+- **`windowedConversation` passes files and replies.** Its `send` option now receives `attachments` and `replyTo`, so a draft with files or a reply target is stored whole.
+- **One session per audience.** The guide shows replies and internal notes as two sessions, so drafts, files, held replies and keys stay with their audience.
+- **Rich text toolbar.** The style button shrinks to its text in a narrow field, so the toolbar keeps one more control on its row.
+- **Fixed.** The file announcer starts afresh when a pane switches sessions. A retry after a failed held send reuses its send key. A pane accepts a toaster in its reader's composition.
+
+### Save outcomes (`@getaster/data`, `@getaster/elements`)
+
+- **What the service stated.** An error carries `ODataError.outcome` (`"not-applied"`, `"partial"` or `"unknown"`, from `@AsterData.Outcome`), `externalEffects`, `databaseRolledBack` and `wellFormed`. Contradictory or malformed signals read as unknown, so no malformed answer makes a resend look safe.
+- **`WriteOutcome` fields.** `externalEffects` is set when the service ran code that may have had effects outside its databases, such as mail sent, and `databaseRolledBack` when only those effects are in doubt. `correctable` is set for a well-formed 400 or 422 `ValidationFailed` that states no outcome, so a person can correct the values and save again deliberately.
+- **Wording.** `aster-problems` says "Only some of your changes were saved" for a partial write, names effects elsewhere, and offers Check status. An action's 404 no longer claims the record is gone.
+- **Resends.** After a 412 the automatic resend happens only when the save carried `If-Match`, the 412 states no other outcome, the reload brought a new ETag, and no earlier attempt of the edit is unsettled. A 401 whose error says the write may have applied is returned as it came, never replayed by `Authentication`.
+
+### Elements (`@getaster/elements`)
+
+- **Sheets from any edge.** `Dialog.edge` is `"bottom"` (default), `"top"`, `"left"` or `"right"`. The swipe to dismiss goes toward the edge the sheet came from, and `"left"` and `"right"` do not mirror in right-to-left text. A left-edge sheet holding a Sidebar suits phone navigation. For a list inside a sheet, `overscroll-behavior-y: contain` keeps its scroll from moving the sheet; the overlays reference explains when to use it.
+- **Grid at narrow widths.** `Grid.responsive` sets, per shared breakpoint of the grid's own width, `narrow.layout` (`"cards"` or `"rows"`), `narrow.frozen` and `medium.frozen`; `narrowLayout` is sugar for the layout. Fixed-width columns wider than the grid scroll inside it in Firefox and Safari instead of spilling out.
+- **Split tabs.** `chrome.switcher: "tabs"` on `aster-split` draws a tab list above the one visible pane in single-pane mode, named by `labels.start` and `labels.end`, and fires `active-change`.
+- **Listbox activation.** `Listbox.activation = "click"` opens a row with `row-open` on a plain click; the default `"double-click"` is unchanged. A click on a control inside a row leaves the control's own action alone.
+- **Button disclosure.** `Button.disclosure` draws a chevron on a button with `popup` set to `"menu"` or `"listbox"`, without changing its accessible name.
+- **Tile grid text.** `TileGrid.labels` rewords one grid's text, such as `record` ("1 device") and `recordCount` ("{count} devices"), and a count of one now reads "1 record" in place of "1 records". An unknown key or non-string value throws a `TypeError`. The status text follows its own direction on pages that mix them.
+- **On-screen keyboard.** On iOS, a tap on a dialog or sheet's Done or Save with the keyboard up lands on that button instead of only closing the keyboard.
+- **Status icons.** With `labelled = false` and a `reason`, the reason names the icon and the status word beside it is announced once. A tooltip no longer repeats its text on a trigger whose `aria-label` is already that text.
+- **Hidden charts.** In forced colours, a hidden chart leaves no blank surface above its text alternative.
+
+### Fixed
+
+- **Combined stylesheet.** `styles/aster-ui.css` now includes the field selection and loading screen styles. Browsers ignored them, and Bun refused to bundle the file.
+
+### Tooling
+
+- `aster-lint` checks Astro templates with the same rules as HTML, skipping the frontmatter, `<script>` and `<style>` bodies and `{…}` expressions, with an `aster-allow` comment working as in HTML.
+- Its `native-select` finding says when to use `aster-select` (a field bound to an edit model) and when `aster-choice` (a standalone value), and a hand-made `<progress>` for an upload is pointed to the composer's measured progress.
+- New guides: [Show trends and status](docs/guide/trends-and-status.md), duplicate-submission handling after a lost response in the authentication guide, and an Upgrading guide.
+
 ## 0.8.2
 
 Aster UI 0.8 makes failed saves honest and recoverable. `@getaster/data` reports whether a failed write took effect, why, whether retrying is safe and the service's reference, and the elements word every failure from that: "We couldn’t save your changes" only when the service proves nothing was applied, otherwise "We couldn’t confirm whether your changes were saved", with Check status. Conversations in `@getaster/elements-preview` gain files, replies to one entry, review before sending, Undo send and an attachment preview, with optional Word, Excel and PowerPoint previews through Aster Office. One motion preference now governs every Aster animation, and grids, tiles and list editors use it to keep people's place while data changes.
@@ -14,10 +108,11 @@ Aster UI 0.8 makes failed saves honest and recoverable. `@getaster/data` reports
   - *Before:* any value was accepted for any field, so `value: 1234.56` on a Decimal field compiled and could already be rounded.
   - *Now:* such a filter fails to compile. Nothing changes at run time.
   - *Migrate:* pass Int64 and Decimal values as strings (`value: "1234.56"`), and apply text operators to text fields only.
+- **Custom themes require `--aster-t-flash`** (`@getaster/elements`). This controls how long a changed record is highlighted. Add `--aster-t-flash: 1.2s;` alongside the other motion tokens to match the built-in themes. Run `bunx aster-theme-check path/to/theme.css` on the theme entry file.
 - **Dialogs ask before closing over unsaved edits** (`@getaster/elements`, `Dialog.unsaved`).
   - *Before:* closing a dialog, sheet or window discarded edits in its form.
   - *Now:* the default `"ask"` offers Keep editing and Discard changes in place when an `aster-form` in the dialog has unsaved edits.
-  - *Migrate:* set `unsaved = "allow"` on a dialog that should close without asking, or give it a `beforeClose`.
+  - *Migrate:* if an action saves the form outside `model.save()`, call `model.accept(saved)` with the returned `StoredRecord` before closing. Use `model.accept()` only when the current values match the confirmed save. Keep the draft if the outcome is uncertain. Use `unsaved = "allow"` for dialogs that deliberately close without asking, such as a draft that survives reopening. Use `beforeClose` for a custom close policy.
 
 ### Save outcomes
 

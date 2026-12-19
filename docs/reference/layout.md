@@ -544,12 +544,20 @@ to the originating row. Handle any browser history entries in the host.
 
 Read-only boolean that reports whether responsive single-pane mode is
 currently in effect. Use this state to show a host Back control only when
-the end pane is the sole visible pane.
+the end pane is the sole visible pane. After a resize the value updates in the
+next animation frame, so code that resizes and reads at once should wait for
+[[event:Split.narrowed-change]] or a frame.
 
 ## event:Split.narrowed-change
 
 Fires when [[attr:Split.narrowed]] changes. The event's `detail` is the new
-boolean.
+boolean. After a resize it fires in the next animation frame.
+
+## event:Split.active-change
+
+Fires when the person chooses a pane with the [[object:SplitChrome]] `switcher`.
+The event's `detail` is `"start"` or `"end"`; [[attr:Split.active]] already holds
+it. It does not fire when the host assigns `active`.
 
 ## attr:Split.collapsible
 
@@ -574,7 +582,15 @@ optional.
 |---|---|---|
 | `collapse` | `"toolbar"` | Where a collapsible split's collapse control sits. `"toolbar"` is a text button in a row above both panes. `"bar"` is a small chevron button on the resize bar, which stays at the edge where the pane was when it collapses; stacked panes show it between them. `false` draws no control: the host provides its own and sets [[attr:Split.collapsed]], and Enter on the separator still toggles. |
 
-The control is a `button` with `aria-expanded` and `aria-controls` naming the
+| `switcher` | `false` | In single-pane mode ([[attr:Split.narrow]] `"single"` at a narrow container width), `"tabs"` draws a tab list above the panes, one tab per pane, that chooses [[attr:Split.active]] and fires [[event:Split.active-change]]. `false` leaves the choice to the host, such as a Back button. The tabs do not appear while the panes are side by side or stacked. |
+
+The switcher is a `tablist` named "Panes" with two `tab`s; each pane becomes
+the `tabpanel` its tab controls. The tabs are activated as they take focus:
+Tab enters the selected tab, ←/→ follow the text direction, and Home and End
+choose the start and end pane. Tabs keep a 44 px target, and their text comes
+from [[attr:Split.labels]] `start` and `end`.
+
+The collapse control is a `button` with `aria-expanded` and `aria-controls` naming the
 sized pane. The bar button is a sibling of the separator, not inside it, and
 follows it in the Tab order; its accessible name and tooltip come from
 [[attr:Split.labels]]. Its chevron points the way the bar will move, for either
@@ -583,18 +599,20 @@ pane, orientation and text direction.
 ## attr:Split.chrome
 
 Presentational chrome. Default `{}`. See [[object:SplitChrome]]. Unknown fields
-and other `collapse` values throw a `TypeError`. Reactive: assign a new object;
-the stored object is frozen. YAML: `chrome: { collapse: bar }`.
+and other `collapse` or `switcher` values throw a `TypeError`. Reactive: assign a new object;
+the stored object is frozen. YAML: `chrome: { collapse: bar, switcher: tabs }`.
 
 ## object:SplitLabels
 
 Text for the collapse control: `collapse` (default `"Collapse pane"`) while the
 pane is shown, `restore` (default `"Restore pane"`) while it is collapsed. Name
-the pane, such as `"Hide the chart list"` and `"Show the chart list"`.
+the pane, such as `"Hide the chart list"` and `"Show the chart list"`. `start`
+(default `"Start"`) and `end` (default `"End"`) are the switcher's tab text;
+name the content, such as `"Messages"` and `"Reading"`.
 
 ## attr:Split.labels
 
-The collapse control's text, a [[object:SplitLabels]]. Default `{}`. Unknown
+The collapse control's and switcher tabs' text, a [[object:SplitLabels]]. Default `{}`. Unknown
 fields or non-string values throw a `TypeError`. Reactive: assign a new object.
 The separator's own name stays [[attr:Split.label]].
 

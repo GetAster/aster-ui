@@ -1,5 +1,6 @@
 import { PUBLIC_PACKAGES } from "./package-policy.mjs";
 import ts from "typescript";
+import { combineStyles } from "./combine-styles.ts";
 import { buildVersion } from "./version.ts";
 import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -58,7 +59,7 @@ for (const name of packages) {
   switch (name) {
     case "elements": {
       cpSync(join(source, "src/styles"), join(destination, "styles"), { recursive: true });
-      writeFileSync(join(destination, "styles/aster-ui.css"), ["base.css", "elements.css"].map(f => readFileSync(join(source, "src/styles", f), "utf8")).join("\n"));
+      writeFileSync(join(destination, "styles/aster-ui.css"), combineStyles(["base.css", "elements.css"].map(f => join(source, "src/styles", f))));
       cpSync(join(source, "skill"), join(destination, "skill"), { recursive: true });
       writeFileSync(join(destination, "custom-elements.json"), JSON.stringify(customElementsManifest(reference, "elements"), null, 2) + "\n");
       manifest.customElements = "custom-elements.json";

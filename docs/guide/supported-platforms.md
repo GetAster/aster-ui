@@ -47,6 +47,69 @@ Aster UI uses these features where the engine has them:
 - Where `field-sizing` is available, a text area grows with its content up to
   its maximum height.
 
+## Right-to-left pages bundled with Bun
+
+Aster mirrors its controls by the direction of the page or container, set with
+`dir`. Bun's CSS bundler rewrites direction selectors, `inset-inline-*` and the
+logical corner radii into a list of right-to-left languages, with no setting to
+turn that off. A page with `lang="en" dir="rtl"`, or a container whose `dir`
+differs from its language, then mirrors only in part: arrows, sliders, frozen
+grid columns and some menus keep the wrong side. A page whose language and
+direction agree is unaffected. Changing your own rules to `[dir="rtl"]` does not
+correct Aster's.
+
+If your application sets `dir` separately from the language, add this plugin to
+its build as `keep-direction.ts`:
+
+```ts
+import { readFileSync, writeFileSync } from "node:fs";
+
+// Bun's CSS bundler rewrites :dir(), inset-inline-* and the logical corner radii
+// into :lang() lists, so mirroring follows the page's language, not its direction.
+// This hides them while Bun bundles and puts them back in the files it writes.
+// The physical and shorthand forms are hidden too, so each rule keeps its order.
+const SELECTOR = ":aster-keep-dir(";
+const PROPERTY = "--aster-keep-";
+const OFFSETS = "inset(?:-(?:block|inline)(?:-start|-end)?)?|top|right|bottom|left";
+const RADII = "border-radius|border-(?:top|bottom|start|end)-(?:left|right|start|end)-radius";
+const DECLARATIONS = new RegExp(`(?<=[{;(\\s])(${OFFSETS}|${RADII})(?=\\s*:)`, "g");
+
+const keepDirection: Bun.BunPlugin = {
+  name: "keep-direction",
+  setup(build) {
+    if (!build.config.outdir) throw new Error("keep-direction needs outdir: it corrects the stylesheets Bun writes there");
+    build.onLoad({ filter: /\.css$/ }, ({ path }) => ({
+      contents: readFileSync(path, "utf8").replaceAll(":dir(", SELECTOR).replace(DECLARATIONS, `${PROPERTY}$1`),
+      loader: "css",
+    }));
+    build.onEnd(({ outputs }) => {
+      for (const { path } of outputs) {
+        if (!path.endsWith(".css")) continue;
+        writeFileSync(path, readFileSync(path, "utf8").replaceAll(SELECTOR, ":dir(").replaceAll(PROPERTY, ""));
+      }
+    });
+  },
+};
+export default keepDirection;
+```
+
+```ts
+import keepDirection from "./keep-direction.ts";
+
+const built = await Bun.build({
+  entrypoints: ["./index.html"],
+  outdir: "./dist",
+  minify: true,
+  plugins: [keepDirection],
+});
+```
+
+It needs `outdir`, because it corrects the stylesheets after Bun writes them. It
+covers linked and imported stylesheets, not CSS imported as text. If another
+plugin also loads `.css` files, combine the two, since Bun uses the first that
+answers. Test the production build with `dir="rtl"` and an English `lang`. Serving
+the stylesheets without bundling them also keeps their direction rules.
+
 ## Tested platforms
 
 In a 1280 × 820 viewport on 25 November 2026, the overlay placement checks

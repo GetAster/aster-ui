@@ -7,12 +7,20 @@
   <link rel="stylesheet" href="../lib/aster-ui.css">
   <link rel="stylesheet" href="../lib/aster-ui-preview.css">
   <style>
-    body { margin: 0; background: var(--aster-page); color: var(--aster-text); }
-    main { max-width: 860px; block-size: calc(100dvh - 32px); margin: 16px auto; border: 1px solid var(--aster-rule); }
+    body { margin: 0; padding: 16px; box-sizing: border-box; background: var(--aster-page); color: var(--aster-text); }
+    .layout { display: grid; grid-template-columns: minmax(0, 860px) minmax(14rem, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; max-width: 1180px; block-size: calc(100dvh - 32px); margin: 0 auto; }
+    main { display: grid; grid-template-rows: minmax(0, 1fr); box-sizing: border-box; min-inline-size: 0; min-block-size: 0; border: 1px solid var(--aster-rule); }
+    aside { min-inline-size: 0; min-block-size: 0; overflow: auto; box-sizing: border-box; padding: 12px; border: 1px solid var(--aster-rule); }
+    @media (max-width: 720px) { .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 30dvh); } }
+    aside h2 { margin: 0 0 8px; font-size: var(--aster-type-section); }
+    aside ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+    aside li { overflow-wrap: anywhere; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 8px; }
+    .why { flex: 1 1 100%; color: var(--aster-text-2); font-size: var(--aster-type-label); }
   </style>
 </head>
 <body>
-  <main><aster-conversation-pane></aster-conversation-pane></main>
+  <div class="layout"><main><aster-conversation-pane></aster-conversation-pane></main>
+    <aside aria-labelledby="files-heading"><h2 id="files-heading">All files</h2><ul id="files"></ul></aside></div>
   <script type="module" src="./conversation-attachments.js"></script>
 </body>
 </html>

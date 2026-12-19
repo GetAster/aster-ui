@@ -7,6 +7,7 @@ const entries = [
   entry("02", "Sam Rivera", "**Thanks, Mina.**\n\nCan you tell me the error code and which browser you’re using?", "markdown"),
 ];
 const stored = new Map();
+const failed = new WeakSet();
 const reader = document.querySelector("aster-conversation-reader");
 reader.composer = {
   richText: true,
@@ -23,19 +24,23 @@ const session = new ConversationSession({
     accept: ["image/*", ".pdf", ".txt", ".csv", ".log"],
     maxSize: 10 * 1024 * 1024,
     maxFiles: 5,
-    upload: (file, { signal, progress }) => new Promise((resolve, reject) => {
-      let done = 0;
-      const timer = setInterval(() => {
-        done = Math.min(1, done + 0.2);
-        progress(done);
-        if (done < 1) return;
-        clearInterval(timer);
-        const reference = `demo:${crypto.randomUUID()}`;
-        stored.set(reference, file);
-        resolve({ reference, name: file.name, size: file.size, type: file.type });
-      }, 150);
-      signal.addEventListener("abort", () => { clearInterval(timer); reject(signal.reason); }, { once: true });
-    }),
+    // Progress is what the store has taken of the file: bytes stored over its size. The store takes the file in ten
+    // slices with a short wait between them, standing in for the network; a real upload reports its own bytes, such as
+    // an XMLHttpRequest's upload `progress` event (only when `lengthComputable`; otherwise do not call `progress`).
+    upload: async (file, { signal, progress }) => {
+      const slice = Math.max(1, Math.ceil(file.size / 10)), parts = [];
+      for (let at = 0; at < file.size; at += slice) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        signal.throwIfAborted();
+        parts.push(await file.slice(at, at + slice).arrayBuffer());
+        progress(Math.min(at + slice, file.size) / file.size);
+        // A file with "fail" in its name fails halfway the first time, so Retry can be tried.
+        if (/fail/i.test(file.name) && !failed.has(file) && at + slice >= file.size / 2) { failed.add(file); throw new Error("storage unavailable"); }
+      }
+      const reference = `demo:${crypto.randomUUID()}`;
+      stored.set(reference, new Blob(parts, { type: file.type }));
+      return { reference, name: file.name, size: file.size, type: file.type };
+    },
   },
   adapter: {
     async open() { return { ...empty, entries: [...entries] }; },

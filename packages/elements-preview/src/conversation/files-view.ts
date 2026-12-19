@@ -1,7 +1,7 @@
 import type { View } from "@getaster/elements";
 import { html, nothing, svg } from "lit-html";
 import { CONVERSATION_TEXT } from "./composer.ts";
-import type { ConversationDraftFile, ConversationDraftFiles } from "./draft-files.ts";
+import { attachmentDetails, type ConversationDraftFile, type ConversationDraftFiles } from "./draft-files.ts";
 import { isRaster } from "../rich-text/references.ts";
 
 /** A name too wide for its place loses its middle and keeps its extension. */
@@ -16,6 +16,12 @@ export function fileName(name: string) {
 export function fileSize(host: Element, bytes: number): string {
   const [value, unit] = bytes < 1024 ? [bytes, "byte"] : bytes < 1024 ** 2 ? [bytes / 1024, "kilobyte"] : [bytes / 1024 ** 2, "megabyte"];
   return new Intl.NumberFormat(host.closest("[lang]")?.getAttribute("lang") || undefined, { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: 1 }).format(value);
+}
+
+/** The chip's details, as one run of text with the full text on hover. */
+export function detailsView(file: { readonly details?: readonly string[] | undefined }): View {
+  const text = attachmentDetails(file).join(" · ");
+  return text ? html`<bdi class="ac-attachment-details" title=${text}>${text}</bdi>` : nothing;
 }
 
 export const previewIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8S4 3.5 8 3.5 14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></svg>`;
@@ -42,6 +48,14 @@ export function fileProblem(host: Element, files: ConversationDraftFiles, file: 
   }
 }
 
+/** The measured fraction as a determinate bar; with none reported the `value` attribute is absent, which is the indeterminate bar. */
+function uploadBar(host: Element, file: ConversationDraftFile): View {
+  const name = file.name, fraction = file.progress;
+  const label = fraction === undefined ? CONVERSATION_TEXT.text(host, "fileUploading", { name })
+    : CONVERSATION_TEXT.text(host, "fileUploadingPercent", { name, percent: Math.round(fraction * 100) });
+  return html`<progress class="ac-draft-file-progress" max="1" value=${fraction ?? nothing} aria-label=${label}></progress>`;
+}
+
 /** The draft's files as chips in the composer's flow, each with what can be done with it. */
 export function draftFilesView(host: Element, files: ConversationDraftFiles,
   preview?: (file: ConversationDraftFile, opener: HTMLElement) => void, previewable?: (file: ConversationDraftFile) => boolean): View {
@@ -61,9 +75,8 @@ export function draftFilesView(host: Element, files: ConversationDraftFiles,
       <span class="ac-draft-file-body">${preview && file.state === "ready" && previewable?.(file)
         ? html`<button type="button" class="ac-draft-file-open" aria-haspopup="dialog" aria-label=${CONVERSATION_TEXT.text(host, "previewFile", { name })}
             title=${CONVERSATION_TEXT.text(host, "previewFile", { name })} @click=${(event: MouseEvent) => preview(file, event.currentTarget as HTMLElement)}>${attachIcon}<bdi class="ac-attachment-name">${fileName(name)}</bdi></button>`
-        : html`${attachIcon}<bdi class="ac-attachment-name">${fileName(name)}</bdi>`}<bdi class="ac-attachment-size">${fileSize(host, file.size)}</bdi>${action}</span>
-      ${file.state === "uploading" ? html`<progress class="ac-draft-file-progress" max="1" .value=${file.progress ?? nothing}
-        aria-label=${CONVERSATION_TEXT.text(host, "fileUploading", { name })}></progress>` : nothing}
+        : html`${attachIcon}<bdi class="ac-attachment-name">${fileName(name)}</bdi>`}<bdi class="ac-attachment-size">${fileSize(host, file.size)}</bdi>${detailsView(file.attachment ?? {})}${action}</span>
+      ${file.state === "uploading" ? uploadBar(host, file) : nothing}
       ${problem ? html`<span class="ac-draft-file-problem">${problem}</span>` : nothing}
     </li>`;
   })}</ul>`;
@@ -73,7 +86,14 @@ export function draftFilesView(host: Element, files: ConversationDraftFiles,
 export class FileAnnouncer {
   #seen = new Map<string, ConversationDraftFile["state"]>();
   #last = "";
+  #files: ConversationDraftFiles | undefined;
   text(host: Element, files: ConversationDraftFiles): string {
+    // Another session's files carry no news from the last one; what is already there is not announced.
+    if (files !== this.#files) {
+      this.#files = files;
+      this.#last = "";
+      this.#seen = new Map(files.files.value.map(file => [file.id, file.state]));
+    }
     const said: string[] = [];
     const now = new Map<string, ConversationDraftFile["state"]>();
     for (const file of files.files.value) {

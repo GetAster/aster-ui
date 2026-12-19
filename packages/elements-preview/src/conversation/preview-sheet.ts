@@ -9,6 +9,8 @@ import { PreviewLoader, type OfficeSheetValues, type PreviewFile, type PreviewKi
 export interface SheetFile extends PreviewFile {
   readonly kind: PreviewKind;
   readonly download: () => void;
+  /** Plain text beside the size and type. */
+  readonly details?: readonly string[];
   /** The file itself when the preview loads a smaller copy of it. */
   readonly original?: { readonly size?: number | undefined; readonly type?: string | undefined; readonly copy: boolean };
 }
@@ -44,7 +46,14 @@ export class PreviewSheet {
   show(files: readonly SheetFile[], index: number, returnTo: HTMLElement): void {
     const settings = this.settings();
     if (!settings || !files[index]) return;
-    this.close();
+    // An open sheet takes the new files in place: closing it first would let its late `close` event end the new one.
+    if (this.#stop) {
+      for (const loader of this.#loaders.values()) loader.close();
+      this.#loaders = new Map();
+      this.#files.value = files;
+      this.#index.value = index;
+      return;
+    }
     this.#returnTo = returnTo;
     this.#files.value = files;
     this.#index.value = index;
@@ -141,12 +150,13 @@ export class PreviewSheet {
     const loader = this.#loader(settings, index), state = loader.state.value;
     const many = files.length > 1;
     const shown = file.original ?? file;
+    const extra = file.details ?? [];
     const details = [shown.size !== undefined ? fileSize(this.host, shown.size) : undefined, shown.type || undefined].filter(Boolean).join(" · ");
     return html`<div class="ac-preview" data-kind=${file.kind}>
       <header class="ac-preview-head">
         <div class="ac-preview-title">
           <h2 id=${this.#titleId}><bdi>${fileName(file.name)}</bdi></h2>
-          <p>${many ? html`<span>${t("previewPosition", { position: index + 1, count: files.length })}</span>` : nothing}${details ? html`<bdi>${details}</bdi>` : nothing}</p>
+          <p>${many ? html`<span>${t("previewPosition", { position: index + 1, count: files.length })}</span>` : nothing}${details ? html`<bdi>${details}</bdi>` : nothing}${extra.map(text => html`<bdi class="ac-preview-detail">${text}</bdi>`)}</p>
         </div>
         <div class="ac-preview-actions">
           ${many ? html`<button type="button" class="ac-preview-icon" aria-label=${t("previewPrevious")} title=${t("previewPrevious")} @click=${() => this.#go(-1)}>${prevIcon}</button>

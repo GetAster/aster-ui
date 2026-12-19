@@ -1,13 +1,13 @@
 import { batch, effect } from "@preact/signals-core";
 import { styles } from "../base/styles.ts";
 import { inlineStep } from "../base/direction.ts";
-import { selectionPublication, type Collection, type Entity, type KeyText, type Selection } from "@getaster/data";
+import { fillMessage, selectionPublication, type Collection, type Entity, type KeyText, type Selection } from "@getaster/data";
 import { html, nothing } from "lit-html";
 import { AsterElement, define, each, scopeOf, uid, type View } from "../base/element.ts";
 import { TileScroll } from "./scroll.ts";
 import { measureKeys, playKeys } from "../continuity.ts";
 import { motionAt } from "../motion.ts";
-import { defineMessages } from "../messages/messages.ts";
+import { defineMessages, messagesOf } from "../messages/messages.ts";
 import { Menu, type MenuItem } from "../menu/menu.ts";
 
 export interface TileState {
@@ -54,6 +54,7 @@ const TILE_TEXT = defineMessages("aster.tileGrid", {
   helpActions: "F2 enters actions; Escape returns to the tile.",
   helpOrder: "Alt+Up and Alt+Down change selection order.",
   recordsFailed: "Could not load records.",
+  record: "1 record",
   recordCount: "{count} records",
   moreRecords: "More records may be available.",
   retryTiles: "Retry loading tiles",
@@ -74,19 +75,45 @@ const TILE_TEXT = defineMessages("aster.tileGrid", {
   movedTo: "Moved to selection position {position}.",
 });
 
+/** One overridable tile grid string: a text key such as `record` or `recordCount`. */
+export type TileGridLabel = keyof typeof TILE_TEXT.defaults;
+/** Text overrides for one tile grid, keyed by text key; `{name}` placeholders are filled. */
+export type TileGridLabels = { readonly [K in TileGridLabel]?: string };
+
+/** Checks a [[type:TileGridLabels]] value: known keys, string values only. */
+export function validateTileGridLabels(value: unknown): asserts value is TileGridLabels {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) throw new TypeError("labels must be an object");
+  for (const [key, text] of Object.entries(value)) {
+    if (!Object.hasOwn(TILE_TEXT.defaults, key)) throw new TypeError(`labels.${key} is not a known label`);
+    if (typeof text !== "string") throw new TypeError(`labels.${key} must be a string`);
+  }
+}
+
 type Tile = { readonly entity: Entity; readonly state: TileState; readonly content: TileContent };
 const CONTROLS = 'button, a[href], input, select, textarea, [tabindex], [contenteditable="true"]';
 const NONE: ReadonlySet<string> = new Set();
 
 /** A collection layout grid, with optional uniform-row windowing and paging. */
 export class TileGrid extends AsterElement {
-  #t(key: Parameters<typeof TILE_TEXT.text>[1], params?: Parameters<typeof TILE_TEXT.text>[2]): string {
-    return TILE_TEXT.text(this, key, params);
+  // A label wins over the page catalogue, which wins over the default.
+  #t(key: TileGridLabel, params?: Parameters<typeof TILE_TEXT.text>[2]): string {
+    const own = this.#labels.value[key];
+    return own !== undefined ? fillMessage(own, params) : TILE_TEXT.text(this, key, params);
+  }
+
+  /** The exact count: "1 record" for one, else `recordCount`, whose catalogue entry may carry plural forms. */
+  #countText(count: number): string {
+    if (count !== 1) return this.#t("recordCount", { count });
+    const own = this.#labels.value.record;
+    if (own !== undefined) return own;
+    const messages = messagesOf(this);
+    return messages?.lookup("aster.tileGrid.record") ?? messages?.lookup("aster.tileGrid.recordCount", { count }, count) ?? TILE_TEXT.defaults.record;
   }
 
   readonly #collection = this.prop<Collection | undefined>(undefined);
   readonly #selection = this.prop<Selection | undefined>(undefined);
   readonly #policy = this.prop<TileGridPolicy>({});
+  readonly #labels = this.prop<TileGridLabels>({});
   readonly #label = this.prop("");
   readonly #publish = this.prop("");
   readonly #present = this.prop<TilePresenter | undefined>(undefined);
@@ -162,6 +189,12 @@ export class TileGrid extends AsterElement {
     this.#notice.value = "";
     this.#anchor = undefined;
     this.#anchorPosition = undefined;
+  }
+  /** Text overrides for this grid, by text key. Default `{}`. */
+  get labels(): TileGridLabels { return this.#labels.value; }
+  set labels(v: TileGridLabels) {
+    validateTileGridLabels(v);
+    this.#labels.value = { ...v };
   }
   get label(): string { return this.#label.value; }
   set label(v: string) { this.#label.value = v; }
@@ -380,9 +413,9 @@ export class TileGrid extends AsterElement {
     <p class="aster-sr-only" id=${`${this.#id}-help`}>${[this.#t("helpArrows"), this.#t(this.selectable ? "helpSelect" : "helpControlled"), ...(this.#policy.value.openable !== false ? [this.#t("helpOpen")] : []), this.#t("helpActions")].join(" ")}
       ${this.selectable && this.#selection.value?.ordered ? this.#t("helpOrder") : ""}</p>
     <div class="aster-tile-status" role="status" aria-live="polite" aria-atomic="true">
-      ${status === "error" ? html`<span>${this.#t("recordsFailed")}</span>` : collection.count.value === undefined ? this.#t("loading")
-        : exact ? this.#t("recordCount", { count }) : this.#t("moreRecords")}
-      ${this.#notice.value}
+      <bdi dir="auto">${status === "error" ? this.#t("recordsFailed") : collection.count.value === undefined ? this.#t("loading")
+        : exact ? this.#countText(count) : this.#t("moreRecords")}</bdi>
+      ${this.#notice.value ? html`<bdi dir="auto">${this.#notice.value}</bdi>` : nothing}
     </div>
     ${status === "error" && virtual ? html`<button type="button" class="aster-button" @click=${() => this.#retry()}>${this.#t("retryTiles")}</button>` : nothing}
     `;

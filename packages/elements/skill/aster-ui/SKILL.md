@@ -26,6 +26,12 @@ the framework behaviour where it fits.
   `node_modules/@getaster/elements/custom-elements.json` and type declarations
   say what that version supports.
 - In an Aster UI source checkout: `apps/showcase/src/examples/`.
+- Trends, charts and status: do not hand-draw SVG for these. `aster-sparkline`
+  is a word-sized trend, `aster-status-icon` flags OK, warning, error and the
+  rest with a shape and a reason, and a line chart with axes and series is an
+  ECharts chart in `aster-component` (the optional `echarts` package, with the
+  numbers as an accessible table). The Showcase example "Trends and status at a
+  glance" shows all three together; the guide is linked below.
 
 ## Rules
 
@@ -45,6 +51,7 @@ the framework behaviour where it fits.
    - Visible grid selection: use Grid's leading checkbox column (`selectionColumn: true`).
    - A form for one record: `new EditModel(ctx, set, key)`; leave out `key` for a new record.
    - Dirty, valid, errors and conflicts: read them from the `EditModel`, not from your own state.
+   - When an action saves a form outside `model.save()`, call `model.accept(saved)` with the returned `StoredRecord` before closing the dialog. Use `model.accept()` only if the current values match the confirmed save. Preserve edits made while saving. Never accept an uncertain outcome or disable the discard prompt to hide a dirty model.
    - A failed save: show its `WriteOutcome` with `aster-problems` in a form, or `showOutcome` for an action with no surface of its own. Offer only the recovery the outcome allows; never resend a write whose `applied` is `"unknown"` without checking first.
    - Refresh after save: none needed; a save updates the shared store, and every view reading it updates.
    - Editable rows inside a record: `aster-list-editor` over a `ListEdit`.
@@ -95,6 +102,10 @@ the framework behaviour where it fits.
   - [Authentication recovery](https://ui.getaster.now/docs/guide/authentication.md)
   - [Choose an app shell](https://ui.getaster.now/docs/guide/app-shells.md)
   - [Conversations, attachments and file previews](https://ui.getaster.now/docs/guide/conversation-preview.md)
+  - [Show trends and status](https://ui.getaster.now/docs/guide/trends-and-status.md):
+    sparklines, status icons and an ECharts line chart with gaps for missing
+    values, when to use each, the optional dependency and the accessible table
+  - [Connect a chart to application data](https://ui.getaster.now/docs/guide/connected-charts.md)
 
 ## Files and attachments
 
@@ -108,7 +119,21 @@ For any task with attached files (support tickets, cases, comments, chat), use
   whole), JSON and PDFs, with size limits, content checks and Download always
   available. A draft's files preview before sending.
 - Attach, drop and paste in the composer, with an allowlist (`files.accept`),
-  size and count limits and upload progress.
+  size and count limits and measured upload progress: call `progress(fraction)`
+  from `upload` only with what has been sent, never draw your own `<progress>`.
+- `pane.previewAttachment(files, { index, opener })` and
+  `pane.attachmentPreviewState(file)` to open that preview from your own file
+  list, and `pane.awaiting` to keep the message a ticket waits on in reach of
+  the composer. Do not measure the pane or overlay your own strip.
+
+The pane's look is set by `chrome` (`header`, `position`, `events: "line"`, `own`,
+`sides`), `selfId`, an entry's `side` and the `--aster-conversation-*` variables,
+never by restyling `.ac-*`. For a thread shown to two parties, give each entry a
+`side` (`own`, `other` or `neutral`) from the viewer's perspective and set
+`chrome.sides`; keep `selfId` for "this reader wrote it". Compute it from the
+viewer and the author's party, never from labels: `side: !author ? 'neutral' :
+author.party === viewer.party ? 'own' : 'other'`; a missing side stays neutral. See
+[Shape the pane](https://ui.getaster.now/docs/guide/conversation-preview.md#shape-the-pane).
 
 Previews are read-only: paging, choosing a sheet or slide, selecting text,
 actual size and Download. Editing a document is a separate capability an
@@ -204,6 +229,14 @@ Run these before you hand the work back, and fix what they report:
 bunx aster-lint src index.html   # or npx; native controls Aster provides, CSS that bypasses theme tokens
 bunx tsc --noEmit                # the typed API catches wrong properties and signatures
 ```
+
+`aster-lint` reads `.astro` templates as well as HTML, TypeScript, CSS and YAML
+screens. It exits 2, and says why, when a path holds no supported files or names
+a file type it doesn't read, so point it at the real source directories. For a
+native `<select>` it names `aster-select` (a field bound to an edit model) or
+`aster-choice` (a standalone value).
+
+After an upgrade, run `bunx aster-theme-check path/to/theme.css` for each custom theme. Version 0.8.2 requires `--aster-t-flash` (both built-in themes use `1.2s`). Test Save and Cancel separately. A confirmed save should close cleanly. Cancel over unsaved changes should ask unless the app deliberately keeps drafts.
 
 For a YAML screen, `authoring.validate(definition, sources)` reports an
 unregistered model, component, renderer or property with its file, line and

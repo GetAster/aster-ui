@@ -93,6 +93,19 @@ void [bindings, registerAsterElements, useCollection];
   run([...typecheck, ...entryFiles]);
   run([...typecheck, "consumer.ts"]);
   if (readmeExamples.length) run([...typecheck, "--typeRoots", join(root, "node_modules/@types"), "--types", "node", ...readmeExamples]);
+  // README examples that import a stylesheet must bundle, with every sheet it stands for.
+  for (const file of readmeExamples) {
+    if (!/^import '.*\.css';$/m.test(readFileSync(join(directory, file), "utf8"))) continue;
+    const build = await Bun.build({ entrypoints: [join(directory, file)], target: "browser" });
+    if (!build.success) throw new AggregateError(build.logs, `${file} did not bundle`);
+  }
+  // Browsers ignore an @import after a rule, so the combined sheet must hold its parts' rules itself.
+  const combined = readFileSync(join(elements, "styles/aster-ui.css"), "utf8");
+  if (/^\s*@import\b/m.test(combined)) throw new Error("styles/aster-ui.css has an @import");
+  for (const part of ["base", "field-selection", "app-loading", "elements"]) {
+    const rules = readFileSync(join(elements, `styles/${part}.css`), "utf8").replace(/^@import .*\n/gm, "").trim();
+    if (!combined.includes(part === "elements" ? rules.slice(rules.indexOf("@layer aster.elements {")) : rules)) throw new Error(`styles/aster-ui.css lacks ${part}.css`);
+  }
   const mockExample = join(directory, "readme-mock-0.ts");
   if (!fromRegistry) {
     const code = new Bun.Transpiler({ loader: "ts" }).transformSync(readFileSync(mockExample, "utf8"));

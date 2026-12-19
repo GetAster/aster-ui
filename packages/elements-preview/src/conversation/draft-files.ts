@@ -13,6 +13,13 @@ export interface ConversationAttachment {
   readonly size?: number;
   readonly type?: string;
   /**
+   * Plain text shown after the size in the chip and in the preview, such as a
+   * pre-formatted size, a page count or a scan result. Shown as text, never
+   * markup; blank and non-string values are ignored and long ones are
+   * shortened in the chip. Leave `size` out to show only this text.
+   */
+  readonly details?: readonly string[];
+  /**
    * A smaller copy for the preview to show, such as a reduced image of a large
    * capture, referred to the same way as `reference`. The preview decides
    * whether it can show the file from this copy's type and size; Download
@@ -49,6 +56,13 @@ export interface ConversationFileOptions {
 
 export interface ConversationUploadRequest {
   readonly scope: string;
+  /**
+   * Names this file's upload across retries, so the host can stage it once:
+   * it stays the same for every `upload` call of one file in the draft,
+   * including a retry, and differs for each file added, even from the same
+   * `File`. Opaque, and not the send key; it is safe as a header value.
+   */
+  readonly attempt: string;
   readonly signal: AbortSignal;
   readonly progress: (fraction: number) => void;
 }
@@ -77,6 +91,12 @@ export interface ConversationDraftFile {
   readonly attachment?: ConversationAttachment;
 }
 
+/** The text details of an attachment: strings only, trimmed, blanks dropped. */
+export function attachmentDetails(file: { readonly details?: readonly string[] | undefined }): string[] {
+  const list: unknown = file.details;
+  return Array.isArray(list) ? list.flatMap(item => typeof item === "string" && item.trim() ? [item.trim()] : []) : [];
+}
+
 let counter = 0;
 
 /** The files of one conversation draft. DOM-free. */
@@ -86,6 +106,8 @@ export class ConversationDraftFiles {
   readonly #closed: AbortSignal;
   readonly #files = signal<readonly ConversationDraftFile[]>([]);
   readonly #uploads = new Map<string, AbortController>();
+  /** One per entry, minted when it is added, so a retry names the same upload. */
+  readonly #attempts = new Map<string, string>();
   readonly files: ReadonlySignal<readonly ConversationDraftFile[]> = this.#files;
   /** Some file is still uploading. */
   readonly uploading = computed(() => this.#files.value.some(f => f.state === "uploading"));
@@ -108,6 +130,7 @@ export class ConversationDraftFiles {
     if (this.#closed.aborted) return;
     for (const file of files) {
       const entry: ConversationDraftFile = { id: `file:${++counter}`, file, name: file.name, size: file.size, type: file.type, state: "uploading" };
+      this.#attempts.set(entry.id, crypto.randomUUID());
       const refusal = this.#refusal(file);
       if (refusal) {
         this.#files.value = [...this.#files.peek(), { ...entry, state: "refused", ...refusal }];
@@ -126,6 +149,7 @@ export class ConversationDraftFiles {
     const file = this.#files.peek().find(f => f.id === id);
     this.#uploads.get(id)?.abort();
     this.#uploads.delete(id);
+    this.#attempts.delete(id);
     this.#files.value = this.#files.peek().filter(f => f.id !== id);
     if (file?.attachment) this.discard([file.attachment]);
   }
@@ -139,11 +163,17 @@ export class ConversationDraftFiles {
     this.#files.value = [...this.#files.peek(), ...back];
   }
 
+  #kept: () => ReadonlySet<string> = () => new Set();
+  /** Uploads the provider names, by reference, are in use elsewhere and never reach `discard`. */
+  keep(provider: () => ReadonlySet<string>): void { this.#kept = provider; }
+
   /** Offers uploads the draft no longer uses to the application's `discard`. */
   discard(attachments: readonly ConversationAttachment[]): void {
     const discard = this.#options.discard;
     if (!discard) return;
+    const kept = this.#kept();
     for (const attachment of attachments) {
+      if (kept.has(attachment.reference)) continue;
       try { void Promise.resolve(discard(attachment)).catch(() => {}); } catch { /* the application's storage policy keeps it */ }
     }
   }
@@ -160,6 +190,7 @@ export class ConversationDraftFiles {
   clear(): void {
     for (const upload of this.#uploads.values()) upload.abort();
     this.#uploads.clear();
+    this.#attempts.clear();
     this.#files.value = [];
   }
 
@@ -181,6 +212,7 @@ export class ConversationDraftFiles {
     Promise.resolve()
       .then(() => this.#options.upload(entry.file!, {
         scope: this.#scope,
+        attempt: this.#attempts.get(id)!,
         signal: controller.signal,
         progress: fraction => { if (current() && Number.isFinite(fraction)) this.#update(id, { progress: Math.min(1, Math.max(0, fraction)) }); },
       }))

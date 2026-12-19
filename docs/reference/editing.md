@@ -72,7 +72,14 @@ edited here. Then `save()` refuses until `rebase()` (keep the local values on
 top of theirs) or `discard()` (take theirs). If the record is deleted,
 `deleted` turns true, every field becomes read-only and `save()` refuses.
 Saves send the baseline's ETag; on a 412 the context reloads the record, and
-if that reload touched no field edited here the save is sent once more.
+if that reload touched no field edited here the save is sent once more,
+only when it is safe: the save was sent with `If-Match`, the 412 states no
+outcome other than not applied (no `Unknown`, `Partial`, external effects or
+contradictory signal), the reload brought a new ETag, and no earlier attempt
+of this edit is unsettled. A failed precondition means the method was not
+performed (RFC 9110, 13.1.1), so an unmarked 412 qualifies, though it is still
+reported as `applied: "unknown"` if it reaches the outcome. At most one resend
+per save; actions are never resent.
 
 **Drafts.** `draft()` returns the working state as plain data that survives
 `JSON.stringify`, and `resume(draft)` takes it up after a reload. Where a
@@ -275,6 +282,68 @@ const o = edit.outcome.value;
 if (o?.applied === "unknown") showNote("We couldn’t confirm whether your changes were saved. Check before trying again.", o.reference);
 ```
 
+A create can succeed even if its response never arrives. When the outcome is
+unknown, offer **Check status** before another submission; an edit model
+refuses to send it again until then ([[attr:EditModel.unresolvedCreate]]). For example, look
+up the request by its draft ID using the current user's permissions. If the
+service allows retries, reuse that ID and enforce uniqueness on the server
+so two simultaneous submissions cannot create two records.
+
+## attr:EditModel.unresolvedCreate
+
+A signal holding the create this model sent whose outcome is unknown or
+partial, as an [[object:UnresolvedCreate]]; `undefined` otherwise. A refusal
+marked `correctable` ([[object:WriteOutcome]]) doesn't set it, so a form can
+be corrected and saved again on services that don't state outcomes. While it
+is set, [[method:EditModel.save]] sends nothing and sets `formError`: the
+record may already exist, and another POST could create it twice. Editing
+stays available and every change is kept. An update needs no such guard,
+since its `If-Match` makes a repeat a 412.
+
+Only the application can settle it, by checking the service (a lookup by a
+key or reference the application controls, or the person confirming they
+found the record) and calling [[method:EditModel.resolve]]. It is held in
+memory: a new model, or a page reload, starts without it, so an application
+that rebuilds the form after an unknown create must check before offering
+to save again. [[method:DataContext.create]] called directly has no guard;
+the caller decides whether to send again.
+
+## object:UnresolvedCreate
+
+- `attempt`: names this create for [[method:EditModel.resolve]]. A later
+  create from the same model gets another.
+- `outcome`: its [[object:WriteOutcome]], `applied` `"unknown"` or `"partial"`.
+- `sent`: the values it sent.
+
+## method:EditModel.resolve
+
+- `attempt`: the [[object:UnresolvedCreate]]'s `attempt`.
+- `result`: `{ key }` when the record was found, or `"not-applied"` when the
+  service confirmed nothing was created.
+
+Settles [[attr:EditModel.unresolvedCreate]]. With `{ key }` the record is
+loaded and becomes this model's record: changes made since that save stay
+pending on top of it and nothing is sent, so the next save is a PATCH of
+those changes. Supply a key only for a record verified to be the one this
+attempt created, matched by something the attempt sent and only it would
+carry (a reference or idempotency key the application chose), not by similar
+values. With `"not-applied"` the next save may send the create again; it
+needs positive evidence that nothing was created, such as the service
+confirming it, and a partial create refuses it, since only a found record
+settles that. A lookup that finds nothing is not that evidence: it may only
+mean the record isn't visible yet, so treat it as inconclusive and leave the
+create unresolved. Changes made while a lookup runs are kept. Resolves `true` when settled, `false` when
+`attempt` is no longer the unresolved one, the record can't be loaded or the
+result is refused.
+
+```ts
+const pending = edit.unresolvedCreate.value;
+if (pending) {
+  const found = await findTicketByReference(reference);
+  if (found) await edit.resolve(pending.attempt, { key: keyText([found.id]) });
+}
+```
+
 ## attr:EditModel.recordErrors
 
 A signal of the rules over the whole record that are failing and shown
@@ -367,8 +436,13 @@ shown.pending("name").value;   // true only for the fields the change touched
   [[object:StoredRecord]]). Without it, the current values become the
   baseline.
 
-Use it when something else saved this record's values, such as a parent's
-deep update that included this row. The baseline (and, with `saved`, the
+Call this after a custom action confirms it saved the form, before closing
+the dialog. Pass the returned `StoredRecord` to `model.accept(saved)` if
+available. Use `model.accept()` only when the current values match the save.
+If the user kept editing while the request ran, preserve those newer edits.
+A failed or unconfirmed save must leave the draft intact.
+
+A parent's deep update can also save this row. The baseline (and, with `saved`, the
 values, hidden fields and ETag) move to the saved state. Forced pending, the
 fields typed over derived values, `errors` and `formError` are cleared.
 Nothing is sent. [[method:RecordEdit.save]] calls it on the record's model
@@ -698,7 +772,14 @@ In order:
    fields with the baseline's ETag (`If-Match`). `busy` is true meanwhile.
 5. On a 412 the context reloads the record. If that reload took the other
    change in silently, the fields and values submitted by this save are
-   validated against the reloaded record and sent once more with its new ETag.
+   validated against the reloaded record and sent once more with its new ETag,
+   only when it is safe: the save was sent with `If-Match`, the 412 states no
+   outcome other than not applied (no `Unknown`, `Partial`, external effects or
+   contradictory signal), the reload brought a new ETag, and no earlier attempt
+   of this edit is unsettled. A failed precondition means the method was not
+   performed (RFC 9110, 13.1.1), so an unmarked 412 qualifies, though it is still
+   reported as `applied: "unknown"` if it reaches the outcome. At most one resend
+   per save; actions are never resent.
    Nothing typed since the save began is sent, and the other change is not
    sent back. If the submitted values no longer validate, nothing is sent and
    `errors` says why; if the reload raised a conflict, `conflict` says so.
@@ -725,12 +806,17 @@ In order:
    sending: the record exists, and the model can't tell which it is.
 
 Every failure sets [[attr:EditModel.outcome]]. Errors other than `ODataError`
-(a transport failure that isn't an OData response, a bug) are still rethrown. The store changes only after the server
+(a transport failure that isn't an OData response, a bug) are still rethrown,
+so a lost connection rejects rather than resolving to `undefined`. The model
+is updated before it rejects: `outcome` says the write may have taken effect
+and, for a create, [[attr:EditModel.unresolvedCreate]] is set. Read the
+model's state rather than the return value alone. The store changes only after the server
 accepts the write, and the model ignores the store's echo of its own save.
 
 ```ts
-const saved = await edit.save();
-if (!saved) {
+const saved = await edit.save().catch(() => undefined);  // a lost connection rejects
+if (edit.unresolvedCreate.value) { /* it may exist: check by your own reference, then edit.resolve() */ }
+else if (!saved) {
   if (edit.conflict.value) { /* offer rebase() or discard() */ }
   else if (edit.deleted.value) { /* close the editor */ }
   else { /* edit.errors and edit.formError say what's wrong; nothing changed if both are empty */ }
@@ -822,15 +908,20 @@ carried from the step.
 What a failed or uncertain write reports ([[attr:EditModel.outcome]]). Plain
 data; no wording.
 
-- `applied`: `"yes"` for a 2xx other than 202; `"no"` when the service marked the
-  error `@AsterData.NotApplied`, answered 401 (HTTP says a 401 request was not
-  applied, including through [[class:Authentication]] when every attempt was
-  refused with 401), or the request was never sent; `"unknown"` otherwise. A
-  202 Accepted is work the service queued and may still fail, so it is
-  `"unknown"`. No other status or code is taken as "not applied". After a
-  write that may have taken effect, a retry that is refused leaves the
-  outcome `"unknown"` until a save succeeds: the refusal says nothing about
-  the earlier write. Nothing is resent automatically.
+- `applied`: `"yes"` for a 2xx other than 202; `"no"` when the service said
+  nothing was applied ([[attr:ODataError.outcome]] is `"not-applied"`),
+  answered a plain 401 (HTTP says a 401 request was not applied, including
+  through [[class:Authentication]] when every attempt was refused with 401),
+  or the request was never sent; `"partial"` when the service said it kept
+  some of the write; `"unknown"` otherwise. A 202 Accepted is work the
+  service queued and may still fail, so it is `"unknown"`. No other status or
+  code is taken as "not applied", and `Retry-After` never changes the
+  outcome. After a write that may have taken effect, in whole or in part, a
+  later refusal or unknown answer leaves the outcome as uncertain as the
+  earlier write until a save succeeds. Nothing uncertain is resent
+  automatically. Code that switches over `applied` needs a `"partial"` case:
+  treat it like `"unknown"`, except that sending the same write again could
+  repeat the part that was kept.
 - `category`: `"input"` (400, 409, 422), `"conflict"` (412, 428),
   `"gone"` (404, 410), `"signed-out"` (401), `"forbidden"` (403),
   `"limit"` (413, 429, 507), `"unavailable"` (503, 504, a request never
@@ -839,10 +930,43 @@ data; no wording.
   a 202).
 - `retry`: when sending again can't duplicate or repeat an effect.
   `"check-first"` whenever `applied` is `"unknown"`; `"no"` when it is
-  `"yes"`; otherwise `"after-fix"`, `"after-sign-in"`, `"later"`, `"safe"` or
+  `"yes"` or `"partial"` (reconcile what was kept instead); otherwise `"after-fix"`, `"after-sign-in"`, `"later"`, `"safe"` or
   `"no"` by category.
 - `reference`, `status`, `code`: from the answer, when there was one.
 - `problems`: every message, each once, as [[object:Problem]].
+- `externalEffects`: `true` when the service ran code that may have had
+  effects outside its databases, such as mail sent or another system called.
+  Possible, not confirmed; only with `"unknown"` or `"partial"`. Those effects
+  need checking before acting again, since reloading the record can't show
+  them.
+- `databaseRolledBack`: `true`, with `externalEffects`, when the service
+  confirmed every database change was rolled back: only the effects
+  elsewhere are in doubt.
+- `correctable`: `true` when the service refused on 400 or 422 with a
+  well-formed OData error ([[attr:ODataError.wellFormed]]) whose code is
+  `ValidationFailed` and that states no outcome: a validation refusal the
+  person can correct. Any other code proves nothing, however well formed
+  (`UnknownError`, `GatewayTimeout`, a status number), and keeps the guard;
+  a service that refuses validation under another code states
+  `@AsterData.Outcome: "NotApplied"`, or its adapter maps the refusal. `applied` stays
+  `"unknown"` (HTTP doesn't promise such a refusal had no effect), but a
+  deliberate corrected save is allowed; nothing is sent again on its own,
+  and the 412 rebase still treats it as unsettled. Not set for a 409, which
+  may be the duplicate of an earlier attempt, for an error page a proxy sent
+  instead of an OData error, nor beside any stated outcome or external
+  effects. A later refusal never clears an earlier write that may have taken
+  effect.
+
+## staticMethod:writeOutcome
+
+- `error`: what a write threw.
+- `type`: the record's entity type, to place each message on a field.
+- `editable`: whether a field can take a correction here. Default: every field.
+- `aliases`: server targets mapped to field names.
+
+Returns the [[object:WriteOutcome]] for a write the application sent itself,
+such as a conversation adapter's action call, by the same rules as
+[[attr:EditModel.outcome]].
 
 ## object:Problem
 
@@ -1532,7 +1656,7 @@ On success, the record's model takes the response as its baseline and ETag,
 each list `accept`s, and the owned collections refresh before the promise
 resolves, so new rows appear with their keys. On a 412 the context reloads
 the record; with no overlap with the local edits the request is sent once
-more, otherwise `edit.conflict` is set and the result has `ok: false`. On any
+more under the same conditions as [[method:EditModel.save]], otherwise `edit.conflict` is set and the result has `ok: false`. On any
 other refusal nothing is saved, everything stays pending, and the server's
 error details are placed: a target such as `answers[2]/label` on that row's
 field, a bare field name on the record's field, a detail with no target whose

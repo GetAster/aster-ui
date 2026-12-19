@@ -22,8 +22,12 @@ export interface Problem {
 
 /** What a failed or uncertain write reports. Plain data; no wording decisions. */
 export interface WriteOutcome {
-  /** Whether the write took effect, as far as the client can know. */
-  readonly applied: "no" | "yes" | "unknown";
+  /**
+   * Whether the write took effect, as far as the client can know. `"partial"`:
+   * the service kept some of it, so sending it again could repeat what was
+   * kept; reconcile instead.
+   */
+  readonly applied: "no" | "yes" | "unknown" | "partial";
   readonly category:
     | "input"
     | "conflict"
@@ -43,6 +47,21 @@ export interface WriteOutcome {
   readonly code?: string;
   /** Every message the failure carried, each once. */
   readonly problems: readonly Problem[];
+  /**
+   * The service ran code that may have had effects outside its databases,
+   * such as mail sent or another system called. Possible, not confirmed:
+   * check them before acting again.
+   */
+  readonly externalEffects?: true;
+  /** With `externalEffects`: every database change was rolled back, so only those effects need checking. */
+  readonly databaseRolledBack?: true;
+  /**
+   * The service refused with a well-formed OData error that states no
+   * outcome: a validation refusal (400, 422). `applied`
+   * stays `"unknown"`, but the person may correct the values and send again
+   * deliberately; nothing is sent again on its own.
+   */
+  readonly correctable?: true;
 }
 
 /** Whether a field can take a correction, as the record's edit state sees it. */
@@ -50,8 +69,9 @@ export type Editable = (field: string) => boolean;
 
 /**
  * The outcome of a write that threw `error`. Only a 2xx other than 202, a
- * request that was never sent, or the service's `NotApplied` marker settles
- * whether it took effect; every other failure is `applied: "unknown"`.
+ * request that was never sent, or the service saying nothing was applied
+ * settles that it didn't take effect; the service saying some of it was kept
+ * is `"partial"`; every other failure is `applied: "unknown"`.
  */
 export function writeOutcome(error: unknown, type: EntityType | undefined, editable: Editable = () => true, aliases: Readonly<Record<string, string>> = {}): WriteOutcome {
   if (error instanceof UnconfirmedWriteError) {
@@ -74,15 +94,20 @@ export function writeOutcome(error: unknown, type: EntityType | undefined, edita
     const message = error instanceof Error ? error.message : String(error);
     return { applied: "unknown", category: "server", retry: "check-first", problems: [{ message, reach: "none" }] };
   }
-  // A 202 is queued work that may still fail; every other 2xx took effect. A 401 refused the request unapplied (RFC 9110, 15.5.2).
-  const applied = error.status === 202 ? "unknown" : error.status >= 200 && error.status < 300 ? "yes" : error.notApplied || error.status === 401 ? "no" : "unknown";
+  // A 202 is queued work that may still fail; every other 2xx took effect. A 401 refused the request unapplied (RFC 9110, 15.5.2), unless the service says otherwise.
+  const applied: WriteOutcome["applied"] = error.status === 202 ? "unknown" : error.status >= 200 && error.status < 300 ? "yes"
+    : error.outcome === "partial" ? "partial" : error.notApplied || (error.status === 401 && error.outcome === undefined) ? "no" : "unknown";
   const category = categoryOf(error);
   return {
     applied,
     category,
-    retry: applied === "yes" ? "no" : applied === "unknown" ? "check-first" : retryAfter(category),
+    // The service can't do what was asked (501): the same request won't succeed later either.
+    retry: applied === "yes" || applied === "partial" ? "no" : applied === "unknown" ? "check-first" : error.status === 501 ? "no" : retryAfter(category),
     ...(error.reference !== undefined ? { reference: error.reference } : {}),
     ...(error.status > 0 ? { status: error.status } : {}),
+    ...(error.externalEffects ? { externalEffects: true as const } : {}),
+    ...(error.databaseRolledBack ? { databaseRolledBack: true as const } : {}),
+    ...(applied === "unknown" && correctable(error) ? { correctable: true as const } : {}),
     code: error.code,
     problems: problemsOf(error, type, editable, aliases),
   };
@@ -90,11 +115,48 @@ export function writeOutcome(error: unknown, type: EntityType | undefined, edita
 
 /**
  * The outcome of retrying after `earlier`, which may have taken effect: a
- * refusal of the retry says nothing about the earlier write, so it stays
- * unknown until a save succeeds.
+ * refusal of the retry says nothing about the earlier write, so it stays as
+ * uncertain as it was until a save succeeds, and possible external effects
+ * stay reported.
  */
 export function afterEarlier(earlier: WriteOutcome | undefined, next: WriteOutcome): WriteOutcome {
-  return earlier?.applied === "unknown" && next.applied === "no" ? { ...next, applied: "unknown", retry: "check-first" } : next;
+  if (!unresolved(earlier)) return next;
+  // After a correctable refusal the person may keep correcting, but a later refusal still can't prove the earlier one had no effect.
+  if (earlier.correctable) return next.applied === "no" ? { ...next, applied: "unknown", retry: "check-first", correctable: true } : next;
+  const effects = earlier.externalEffects || next.externalEffects ? { externalEffects: true as const } : {};
+  const { correctable: _, ...later } = next;
+  if (next.applied === "no" || next.correctable) return { ...later, applied: earlier.applied, retry: earlier.retry, ...effects };
+  if (next.applied === "unknown" && earlier.applied === "partial") return { ...later, applied: "partial", retry: "no", ...effects };
+  return { ...later, ...effects };
+}
+
+/**
+ * Whether a refused write may be sent again without asking: the service said
+ * nothing was applied, or it is a 412 to a request sent with `If-Match` that
+ * states no outcome at all (a failed precondition means the method wasn't
+ * performed, RFC 9110 13.1.1). Never with possible external effects, any
+ * other stated outcome, or an earlier attempt that is unsettled.
+ */
+export function safeToResend(error: ODataError, earlier: WriteOutcome | undefined, conditional: boolean): boolean {
+  if (unresolved(earlier) || error.externalEffects) return false;
+  return error.notApplied || (conditional && error.status === 412 && error.outcome === undefined);
+}
+
+/** A write that may have taken effect, in whole or in part, and isn't settled yet. */
+export function unresolved(outcome: WriteOutcome | undefined): outcome is WriteOutcome {
+  return outcome?.applied === "unknown" || outcome?.applied === "partial";
+}
+
+/**
+ * A refusal the person can correct, though the service didn't say nothing was
+ * applied: a well-formed OData error on 400 or 422 whose code is the
+ * contract's validation code, with no stated outcome and no possible external
+ * effects. Any other code proves nothing, however well formed.
+ * A 409 isn't one: unmarked, it may be the duplicate of an earlier attempt.
+ */
+function correctable(error: ODataError): boolean {
+  return (error.status === 400 || error.status === 422) && error.wellFormed && error.code === "ValidationFailed"
+    && error.outcome === undefined && !error.externalEffects;
 }
 
 function categoryOf(error: ODataError): WriteOutcome["category"] {

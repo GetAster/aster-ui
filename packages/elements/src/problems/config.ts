@@ -15,12 +15,17 @@ export const OUTCOME_TEXT = defineMessages("aster.outcome", {
   quoteReference: "If it happens again, quote this reference.",
   unconfirmed: "We couldn’t confirm whether your changes were saved. Check before trying again.",
   unconfirmedAction: "We couldn’t confirm whether the action finished. Check before trying again.",
+  partial: "Only some of your changes were saved. Check the record before changing it again.",
+  partialAction: "Only part of the action was completed. Check before trying again.",
+  externalEffects: "It may already have had effects elsewhere, such as messages sent.",
+  externalOnly: "It may already have had effects elsewhere, such as messages sent. Check them before trying again.",
   signedOut: "Sign in again to continue.",
   forbidden: "You don’t have access to do this.",
   savedStale: "Saved, but we couldn’t load the updated record.",
   doneStale: "Done, but we couldn’t load the updated record.",
   conflict: "Your {record} was changed by someone else. Reload it to see the changes.",
   gone: "Your {record} no longer exists.",
+  goneAction: "Something this action needs couldn’t be found. Reload and try again.",
   notRunOne: "The next step wasn’t attempted.",
   notRun: "The next {count} steps weren’t attempted.",
   reference: "Reference {reference}",
@@ -155,6 +160,9 @@ export function problemsView(found: ReturnType<typeof failedOutcome>, layout: Pr
   // Only proof that the write didn't apply may say it wasn't saved; anything else unproven says so.
   const unproven = outcome.applied === "unknown";
   if (outcome.applied === "yes") heading = text(action ? "doneStale" : "savedStale");
+  else if (outcome.applied === "partial") heading = text(action ? "partialAction" : "partial");
+  // The service rolled back every database change, so the record is as it was; only effects elsewhere are in doubt.
+  else if (outcome.databaseRolledBack) heading = text(action ? "notDone" : "notSaved");
   else switch (outcome.category) {
     case "input":
       if (claimed.length) heading = claimed.length === 1 ? text("attentionOne") : text("attention", { count: claimed.length });
@@ -175,7 +183,13 @@ export function problemsView(found: ReturnType<typeof failedOutcome>, layout: Pr
     case "signed-out": heading = text("signedOut"); break;
     case "forbidden": heading = notes.shift() ?? text("forbidden"); break;
     case "conflict": heading = text("conflict", { record: label }); break;
-    case "gone": heading = text("gone", { record: label }); break;
+    // An action's 404 may name anything it refers to, not the record shown, so it doesn't say which.
+    case "gone": heading = !action ? text("gone", { record: label }) : unproven ? text("unconfirmedAction") : text("goneAction"); break;
+  }
+  // Effects outside the service are named whatever the heading, since checking the record can't reveal them.
+  if (outcome.externalEffects) {
+    const effects = text(outcome.databaseRolledBack ? "externalOnly" : "externalEffects");
+    body = body ? `${effects} ${body}` : effects;
   }
   // Steps after the failed one didn't run, whatever became of that one.
   if (notRun) {
@@ -184,7 +198,7 @@ export function problemsView(found: ReturnType<typeof failedOutcome>, layout: Pr
   }
   return {
     heading, ...(body !== undefined ? { body } : {}), claimed, notes, ...(reference !== undefined ? { reference } : {}),
-    check: outcome.retry === "check-first" && !!layout.actions.check,
+    check: (outcome.retry === "check-first" || outcome.applied === "partial") && !!layout.actions.check,
     signIn: outcome.category === "signed-out" && !!layout.actions.signIn,
     canRetry: SAFE_RETRY.has(outcome.retry),
     hidden,

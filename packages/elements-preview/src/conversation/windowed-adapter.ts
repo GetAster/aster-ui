@@ -31,8 +31,11 @@ export interface WindowedConversationOptions<E extends ConversationEntry = Conve
    * Writes a message and returns the row the service stored. The adapter maps
    * it with `entry`, so a sent message has the same `order` and cursor as one
    * read from the set. `key` is the same for every attempt to send one draft.
+   * The request is the session's, without `scope`: with files on the session it
+   * carries `attachments` (store their references with the message), and with
+   * replies to entries it carries `replyTo`.
    */
-  readonly send?: (request: { readonly text: string; readonly format?: "markdown"; readonly key: string; readonly signal: AbortSignal }) => Promise<Entity>;
+  readonly send?: (request: Omit<Parameters<NonNullable<ConversationAdapter["send"]>>[0], "scope">) => Promise<Entity>;
   /** Entries per history read; 40 by default. */
   readonly pageSize?: number;
   /** Entries held at once; match the session's `maxEntries`. 120 by default. */
@@ -95,8 +98,8 @@ export function windowedConversation<E extends ConversationEntry = ConversationE
   };
   const send = options.send;
   return {
-    ...(send ? { async send({ text, format, key, signal }: { text: string; format?: "markdown"; key: string; signal: AbortSignal }) {
-      const row = await send({ text, ...(format ? { format } : {}), key, signal });
+    ...(send ? { async send({ scope: _scope, ...request }: Parameters<NonNullable<ConversationAdapter["send"]>>[0]) {
+      const row = await send(request);
       try { return entry(row); } catch (error) { throw new ConversationUnshownError(error); }
     } } : {}),
     async open({ at, signal }) {

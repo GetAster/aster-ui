@@ -28,7 +28,8 @@ export interface RowMenuDetail {
  * the listbox and the active row is its `aria-activedescendant`.
  *
  * Fires `row-menu` (context menu, Shift+F10 or the Menu key) and `row-open`
- * (Enter, double-click). Keys typed into an editor inside a row are left alone.
+ * (Enter, and a double-click, or a plain click with `activation = "click"`).
+ * Keys typed into an editor inside a row are left alone.
  *
  * The selected row is marked by a fill, `--aster-listbox-selected-fill`, and
  * by a caret that slides to it; `chrome.caret = false` keeps only the fill.
@@ -41,6 +42,8 @@ export class Listbox extends AsterElement {
   readonly #empty = this.prop<View | string>(nothing);
   readonly #label = this.prop("");
   readonly #chrome = this.prop<ListboxChrome>({});
+  readonly #activation = this.prop<"double-click" | "click">("double-click");
+  #lastClick: HTMLElement | undefined;
   readonly #prefix = uid("aster-row") + "-";
 
   get collection(): Collection | undefined {
@@ -102,6 +105,14 @@ export class Listbox extends AsterElement {
   set chrome(v: ListboxChrome) {
     this.#chrome.value = { ...(v ?? {}) };
   }
+
+  /**
+   * What a pointer does to open a row. `"double-click"` (the default) fires `row-open` on a
+   * double-click; `"click"` fires it on a plain click, once, and not for modified clicks, the
+   * second click of a double-click or a click on a control inside the row. Enter opens in both.
+   */
+  get activation(): "double-click" | "click" { return this.#activation.value; }
+  set activation(v: "double-click" | "click") { this.#activation.value = v; }
 
   /** The row element for a key, if it's rendered. */
   rowFor(key: KeyText): HTMLElement | undefined {
@@ -177,12 +188,17 @@ export class Listbox extends AsterElement {
     const text = getSelection();
     if (text && !text.isCollapsed && row.contains(text.anchorNode)) return;
     this.select(row.dataset.key!);
+    const repeat = e.detail > 1 && this.#lastClick === row;
+    this.#lastClick = row;
+    if (this.#activation.peek() !== "click" || repeat) return;
+    if (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || nested(e, row)) return;
+    this.emit("row-open", { key: row.dataset.key });
   }
 
   #open(e: MouseEvent): void {
-    if (editing(e)) return;
+    if (this.#activation.peek() === "click" || editing(e)) return;
     const row = this.#rowOf(e);
-    if (row) this.emit("row-open", { key: row.dataset.key });
+    if (row && !nested(e, row)) this.emit("row-open", { key: row.dataset.key });
   }
 
   #menu(e: MouseEvent): void {
@@ -204,6 +220,8 @@ export class Listbox extends AsterElement {
       return;
     }
     if (e.key === "Enter" && current !== undefined) {
+      const row = this.#rowOf(e);
+      if (row && nested(e, row)) return;
       e.preventDefault();
       this.emit("row-open", { key: current });
       return;
@@ -228,6 +246,14 @@ export class Listbox extends AsterElement {
 /** The event comes from an editor inside a row, which keeps its own keys. */
 function editing(e: Event): boolean {
   return (e.target as Element).closest("input, textarea, select, [contenteditable]") !== null;
+}
+
+/** The event comes from a control inside the row, which does its own thing. */
+function nested(e: Event, row: HTMLElement): boolean {
+  const control = (e.target as Element).closest(
+    'a[href], button, input, textarea, select, summary, label, [contenteditable], [role="button"], [role="link"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="tab"], [tabindex]:not([role="option"]):not([role="listbox"])',
+  );
+  return control !== null && row.contains(control) && control !== row;
 }
 
 define("aster-listbox", Listbox);

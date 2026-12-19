@@ -109,6 +109,37 @@ API. Aster retains the original body, ETag and idempotency key across replay and
 rebuilds credential headers for every send. It does not retry an ambiguous network
 failure or assume aborting a dispatched write undoes it.
 
+## Prevent duplicate submissions after a lost response
+
+A customer sends a support request. The server creates it, but the connection
+drops before the customer sees the ticket number. Signing in again restores
+access. It tells you nothing about whether the request was created.
+
+Give each submission a stable identity. In this example, one draft can raise
+one ticket.
+
+1. **Keep the draft ID.** Generate it before the first send and keep it with
+   the draft across reconnects and page reloads. A new request gets a new ID,
+   even when the text is identical.
+2. **Enforce the rule on the server.** Authorise the operation and scope the
+   lookup to the caller's account and permissions. Enforce uniqueness in the
+   database, for example on `(account_id, draft_id)` when IDs are unique within
+   an account. A lookup alone lets two simultaneous sends create two tickets.
+3. **Handle repeat sends.** For the same submission, return the existing ticket
+   if the caller can still read it. If two creates race, handle the uniqueness
+   conflict by looking up the result under the same permissions. If the draft
+   has changed, show the conflict so the customer can review it. Never silently
+   treat new edits as saved.
+4. **Offer Check status.** When `applied` is `"unknown"`, keep the draft and
+   look up its ID. Show the ticket number if found. A missing result can mean
+   the first request is still running. Only offer a retry with the same ID
+   when the service enforces the rule above.
+
+Disable Send while a save is in progress to catch double taps. Test the server
+rule separately by dropping the response after commit and sending twice in
+parallel. Expect one ticket, one set of side effects and no access from a
+different account.
+
 ## Cancellation, account changes and feedback
 
 A low-level `ODataRequest` accepts an `AbortSignal`. Cancelling one request leaves

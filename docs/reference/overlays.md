@@ -263,6 +263,7 @@ import type { Button, Menu } from "@getaster/elements";
 const menu = document.querySelector<Menu>("aster-menu")!;
 const add = document.querySelector<Button>("#add")!;
 add.popup = "menu";
+add.disclosure = true;
 add.expanded = menu.opened;
 add.addEventListener("click", () =>
   menu.openFrom(add.querySelector("button")!, [{ label: "Text field", run: () => console.log("text") }], "Add field"));
@@ -1070,7 +1071,8 @@ compensate, remove that padding.
 ## attr:Dialog.presentation
 
 How the dialog is presented: `"dialog"` (default) centres the panel, and
-`"sheet"` presents the same native `<dialog>` from the bottom edge. A sheet
+`"sheet"` presents the same native `<dialog>` from an edge, the bottom unless
+[[attr:Dialog.edge]] says otherwise. A sheet
 keeps the dialog's content, footer, naming, focus handling, Escape, `close`
 event, [[method:Dialog.showView]] and dismissal. Both strings are accepted in
 JavaScript and YAML composition; any other value throws a `TypeError`.
@@ -1122,6 +1124,79 @@ dialog.presentation = "sheet";
 dialog.title = "Share";
 dialog.showCloseButton = true;
 ```
+
+## attr:Dialog.edge
+
+The edge a sheet comes from: `"bottom"` (default), `"top"`, `"left"` or
+`"right"`. Only a sheet ([[attr:Dialog.presentation]] `"sheet"`) reads it; a
+centred dialog ignores it. Any other value throws a `TypeError`. Both
+JavaScript and YAML composition accept the four strings. Reactive: changing it
+while the sheet is open keeps the content, what has been typed into it and
+focus, and the sheet rises again from the new edge.
+
+```ts
+dialog.presentation = "sheet";
+dialog.edge = "left"; // a phone's navigation menu
+```
+
+```yaml
+Dialog:
+  presentation: sheet
+  edge: left
+```
+
+Everything described for the bottom sheet holds from every edge: the backdrop,
+Escape, the Close control, the handle, [[attr:Dialog.dismissOnBackdrop]],
+[[attr:Dialog.beforeClose]], the unsaved-edits question
+([[attr:Dialog.unsaved]]), focus moving in on open and returning to the opener
+on close, and the on-screen keyboard.
+
+The swipe that dismisses a sheet is toward the edge it came from, and nothing
+else is configured: a bottom sheet swipes down, a top sheet up, a left sheet
+left and a right sheet right. A swipe the other way, or along the other axis,
+does not dismiss; neither does scrolling content inside the sheet.
+Scrolling is native, so a scrollable area inside the sheet scrolls first and
+only hands the gesture to the sheet once it can scroll no further in that
+direction.
+
+A pull toward the closing edge that starts in a scrollable area already at its
+limit moves the sheet, and a long one dismisses it, as on iOS. Safari on iOS
+chooses one scroller when a gesture starts. A swipe that starts with a small
+movement toward the closing edge, or starts while the sheet is still settling,
+can move the sheet even after the finger turns back. Where a list should keep
+its gestures, contain its overscroll on the dismissal axis:
+
+```css
+.ticket-files { overflow-y: auto; overscroll-behavior-y: contain; }
+```
+
+The sheet then no longer moves from inside that list. The handle, the title
+and the rest of the sheet still drag it, and Escape, the handle button and
+the backdrop still close it.
+
+A top sheet is as tall as its content, capped at the usable rectangle, and
+centred up to 640px wide. A left or right sheet is as tall as the usable
+rectangle and as wide as `--dialog-width` (default `20rem`), never wider than
+the viewport less `3rem`, which keeps part of the backdrop to press. Its
+body scrolls vertically. Only the corners facing the screen's centre are
+rounded. The handle is a short bar on the inner edge of a side sheet and
+below a top sheet.
+
+`"left"` and `"right"` are the screen's physical edges, as the words say, and
+do not mirror in right-to-left text: a left sheet still comes from the left.
+The panel's own content reads in the document's direction, so an application
+that wants its menu at the start edge sets `edge` from the direction (`"right"`
+for right-to-left). Safe-area and keyboard insets
+(`--aster-inset-*`) apply to the physical side they name. Toasts raised while
+a top or side sheet is open appear in their usual place above it; only a
+bottom sheet lifts them clear of itself.
+
+A navigation menu is a left sheet whose content is a [[class:Sidebar]]; the
+Sidebar stays navigation and the dialog supplies the scrim, focus and swipe.
+The app shell example shows it. It suits deeper or longer navigation. For a
+few top-level sections that fit one row, [[attr:Sidebar.orientation]] `"auto"`
+is a scrolling row on a phone and needs no sheet; see
+[navigation on a narrow screen](../guide/app-shells.md#navigation-on-a-narrow-screen).
 
 ## attr:Dialog.labelledBy
 
@@ -1223,6 +1298,11 @@ open position first.
 A clean, reverted or saved form closes without asking. A form in a dialog or
 window nested inside belongs to that one. Use `"allow"` when the application
 keeps drafts across reopening. Reactive.
+
+If a custom action saves the form, the model still sees the edits as unsaved.
+Once the action confirms the save, call [[method:EditModel.accept]] on the
+form's model before `dialog.close()`. Keep the dialog open if the action fails
+or the result is uncertain.
 
 ## attr:Dialog.initialFocus
 
@@ -1894,7 +1974,7 @@ composition entry. Plain data reaches it instead: a grid column's `hint`
 
 ## attr:Tooltip.text
 
-The hint as plain text. An empty hint shows nothing and describes nothing. Default `""`.
+The hint as plain text. An empty hint shows nothing and describes nothing. A trigger whose `aria-label` is already this text is not also described by it. Default `""`.
 
 ## attr:Tooltip.content
 
@@ -2060,6 +2140,25 @@ property. Reactive.
 What the button opens, as `aria-haspopup` on the native button: `"menu"`,
 `"dialog"` or `"listbox"`. Default `undefined`: no attribute. Reactive.
 
+## attr:Button.disclosure
+
+Draws a chevron at the end of the button, the same glyph as a picker's, so a
+menu button reads as one. It applies when [[attr:Button.popup]] is `"menu"` or
+`"listbox"` and the layout is inline; otherwise nothing is drawn. Opt in per
+button: an icon-only trigger such as "…" stays as it is unless you set it. The
+chevron follows the control's size and text colour, stays visible in forced
+colours, and doesn't turn when the menu opens above. It's decorative: the
+accessible name and `aria-expanded` are unchanged. Default `false`. Reactive.
+
+```ts
+add.label = "Add field";
+add.popup = "menu";
+add.disclosure = true;
+add.expanded = menu.opened;
+declare const add: Button;
+declare const menu: Menu;
+```
+
 ## attr:Button.expanded
 
 Whether what the button opens is showing, as `aria-expanded` on the native
@@ -2086,7 +2185,7 @@ in place, such as Bold in a toolbar or a filter chip. For a setting, use a
 secondary tone.
 
 ```ts
-import { signal } from "@getaster/elements";
+import { signal } from "@preact/signals-core";
 
 const bold = signal(false);
 html`<aster-button .label=${"Bold"} .pressed=${bold} @click=${() => (bold.value = !bold.value)}></aster-button>`;

@@ -3,7 +3,7 @@ import { diff, isEmpty, type ChangeSet, type FieldChange } from "../changes/chan
 import type { DataContext, Saved } from "../context.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { ODataError } from "../odata/errors.ts";
-import { afterEarlier, writeOutcome, type WriteOutcome } from "./outcome.ts";
+import { afterEarlier, safeToResend, unresolved, writeOutcome, type WriteOutcome } from "./outcome.ts";
 import type { Deltas } from "../odata/source.ts";
 import type { Entity, EntityType, Value } from "../schema/model.ts";
 import { CriteriaError } from "../criteria/values.ts";
@@ -89,6 +89,17 @@ export interface Conflict {
 
 const UNCONFIRMED = "Saved, but the latest version couldn't be loaded. It is loaded again before the next save.";
 
+/** A create that may have taken effect; see [[attr:EditModel.unresolvedCreate]]. */
+export interface UnresolvedCreate {
+  /** Names this create for [[method:EditModel.resolve]]; a later create gets another. */
+  readonly attempt: number;
+  readonly outcome: WriteOutcome;
+  /** The values that create sent. */
+  readonly sent: Entity;
+}
+
+const PENDING = "We couldn’t confirm whether this record was created. Check before saving it again.";
+
 /**
  * Uncommitted values for one record, apart from the stored record.
  *
@@ -157,6 +168,13 @@ export class EditModel {
    * the service's reference, and every message. Cleared when a save starts.
    */
   readonly outcome: ReadonlySignal<WriteOutcome | undefined> = this.#outcome;
+  readonly #unresolvedCreate = signal<UnresolvedCreate | undefined>(undefined);
+  /**
+   * A create whose outcome is unknown or partial. Until [[method:EditModel.resolve]]
+   * settles it, `save()` sends nothing: another POST could create the record twice.
+   * Held in memory only.
+   */
+  readonly unresolvedCreate: ReadonlySignal<UnresolvedCreate | undefined> = this.#unresolvedCreate;
   /**
    * Rules of the whole record, such as "debits equal credits", that are failing and shown. Only a
    * `RecordEdit` sets them, from its rules over the record and its owned rows; a lone edit has none.
@@ -233,8 +251,8 @@ export class EditModel {
   }
 
   /**
-   * Takes what was saved elsewhere (a deep update of a parent) as the new
-   * starting point: the saved record if given, otherwise the current values.
+   * After a confirmed action or parent save, use the saved record as the
+   * baseline. Omit it only if the current values match the saved values.
    */
   accept(saved?: StoredRecord): void {
     batch(() => {
@@ -631,12 +649,15 @@ export class EditModel {
    * touched none of the fields edited here, the edit is rebased onto it and
    * sent once more; otherwise `conflict` is set. Returns `undefined` when
    * nothing was saved, and then `errors`, `formError`, `conflict` or
-   * `deleted` says why.
+   * `deleted` says why. Rejects when the answer wasn't an OData response, such
+   * as a lost connection; `outcome` is set either way, and for a create whose
+   * outcome is unknown so is `unresolvedCreate`.
    */
   async save(deltas: Deltas = {}): Promise<Saved | undefined> {
     if (this.#replay || this.#busy.peek() || this.#conflict.peek() || this.#deleted.peek()) return undefined;
     // Its create took effect where the client can't find it: sending it again would make a second record.
     if (this.#committed) return undefined;
+    if (this.#unresolvedCreate.peek()) { this.#formError.value = PENDING; return undefined; }
     if (!this.validate()) return undefined;
     const related = Object.values(deltas).some(entries => entries.length > 0);
     if (this.#key.peek() === undefined && related) throw new TypeError("Related changes require an existing record.");
@@ -646,18 +667,19 @@ export class EditModel {
       this.#formError.value = undefined;
       this.#outcome.value = undefined;
     });
+    let sent: Entity = this.#values.peek();
     try {
       let saved: Saved | undefined;
       // What the user asked to save: these fields with these values, on every attempt.
       const submitted = this.#changedValues();
-      let sent: Entity = this.#values.peek();
       for (let attempt = 0; saved === undefined; attempt++) {
         const etag = this.#baseEtag;
         if (attempt === 0) sent = this.#values.peek();
         try {
           saved = await this.#send(deltas, submitted);
         } catch (e) {
-          const rebased = e instanceof ODataError && e.status === 412 && this.#baseEtag !== etag && !this.#conflict.peek();
+          // A 412 goes once more only when it changed nothing, the record was reloaded at a new version, and no earlier attempt is unsettled.
+          const rebased = e instanceof ODataError && e.status === 412 && safeToResend(e, this.#unsettled, etag !== undefined) && this.#baseEtag !== undefined && this.#baseEtag !== etag && !this.#conflict.peek();
           if (!rebased || attempt > 0) throw e;
           // Values typed meanwhile are not part of the resend; the submitted ones must still hold against the reloaded record.
           const errors = this.#check({ ...this.#baseline.peek(), ...submitted });
@@ -687,6 +709,7 @@ export class EditModel {
       return saved;
     } catch (e) {
       const outcome = afterEarlier(this.#unsettled, writeOutcome(e, this.type, name => this.#editable(name)));
+      if (this.#key.peek() === undefined && unresolved(outcome) && !outcome.correctable) this.#unresolvedCreate.value = { attempt: ++this.#attempts, outcome, sent };
       if (outcome.applied === "yes") {
         if (this.#key.peek() === undefined) this.#committed = true;
         // Committed, but where the record is can't be told: saving again would create it twice.
@@ -736,6 +759,47 @@ export class EditModel {
       : this.#ctx.update(this.entitySet, key, changes, this, undefined, deltas);
   }
 
+  /**
+   * Settles [[attr:EditModel.unresolvedCreate]] for `attempt`, once the application has
+   * checked the service. `{ key }`: the record was found; it becomes this
+   * model's record, changes made since that save stay pending, and nothing
+   * is sent. `"not-applied"`: the service confirmed nothing was created, so
+   * the next `save()` may send it again; refused for a partial create, which
+   * only a found record settles. Resolves `false` when `attempt` is no longer
+   * the pending one, the record can't be loaded, or the result is refused.
+   */
+  async resolve(attempt: number, result: { readonly key: KeyText } | "not-applied"): Promise<boolean> {
+    const current = () => this.#unresolvedCreate.peek()?.attempt === attempt && !this.#busy.peek();
+    const pending = this.#unresolvedCreate.peek();
+    if (!pending || !current()) return false;
+    if (result === "not-applied") {
+      if (pending.outcome.applied === "partial") return false;
+      batch(() => { this.#settle(); });
+      return true;
+    }
+    const stored = await this.#ctx.reload(this.entitySet, result.key).catch(() => undefined);
+    if (!stored || !current()) return false;
+    const later = this.#diff(pending.sent, this.#values.peek());
+    const values: Record<string, Value> = { ...stored.entity };
+    batch(() => {
+      this.#hidden.value = stored.hidden ?? NONE;
+      for (const [name, c] of Object.entries(later)) if (!this.#hidden.peek().has(name)) values[name] = c.to;
+      this.#key.value = result.key;
+      this.#baseline.value = stored.entity;
+      this.#values.value = values;
+      this.#baseEtag = stored.etag;
+      this.#settle();
+    });
+    return true;
+  }
+
+  #settle(): void {
+    this.#unresolvedCreate.value = undefined;
+    this.#unsettled = undefined;
+    this.#outcome.value = undefined;
+    this.#formError.value = undefined;
+  }
+
   /** Takes the server's record as the new baseline and keeps local changes on top. */
   rebase(): void {
     const conflict = this.#conflict.peek();
@@ -779,10 +843,11 @@ export class EditModel {
   #unsettled: WriteOutcome | undefined;
   /** A create the service committed whose record couldn't be located; `save()` refuses from then on. */
   #committed = false;
+  #attempts = 0;
 
   /** Sets the outcome, and hands it to the context when the model was disposed meanwhile, as nobody is left to show it. */
   #report(outcome: WriteOutcome): void {
-    if (outcome.applied === "unknown") this.#unsettled = outcome;
+    if (unresolved(outcome)) this.#unsettled = outcome;
     this.#outcome.value = outcome;
     if (this.#disposed) this.#ctx.reportWriteOutcome(this.entitySet, this.#key.peek(), outcome);
   }

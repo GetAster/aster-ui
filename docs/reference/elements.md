@@ -1285,6 +1285,9 @@ may set one on a placement to tune that component.
 | Window | `--aster-window-body-padding-block` | `var(--aster-pad)` | Window body padding above and below the content |
 | Window | `--aster-window-body-padding-inline` | `var(--aster-window-inset)` | Window body padding beside the content; `0` lets content such as a canvas run to the edges |
 | Dialog | `--aster-dialog-max-width` | `100%` | Panel maximum width, also bounded by the viewport |
+| Conversation | `--aster-conversation-measure` | `76ch` | Longest line of message text; `none` fills the entry. The email card is 2ch wider |
+| Conversation | `--aster-conversation-pad-inline` | `24px` | Inline space of the conversation history, header and composer; up to 16px when narrow |
+| Conversation | `--aster-conversation-pad-block` | `16px` | Block space above the history; header and composer derive theirs from it |
 | Scrollbar | `--aster-scrollbar-clearance` | `16px` | Space controls at a scroller's inline end keep clear of an overlay scrollbar, which takes pointer events over that strip while it shows after a scroll |
 
 Size defaults can follow density through the referenced variables. A size of

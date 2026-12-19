@@ -52,6 +52,10 @@
 
     .app-header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--aster-rule); background: var(--aster-pane); }
     .app-header strong { margin-inline-end: auto; font-size: 15px; }
+    /* Destinations sit in a left sheet on a phone; wider windows would keep them in a pane. */
+    #menu { display: none; }
+    @media (max-width: 600px) { #menu { display: inline-flex; } }
+    .nav-sheet aster-sidebar { margin: 0; }
     .workspace { display: flex; flex-direction: column; min-height: 0; }
     .workspace-heading { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 16px 16px 12px; }
     .workspace-heading h1 { margin: 0 auto 0 0; font-size: 18px; }
@@ -71,18 +75,20 @@
 <body>
   <div class="app-shell">
     <header class="app-header">
+      <aster-button id="menu"></aster-button>
       <strong>Fleet</strong>
       <aster-button id="account"></aster-button>
     </header>
     <main class="workspace">
       <div class="workspace-heading">
-        <h1>My devices</h1>
+        <h1 id="heading">My devices</h1>
         <label>View <aster-choice id="view"></aster-choice></label>
         <label>Shell <aster-choice id="shell"></aster-choice></label>
       </div>
       <div class="content" id="out" aria-live="polite">Loading the local OData service…</div>
     </main>
   </div>
+  <aster-dialog id="nav-sheet"></aster-dialog>
   <script>{let s;try{s=sessionStorage.getItem('aster-ui-scheme')}catch{}document.documentElement.dataset.scheme=s==='light'||s==='dark'?s:matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light' }</script>
   <script type="module" src="./app-shell.js"></script>
 </body>

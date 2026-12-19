@@ -3,6 +3,7 @@ import { formatKeyLiteral, toApply, toQueryString, type Aggregate } from "../cri
 import type { Criteria, SortKey } from "../criteria/ast.ts";
 import { parseCsdl, SchemaError } from "../schema/csdl.ts";
 import type { Entity, Schema, Value } from "../schema/model.ts";
+import type { NewEntity } from "../changes/changeset.ts";
 import type { KeyValues } from "../store/keys.ts";
 import type { StoredRecord } from "../store/store.ts";
 import { NetworkError, type Method, type ODataRequest, type ODataResponse, type Transport } from "../transport.ts";
@@ -279,7 +280,7 @@ export class ODataSource {
     return this.#parse(res) as ActionResult;
   }
 
-  async create(set: string, values: Entity): Promise<StoredRecord> {
+  async create(set: string, values: NewEntity): Promise<StoredRecord> {
     const res = await this.#send("POST", set, JSON.stringify(values), { prefer: "return=representation" });
     if (res.body.trim() !== "") return toRecord(this.#parse(res));
     // No entity came back (204, or 201 without one): the created record is read from where the service says it is.
@@ -507,7 +508,7 @@ function ifMatch(etag: string | undefined): Record<string, string> {
 /** The service, or the metadata, needs a version check the client can't make: it holds no version token for the record. */
 function versionRequired(cause?: ODataError): ODataError {
   const error = new ODataError(428, "VersionRequired", "This record's version is not known, so the change was not saved. Reload the record and try again.", [], undefined, cause?.etag,
-    cause ? { reference: cause.reference, notApplied: cause.notApplied } : { notApplied: true });
+    cause ? { reference: cause.reference, outcome: cause.outcome, externalEffects: cause.externalEffects, databaseRolledBack: cause.databaseRolledBack } : { notApplied: true });
   if (cause) error.cause = cause;
   return error;
 }

@@ -59,7 +59,7 @@
   .aster-menu a[role=menuitem] { color:inherit; text-decoration:none; }
   @media (pointer:coarse) {
     .aster-number:has(.aster-number-steps) { height:auto; min-height:48px; }
-    .aster-number-steps button, .aster-split-tools button, .aster-split-edge, .aster-breadcrumbs :is(a,button) { min-width:44px; min-height:44px; }
+    .aster-number-steps button, .aster-split-tools button, .aster-split-tab, .aster-split-edge, .aster-breadcrumbs :is(a,button) { min-width:44px; min-height:44px; }
     .aster-accordion > .aster-accordion-item > aster-section > .aster-section-head button { min-height:44px; }
     .aster-accordion-reorder button { width:44px; height:44px; }
     .aster-section-head > .aster-section-close { width:44px; height:44px; }
@@ -71,6 +71,8 @@
   .aster-component > h3 { margin: 0 0 var(--aster-gap); font: inherit; font-weight: var(--aster-weight-strong); }
   .aster-component-surface { position: relative; height: var(--component-height, 16rem); min-width: 0; overflow: hidden; }
   .aster-component-content { position: absolute; inset: 0; }
+  /* An adapter that hides its drawing in forced colours leaves the alternative in its place. Scoped to forced colours so the surface regains its size, and the host sees it visible, when they end. */
+  @media (forced-colors: active) { .aster-component-surface:has(> [hidden]) { display: none; } }
   .aster-component-status { color: var(--aster-text-2); }
   .aster-component-status:empty { display: none; }
   .aster-component-alternative { min-width: 0; max-height: var(--component-data-height, 18rem); overflow: auto; }
@@ -226,6 +228,9 @@
   .aster-button[data-size="lg"] { height: var(--aster-ctl); padding: 0 16px; font-size: calc(13.5px + var(--aster-type-step)); }
   /* Icon alone: square, the icon centred. */
   .aster-button[data-icon-only] { justify-content: center; aspect-ratio: 1; padding: 0; }
+  /* The disclosure chevron is the picker's glyph at the end of the line, so it follows the reading direction. An icon-only button with one is no longer square. */
+  .aster-button-chevron { width: 10px; height: 10px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; opacity: .7; }
+  .aster-button[data-icon-only][data-disclosure] { aspect-ratio: auto; padding-inline: 8px; gap: 4px; }
   /* Icon over a small label, as a tab-bar item: the whole button is the target, and it grows to a taller host. */
   .aster-button[data-layout="stacked"] {
     flex-direction: column; justify-content: center; gap: 2px; height: auto; min-height: 44px; padding: 6px 12px;
@@ -241,6 +246,8 @@
     .aster-button[data-tone="quiet"]:hover { border-color: ButtonText; }
     .aster-button[aria-disabled="true"], .aster-button:disabled { border-color: GrayText; color: GrayText; }
     .aster-button[aria-pressed="true"] { border: 2px solid Highlight; }
+    .aster-button-chevron { stroke: currentColor; opacity: 1; }
+    .aster-button[aria-disabled="true"] .aster-button-chevron, .aster-button:disabled .aster-button-chevron { stroke: GrayText; }
   }
   .aster-button:disabled { opacity: .45; box-shadow: var(--aster-ring); cursor: not-allowed; transform: none; }
   .aster-button svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; }
@@ -496,6 +503,25 @@
   /* The closed stop is the dimmed area above an open sheet. As on iOS, a drag there does not move the sheet; a tap
      still reaches the backdrop. */
   .aster-sheet-closed { flex: none; block-size: 50%; scroll-snap-align: start; touch-action: none; }
+  /*
+   * Other edges mirror this arrangement. A top or left sheet lays its scroller out in reverse, so its scroll offset
+   * runs negative and the closed stop is still offset 0; the scroller is shifted back by a viewport so the half of
+   * it in view is the half nearest the edge. Left and right are physical edges, so a horizontal scroller is laid
+   * out left to right whatever the reading direction, and its panel restores the reading direction.
+   */
+  .aster-sheet-scroller[data-edge="top"] { flex-direction: column-reverse; inset-block-start: -100%; }
+  .aster-sheet-scroller[data-edge="top"] > .aster-sheet-closed { scroll-snap-align: end; }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) {
+    direction: ltr; /* physical: left and right name the screen's edges */
+    flex-direction: row; inline-size: 200%; block-size: 100%; padding: 0;
+    overflow-y: hidden; overflow-x: auto;
+    position: absolute; inset-block: 0; left: 0; /* physical: anchored to the screen's left, whatever the reading direction */
+  }
+  .aster-sheet-scroller[data-edge="left"] { flex-direction: row-reverse; left: -100%; /* physical: a viewport left of the screen's edge */ }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"])[data-dismissible="true"] { scroll-snap-type: x mandatory; }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"])[data-leaving] { scroll-snap-type: none; overflow: hidden; }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-sheet-closed { block-size: auto; inline-size: 50%; }
+  .aster-sheet-scroller[data-edge="left"] > .aster-sheet-closed { scroll-snap-align: end; }
   /* Nothing behind an open sheet scrolls: a drag the sheet cannot use, as on one that cannot be dismissed, would
      otherwise move the page and the browser's toolbars under it. */
   :root:has(.aster-dialog[data-presentation="sheet"][data-modal="true"][open]) { overflow: hidden; overscroll-behavior: none; }
@@ -507,6 +533,32 @@
     border-radius: var(--aster-r-dialog) var(--aster-r-dialog) 0 0;
     scroll-snap-align: end; scroll-snap-stop: always;
   }
+  .aster-sheet-scroller[data-edge="top"] > .aster-dialog-panel {
+    margin: 0 auto;
+    max-block-size: calc(200dvh - var(--aster-inset-bottom, 0px));
+    padding-block: calc(var(--aster-inset-top, 0px) + 100dvh) 0;
+    border-radius: 0 0 var(--aster-r-dialog) var(--aster-r-dialog);
+    scroll-snap-align: start;
+  }
+  /* Side panels are as tall as the usable rectangle and carry a viewport of their own background beyond the edge. */
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-dialog-panel {
+    --side-width: min(var(--dialog-width, 20rem), calc(100dvw - 3rem));
+    direction: inherit; margin: 0; block-size: 100%; max-block-size: none; max-inline-size: none;
+    padding-block: var(--aster-inset-top, 0px) var(--aster-inset-bottom, 0px);
+  }
+  .aster-dialog:dir(rtl) .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-dialog-panel { direction: rtl; }
+  .aster-sheet-scroller[data-edge="right"] > .aster-dialog-panel {
+    inline-size: calc(var(--side-width) + 100dvw + var(--aster-inset-right, 0px));
+    padding-right: calc(100dvw + var(--aster-inset-right, 0px)); /* physical: the safe area and the off-screen extension sit at the screen's edge */
+    border-radius: var(--aster-r-dialog) 0 0 var(--aster-r-dialog); /* physical: the inner corners face the screen's centre */
+    scroll-snap-align: end;
+  }
+  .aster-sheet-scroller[data-edge="left"] > .aster-dialog-panel {
+    inline-size: calc(var(--side-width) + 100dvw + var(--aster-inset-left, 0px));
+    padding-left: calc(100dvw + var(--aster-inset-left, 0px)); /* physical: the safe area and the off-screen extension sit at the screen's edge */
+    border-radius: 0 var(--aster-r-dialog) var(--aster-r-dialog) 0; /* physical: the inner corners face the screen's centre */
+    scroll-snap-align: start;
+  }
   .aster-sheet-scroller > .aster-dialog-panel > .aster-dialog-body { overscroll-behavior-y: auto; }
   /* As on iOS, the grabber does not respond to a tap: a press there starts a drag of the sheet. It stays a button
      for keyboard and assistive technology, which have no drag. */
@@ -515,6 +567,15 @@
     background: none; color: var(--aster-text-3); pointer-events: none;
   }
   .aster-sheet-handle::before { content: ""; inline-size: 36px; block-size: 4px; border-radius: 2px; background: currentColor; }
+  /* The grabber sits on the panel's inner edge: below a top sheet, beside a side sheet. */
+  .aster-sheet-scroller[data-edge="top"] > .aster-dialog-panel > .aster-sheet-handle { order: 99; }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-dialog-panel { position: relative; }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-dialog-panel > .aster-sheet-handle {
+    position: absolute; inset-block: 0; margin-block: auto; inline-size: 20px; block-size: 48px;
+  }
+  .aster-sheet-scroller:is([data-edge="left"], [data-edge="right"]) > .aster-dialog-panel > .aster-sheet-handle::before { inline-size: 4px; block-size: 36px; }
+  .aster-sheet-scroller[data-edge="left"] > .aster-dialog-panel > .aster-sheet-handle { right: 0; /* physical: the inner edge faces the screen's centre */ }
+  .aster-sheet-scroller[data-edge="right"] > .aster-dialog-panel > .aster-sheet-handle { left: calc(0px); /* physical: the inner edge faces the screen's centre */ }
   @media (forced-colors: active) {
     .aster-sheet-scroller > .aster-dialog-panel { border: 1px solid CanvasText; }
     .aster-sheet-handle { color: ButtonText; }
@@ -1136,6 +1197,11 @@
   .aster-split-layout[data-collapsed] > [data-sized] { visibility:hidden; }
   .aster-split-layout[data-collapsed] > .aster-split-bar { cursor:default; }
   .aster-split-layout[data-collapsed] > .aster-split-bar::before { content:none; }
+  .aster-split-switcher { display:none; gap:4px; padding:4px; border-block-end:1px solid var(--aster-rule-2); }
+  .aster-split-tab { flex:1; text-align:center; min-block-size:var(--aster-ctl-tight); padding-inline:12px; border-radius:var(--aster-r-ctl); color:var(--aster-text-3); font-weight:520; border-block-end:2px solid transparent; }
+  .aster-split-tab:hover { color:var(--aster-text-2); }
+  .aster-split-tab[aria-selected="true"] { color:var(--aster-text); background:var(--aster-accent-soft); border-block-end-color:var(--aster-accent); }
+  @media (forced-colors:active) { .aster-split-tab[aria-selected="true"] { border-block-end-color:Highlight; } }
   .aster-split-tools { display:flex; justify-content:flex-end; padding:4px; }
   .aster-split-tools button { color:var(--aster-accent); font-size: calc(12px + var(--aster-type-step)); min-height:var(--aster-ctl-tight); }
   /* The chevron points where the bar will move: --edge-axis turns it for stacked panes, --edge-turn for the end pane and the collapsed state. */
@@ -1152,6 +1218,7 @@
   .aster-split-layout[data-orientation=vertical][data-collapsed][data-sized=end] > .aster-split-edge { align-self:end; margin-block:0 4px; }
   @container (max-width:720px) {
     .aster-split-layout { --split-narrow:1; }
+    .aster-split-switcher { display:flex; }
     .aster-split-layout[data-responsive][data-orientation=horizontal] { grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto minmax(0,1fr); }
     .aster-split-layout[data-responsive][data-orientation=horizontal] > .aster-split-bar { display:none; }
     .aster-split-layout[data-responsive][data-orientation=horizontal] > :is(.aster-split-bar, .aster-split-edge) { grid-area:2 / 1; }
@@ -1342,7 +1409,8 @@
   }
 
   /* ── grid ── */
-  aster-grid { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; container: aster-grid / inline-size; }
+  /* The explicit column keeps fixed-width columns from widening the grid past its box in every engine; they scroll inside it. */
+  aster-grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; container: aster-grid / inline-size; }
   /* The chrome row is always present: a hidden toolbar leaves it empty, and the table still takes the middle row. */
   /* A hidden header stays in the accessibility tree so columnheader names and aria-rowcount arithmetic survive. */
   .aster-grid-scroll[data-head-hidden] .aster-grid-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -1742,65 +1810,79 @@
      header row stays for assistive technology and the keyboard, out of sight;
      the labels are generated content with empty alternative text, for the
      eye only, as the headers already name the cells. */
+  /* A grid configured for rows at this width (data-narrow-rows) keeps its table: the selectors are scoped to the others. */
   @container aster-grid (max-width: 560px) {
-    .aster-grid-scroll { --grid-tree-step: 14px; }
-    .aster-grid-scroll[data-fixed-columns] { width: 100%; }
-    .aster-grid-table { grid-template-columns: minmax(0, 1fr); width: 100%; }
-    .aster-grid-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .aster-grid-row:not(.aster-grid-head) { display: block; padding: calc(var(--aster-pad) - 4px) var(--aster-pad); border-bottom: 1px solid var(--aster-rule); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell {
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-scroll { --grid-tree-step: 14px; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-scroll[data-fixed-columns] { width: 100%; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-table { grid-template-columns: minmax(0, 1fr); width: 100%; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) { display: block; padding: calc(var(--aster-pad) - 4px) var(--aster-pad); border-bottom: 1px solid var(--aster-rule); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell {
       position: static; display: grid; grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr); gap: 8px;
       min-height: 0; padding: 3px 0; box-shadow: none; text-align: start;
     }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-numeric] { justify-content: initial; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-numeric] { justify-content: initial; }
     /* The card, not its cells, carries the row's background, so selection and drop targets cover its padding too. */
-    .aster-grid-row:not(.aster-grid-head) { background: var(--aster-surface); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell { background: none; }
-    .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
-    .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: var(--aster-surface); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell.aster-grid-select { position: static; box-shadow: none; padding: 3px 0; }
-    .aster-grid-row[data-key]:has(> .aster-grid-select) {
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) { background: var(--aster-surface); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell { background: none; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: color-mix(in srgb, var(--aster-accent-soft), var(--aster-surface)); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-scroll[data-selection-appearance="cell"] .aster-grid-row[aria-selected="true"]:not(.aster-grid-head) { background: var(--aster-surface); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell.aster-grid-select { position: static; box-shadow: none; padding: 3px 0; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-key]:has(> .aster-grid-select) {
       display: grid; grid-template-columns: 1.5rem minmax(0, 1fr); column-gap: 8px;
     }
-    .aster-grid-row[data-key]:has(> .aster-grid-select) > .aster-grid-cell:not(.aster-grid-select) { grid-column: 2; grid-row: auto; }
-    .aster-grid-row[data-key]:has(> .aster-grid-select) > :is(.aster-grid-controls, .aster-grid-expansion) { grid-row: auto; }
-    .aster-grid-row[data-key] > .aster-grid-cell.aster-grid-select {
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-key]:has(> .aster-grid-select) > .aster-grid-cell:not(.aster-grid-select) { grid-column: 2; grid-row: auto; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-key]:has(> .aster-grid-select) > :is(.aster-grid-controls, .aster-grid-expansion) { grid-row: auto; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-key] > .aster-grid-cell.aster-grid-select {
       grid-area: 1 / 1; grid-template-columns: minmax(0, 1fr);
     }
-    .aster-grid-row[data-key] .aster-grid-select-rank { position: static; }
-    .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-accent) 12%); }
-    .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) > .aster-grid-cell { background: none; }
-    .aster-grid-row[data-drop="refused"]:not(.aster-grid-head) { background: oklch(from var(--aster-negative) l c h / .08); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]::before {
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-key] .aster-grid-select-rank { position: static; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) { background: color-mix(in oklch, var(--aster-accent-soft), var(--aster-accent) 12%); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-drop="ok"]:not(.aster-grid-head, [data-drop-position]) > .aster-grid-cell { background: none; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-drop="refused"]:not(.aster-grid-head) { background: oklch(from var(--aster-negative) l c h / .08); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]::before {
       content: attr(data-label) / ""; color: var(--aster-text-2); font-size: calc(12.5px + var(--aster-type-step)); font-weight: var(--aster-weight);
     }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:first-child { font-weight: var(--aster-weight-strong); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-frozen]:dir(rtl) { box-shadow: none; }
-    .aster-grid-filters > .aster-grid-cell { grid-template-columns: minmax(0, 1fr); }
-    .aster-grid-row.aster-grid-group > .aster-grid-cell { display: flex; }
-    .aster-grid-row.aster-grid-group { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
-    .aster-grid-row[data-grouped-row] { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
-    .aster-grid-row[data-grouped-row] > .aster-grid-cell:first-child { padding-inline-start: 0; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:first-child { font-weight: var(--aster-weight-strong); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-frozen]:dir(rtl) { box-shadow: none; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-filters > .aster-grid-cell { grid-template-columns: minmax(0, 1fr); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row.aster-grid-group > .aster-grid-cell { display: flex; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row.aster-grid-group { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-grouped-row] { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * 16px); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row[data-grouped-row] > .aster-grid-cell:first-child { padding-inline-start: 0; }
     /* A tree's card is indented by its level; its first cell is the heading, opener and title on one line. */
-    .aster-grid-row:not(.aster-grid-head):has(> .aster-grid-cell > .aster-grid-tree) { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * var(--grid-tree-step)); }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:has(> .aster-grid-tree) { display: flex; align-items: center; }
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]:has(> .aster-grid-tree)::before { content: none; }
-    .aster-grid-row:not(.aster-grid-head) .aster-grid-tree { padding-inline-start: 0; margin-inline-start: -6px; }
-    .aster-grid-row:not(.aster-grid-head) .aster-grid-opener { width: 28px; height: 28px; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head):has(> .aster-grid-cell > .aster-grid-tree) { padding-inline-start: calc(var(--aster-pad) + var(--level, 0) * var(--grid-tree-step)); }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell:has(> .aster-grid-tree) { display: flex; align-items: center; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-cell[data-label]:has(> .aster-grid-tree)::before { content: none; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) .aster-grid-tree { padding-inline-start: 0; margin-inline-start: -6px; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) .aster-grid-opener { width: 28px; height: 28px; }
     /* Row controls are a line at the card's end, there only while they show, so a card has no empty space for them.
        Hover shows them only where hover is real: a touch's hover stays on the last card tapped and would move
        the content under the next tap as that card shrinks. */
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-controls { position: static; display: none; width: fit-content; margin: 6px 0 0; margin-inline-start: auto; }
-    .aster-grid-row:not(.aster-grid-head):is(:focus-within, [aria-selected="true"], [data-expanded]) > .aster-grid-controls,
-    .aster-grid-scroll:focus-visible .aster-grid-row[data-active-row] > .aster-grid-controls { display: flex; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-controls { position: static; display: none; width: fit-content; margin: 6px 0 0; margin-inline-start: auto; }
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head):is(:focus-within, [aria-selected="true"], [data-expanded]) > .aster-grid-controls,
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-scroll:focus-visible .aster-grid-row[data-active-row] > .aster-grid-controls { display: flex; }
     @media (hover: hover) {
-      .aster-grid-row:not(.aster-grid-head):hover > .aster-grid-controls { display: flex; }
+      :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head):hover > .aster-grid-controls { display: flex; }
     }
     /* An expansion takes the card's full width. */
-    .aster-grid-row:not(.aster-grid-head) > .aster-grid-expansion {
+    :where(aster-grid:not([data-narrow-rows])) .aster-grid-row:not(.aster-grid-head) > .aster-grid-expansion {
       position: static; max-width: none; padding: var(--aster-pad) 12px;
       margin: 8px calc(-1 * var(--aster-pad)) calc(4px - var(--aster-pad)); margin-inline-start: calc(-1 * (var(--aster-pad) + var(--level, 0) * 14px));
     }
+  }
+
+  /* Frozen columns released by a responsive cap scroll with the rest; the divider moves to the last column still frozen.
+     The released selectors outweigh the divider rules above, whichever way the text runs. */
+  @container aster-grid (max-width: 840px) {
+    .aster-grid-cell[data-frozen][data-release="medium"]:is(:dir(ltr), :dir(rtl)) { position: static; z-index: auto; box-shadow: none; }
+    .aster-grid-cell[data-frozen]:not([data-release="medium"]):has(+ [data-release="medium"]) { box-shadow: 1px 0 0 var(--aster-rule); }
+    .aster-grid-cell[data-frozen]:not([data-release="medium"]):has(+ [data-release="medium"]):dir(rtl) { box-shadow: -1px 0 0 var(--aster-rule); }
+  }
+  @container aster-grid (max-width: 560px) {
+    .aster-grid-cell[data-frozen][data-release]:is([data-release="narrow"], [data-release="medium"]):is(:dir(ltr), :dir(rtl)) { position: static; z-index: auto; box-shadow: none; }
+    .aster-grid-cell[data-frozen]:not([data-release]):has(+ [data-release]) { box-shadow: 1px 0 0 var(--aster-rule); }
+    .aster-grid-cell[data-frozen]:not([data-release]):has(+ [data-release]):dir(rtl) { box-shadow: -1px 0 0 var(--aster-rule); }
   }
 }
 

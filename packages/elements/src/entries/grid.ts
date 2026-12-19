@@ -6,3 +6,4 @@ export { defaultView, sortBy, viewQuery, type GridColumn, type GridView, type Vi
 export type { Capability, CapabilityValue, FieldPolicy, GridPolicy } from "../grid/policy.ts";
 export { gridHeaderControls, gridSortMenu, type GridHeaderControlsOptions, type GridSortMenuLabels, type GridSortMenuOptions } from "../grid/header.ts";
 export { policyPermits } from "../grid/policy.ts";
+export type { GridNarrowLayout, GridResponsive } from "../grid/responsive.ts";

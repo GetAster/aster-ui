@@ -31,7 +31,9 @@ snapshotted at construction. Required functions: `identity` returns a stable
 account/tenant key (or undefined before initial sign-in), and `recover` restores
 credentials or rejects. Optional `credentials` supplies headers per dispatch,
 `challenge` classifies responses (401 by default), `replay` permits challenged
-operations (GET by default), and `timeoutMs` sets a positive integer recovery
+operations (GET by default; a 401 whose error says the write may have been
+applied, in whole or in part or with external effects, is returned as it came
+and never replayed), and `timeoutMs` sets a positive integer recovery
 deadline (300000 by default). Login uses an unwrapped transport or external SDK.
 
 ## object:AuthenticationChallenge

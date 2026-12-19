@@ -68,16 +68,14 @@ const FAULTS = {
   none: undefined,
   field: [400, { code: "NameTaken", message: "Another project already has this name.", target: "name" }],
   "server-unknown": [500, { code: "Internal", message: "deadlock detected on projects_pkey" }],
-  "server-no": [500, { code: "Internal", message: "deadlock detected on projects_pkey", "@AsterData.NotApplied": true }],
   "busy-unknown": [503, { code: "Busy", message: "upstream timed out after 30s" }],
-  "busy-no": [503, { code: "Busy", message: "upstream timed out after 30s", "@AsterData.NotApplied": true }],
+  "busy-no": [503, { code: "Busy", message: "upstream timed out after 30s", "@AsterData.Outcome": "NotApplied", "@AsterData.NotApplied": true }],
 };
 const fault = $("fault");
 Object.assign(fault, { label: "Fails with", labelled: true, value: "none", options: [
   { value: "none", label: "Nothing: it saves" },
   { value: "field", label: "A problem with the name" },
   { value: "server-unknown", label: "Server error (500), unknown whether it saved" },
-  { value: "server-no", label: "Server error (500), proven not saved" },
   { value: "busy-unknown", label: "Service busy (503), unknown whether it saved" },
   { value: "busy-no", label: "Service busy (503), proven not saved" },
 ] });

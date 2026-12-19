@@ -8,7 +8,8 @@ import { live } from "lit-html/directives/live.js";
 import { unsafeHTML } from "lit-html/directives/unsafe-html.js";
 import { richTextFormats, type RichTextFormat } from "../rich-text/settings.ts";
 import { attachmentConfig, type RichTextAttachments } from "../rich-text/references.ts";
-import type { ConversationSession } from "./session.ts";
+import { sentence, type ConversationSession } from "./session.ts";
+import type { WriteOutcome } from "@getaster/data";
 
 const CONVERSATION_DEFAULTS = {
   arrivalCatchUp: "New activity is available. Use Latest to catch up.",
@@ -101,6 +102,24 @@ const CONVERSATION_DEFAULTS = {
   reviewCancel: "Sending was cancelled. Your draft is kept.",
   send: "Send reply ↗",
   draftRetained: "{error} Your draft is retained.",
+  sendNotApplied: "{error} Your draft is retained. Try again.",
+  sendUnknown: "{error} The message may already have been sent. Check the conversation before sending again.",
+  sendStored: "Your message was sent, but it can’t be shown here. {error} Check the conversation before sending again.",
+  sendPartial: "{error} Only part of the message was sent. Check the conversation before sending again.",
+  sendEffects: "It may already have had effects elsewhere, such as messages sent.",
+  sendEffectsOnly: "It may already have had effects elsewhere, such as messages sent. Check them before trying again.",
+  checkStatus: "Check status",
+  checkingStatus: "Checking whether it was sent…",
+  checkInconclusive: "We couldn’t tell whether it was sent. Check the conversation, then choose.",
+  foundSend: "I found it",
+  setAsideSend: "Set it aside",
+  sendGuardChoose: "After you have checked the conversation:",
+  sendGuardLabel: "Message that may have been sent",
+  setAsideLabel: "Messages set aside",
+  setAsideItem: "Set aside: {message}",
+  checkAgain: "Check again",
+  sharedFile: "{files} also belongs to an earlier message that may have been sent. If it was, the service may refuse it here. Check that message, or remove the file and attach a separate copy.",
+  asideInconclusive: "Still can’t tell whether it was sent.",
   previousGone: "The previous message is unavailable. Showing a nearby message.",
   replySent: "Reply sent.",
   copy: "Copy",
@@ -133,6 +152,7 @@ const CONVERSATION_DEFAULTS = {
   dropFiles: "Drop files to attach",
   draftFiles: "Files to send",
   fileUploading: "Uploading {name}",
+  fileUploadingPercent: "Uploading {name}, {percent}%",
   fileAdded: "{name} is ready to send.",
   fileFailed: "{name} couldn’t be uploaded.",
   fileType: "{name} isn’t a type this conversation takes.",
@@ -170,9 +190,31 @@ const CONVERSATION_DEFAULTS = {
   inReplyTo: "In reply to {author}",
   inReplyToMessage: "In reply to a message",
   originalUnavailable: "In reply to a message you can’t see",
+  awaitingLabel: "Waiting for your reply",
+  showAwaiting: "Show message",
+  awaitingGone: "No longer waiting for your reply.",
 } as const;
 // Annotated because the table type is not exported from the elements entry.
 export const CONVERSATION_TEXT: ReturnType<typeof defineMessages<keyof typeof CONVERSATION_DEFAULTS>> = defineMessages("aster.conversation", CONVERSATION_DEFAULTS);
+
+/**
+ * What a failed send says, by what is known of its outcome: the draft is kept
+ * and can be tried again, the message may already be sent, only part of it
+ * was, and any effects beyond the service are named.
+ */
+export function sendFailureText(host: Element, error: string, outcome: WriteOutcome | undefined): string {
+  const text = (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string>>) => CONVERSATION_TEXT.text(host, key, params);
+  const said = sentence(error);
+  let message: string;
+  switch (outcome?.applied) {
+    case "no": message = text("sendNotApplied", { error: said }); break;
+    case "partial": message = text("sendPartial", { error: said }); break;
+    case "unknown": message = text("sendUnknown", { error: said }); break;
+    case "yes": message = text("sendStored", { error: said }); break;
+    default: message = text("draftRetained", { error: said });
+  }
+  return outcome?.externalEffects ? `${message} ${text(outcome.databaseRolledBack ? "sendEffectsOnly" : "sendEffects")}` : message;
+}
 
 export interface ConversationComposerOptions {
   readonly richText?: boolean;

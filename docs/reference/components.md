@@ -13,6 +13,10 @@ advanced/column refinements while excluding its own platform contribution. Grid
 refinements are local view state; an external replacement of a borrowed
 collection's membership query clears them under the existing grid contract.
 
+For a line chart of a trend, with gaps for missing values, beside sparklines and
+status icons, see [Show trends and status](../guide/trends-and-status.md) and its
+[working example](../playground/trends.html).
+
 ### Ownership and updates
 
 Configure a host with `label`, `alternative` and `adapter` before appending it.

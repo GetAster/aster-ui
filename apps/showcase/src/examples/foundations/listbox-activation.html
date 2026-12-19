@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Opening a list row — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 36rem; margin: auto; display: grid; gap: 12px; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+.row-text { display: block; padding: var(--aster-row-y) var(--aster-pad-x); }
+.actions { display: flex; gap: var(--aster-gap); }
+#detail { margin: 0; padding: var(--aster-pad); border: 1px solid var(--aster-rule); border-radius: var(--aster-r-card); }
+#opened { margin: 0; color: var(--aster-text-2); }
+body.embedded h1 { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>Opening a list row</h1>
+<div class="appearance"><div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div><div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div></div>
+<aster-choice id="mode"></aster-choice>
+<aster-listbox id="list"></aster-listbox>
+<div class="actions" role="toolbar" aria-label="Chosen ticket"><aster-button id="details-button"></aster-button><aster-button id="flag-button"></aster-button></div>
+<p id="detail" role="status" hidden></p>
+<p id="opened" role="status">Nothing opened yet.</p>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./listbox-activation.js"></script></body></html>

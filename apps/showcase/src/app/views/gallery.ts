@@ -52,6 +52,8 @@ function preview(kind: typeof examples[number]["id"]): View {
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Project finances</strong><span>£42,000.59</span></div><div><span>Notes</span><strong>Draft retained</strong></div><footer><span>Related fields</span><strong>Revert group</strong></footer></div>`;
     case "mail":
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Inbox</strong><span>16 unread</span></div><div><span>New message</span><strong>Draft retained</strong></div><footer><span>Session expired</span><strong>Sign in and continue</strong></footer></div>`;
+    case "listbox-activation":
+      return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Printer offline</strong><span>Flag</span></div><div><span>Password reset</span><strong>Opened</strong></div><footer>One click opens</footer></div>`;
     case "toasts":
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Exporting…</strong><span>40%</span></div><div><span>Could not reach the server</span><strong>×</strong></div></div>`;
     case "finance":
@@ -70,6 +72,8 @@ function preview(kind: typeof examples[number]["id"]): View {
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><span>Fleet overview</span><strong>240 devices</strong></div><div><span>Platform mix</span><strong>▂ ▆ ▄</strong></div><footer><span>Your widgets</span><strong>Your layout</strong></footer></div>`;
     case "windows":
       return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><span>Device details</span><strong>− □ ×</strong></div><div><span>Notes</span><strong>− □ ×</strong></div><footer><span>Your workspace</span><strong>2 open windows</strong></footer></div>`;
+    case "trends":
+      return html`<div class="showcase-preview showcase-report" aria-hidden="true"><div><strong>Alder Equity</strong><span>▁▂▃▅▄▆▇</span></div><div><span>Birch Bond</span><strong>▇▆▆▄▅▃▃</strong></div><footer><span>Against benchmark</span><strong>✓ Ahead · ! Behind</strong></footer></div>`;
     case "charts":
       return html`<div class="showcase-preview showcase-chart" aria-hidden="true"><div class="showcase-bars"><i></i><i></i><i></i><i></i><i></i><i></i></div><span>${icons.links}Shared filters & selection</span></div>`;
   }

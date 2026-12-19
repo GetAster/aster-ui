@@ -4,7 +4,7 @@ import { watchKeyboard } from "../base/keyboard.ts";
 import { TOAST_HOST_CLASS, dialogClosed, dialogOpened, toastHostChanged } from "../base/toast-host.ts";
 import { lockPageScroll, releasePageScroll } from "../base/scroll-lock.ts";
 import { animate, durationOf, motionAt } from "../motion.ts";
-import { dialogCloseShown, dialogHeaderShown } from "./config.ts";
+import { dialogCloseShown, dialogHeaderShown, sheetEdge, sheetHorizontal, sheetSign, type SheetEdge } from "./config.ts";
 import { defineMessages } from "../messages/messages.ts";
 import { setDensity, type Density } from "../styles/density.ts";
 import { UnsavedQuestion, checkUnsavedPolicy, unsavedDrafts, type UnsavedPolicy } from "../base/unsaved.ts";
@@ -57,8 +57,9 @@ const SHEET_LEAVE_SPEED = 0.05;
  * the page stays usable. One dialog morphs between views (`showView`)
  * rather than stacking dialogs. Escape and a backdrop press dismiss it unless
  * the host turns those off. With `presentation = "sheet"` the same dialog
- * rises from the bottom edge inside a snapping scroll container; dragging it
- * down to the closed position dismisses it once scrolling has settled.
+ * rises from an `edge` (the bottom by default) inside a snapping scroll container;
+ * dragging it back toward that edge, to the closed position, dismisses it once
+ * scrolling has settled.
  *
  * Every way of closing goes through `close()`: Escape, a backdrop press, the
  * Close control, the sheet's handle and a swipe. `beforeClose` may refuse;
@@ -78,6 +79,7 @@ export class Dialog extends AsterElement {
   readonly #dismissOnBackdrop = this.prop(true);
   readonly #initialFocus = this.prop<"first" | "dialog" | "none" | (() => HTMLElement | null) | undefined>(undefined);
   readonly #presentation = this.prop<"dialog" | "sheet">("dialog");
+  readonly #edge = this.prop<SheetEdge>("bottom");
   readonly #unsaved = this.prop<UnsavedPolicy>("ask");
   readonly #id = uid("aster-dialog");
   readonly #question = new UnsavedQuestion(this, `${this.#id}-unsaved`, () => this.#dismiss());
@@ -115,6 +117,7 @@ export class Dialog extends AsterElement {
   #resize: ResizeObserver | undefined;
   /** The presentation the last commit rendered, to notice a switch while open. */
   #rendered: "dialog" | "sheet" = "dialog";
+  #renderedEdge: SheetEdge = "bottom";
 
   /** The dialog's contents; usually a template reading the current view. */
   /** This container's own density; `undefined` inherits. Reflects to `data-density`. */
@@ -148,6 +151,17 @@ export class Dialog extends AsterElement {
   set presentation(v: "dialog" | "sheet") {
     if (v !== "dialog" && v !== "sheet") throw new TypeError('presentation must be "dialog" or "sheet"');
     this.#presentation.value = v;
+  }
+
+  /**
+   * The edge a sheet comes from: `"bottom"` (default), `"top"`, `"left"` or `"right"`. Left and right are the
+   * physical edges, whatever the reading direction. Only a sheet reads it.
+   */
+  get edge(): SheetEdge {
+    return this.#edge.value;
+  }
+  set edge(v: SheetEdge) {
+    this.#edge.value = sheetEdge(v);
   }
 
   /** The id of the element that names the dialog. It wins over `title`. */
@@ -338,8 +352,28 @@ export class Dialog extends AsterElement {
     const scroller = this.#scroller();
     if (!scroller || !this.open) return;
     this.#touched = false;
-    const max = scroller.scrollHeight - scroller.clientHeight;
-    if (scroller.scrollTop < max - 1) scroller.scrollTo({ top: max, behavior: motionAt(scroller) === "off" ? "instant" : "smooth" });
+    const max = this.#range(scroller);
+    if (this.#pos(scroller) < max - 1) this.#scrollToPos(scroller, max, motionAt(scroller) === "off" ? "instant" : "smooth");
+  }
+
+  /** The sheet's axis is horizontal for the left and right edges. */
+  #horizontal(): boolean {
+    return sheetHorizontal(this.#edge.peek());
+  }
+
+  /** How far the scroller has travelled from closed (0) toward open; the closed stop is at the edge itself. */
+  #pos(scroller: HTMLElement): number {
+    return sheetSign(this.#edge.peek()) * (this.#horizontal() ? scroller.scrollLeft : scroller.scrollTop);
+  }
+
+  /** The travel from closed to open. */
+  #range(scroller: HTMLElement): number {
+    return this.#horizontal() ? scroller.scrollWidth - scroller.clientWidth : scroller.scrollHeight - scroller.clientHeight;
+  }
+
+  #scrollToPos(scroller: HTMLElement, pos: number, behavior: ScrollBehavior): void {
+    const at = sheetSign(this.#edge.peek()) * pos;
+    scroller.scrollTo(this.#horizontal() ? { left: at, behavior } : { top: at, behavior });
   }
 
   /**
@@ -353,7 +387,14 @@ export class Dialog extends AsterElement {
     const dialog = this.#dialog();
     if (!dialog?.open || this.#closing) return;
     const panel = this.#presentation.peek() === "sheet" ? this.#panel() : null;
-    const distance = panel ? dialog.clientHeight - panel.getBoundingClientRect().top : 0;
+    const edge = this.#edge.peek();
+    const box = panel?.getBoundingClientRect();
+    // How much of the panel is in view, measured from the edge it leaves through.
+    const distance = !box ? 0
+      : edge === "bottom" ? dialog.clientHeight - box.top
+      : edge === "top" ? box.bottom
+      : edge === "right" ? dialog.clientWidth - box.left
+      : box.right;
     if (!panel || distance < 1 || motionAt(panel) === "off") {
       dialog.close();
       return;
@@ -366,12 +407,13 @@ export class Dialog extends AsterElement {
     // Snapping follows the moving panel and would scroll it back into view.
     this.#scroller()?.setAttribute("data-leaving", "");
     const timing: KeyframeAnimationOptions = { duration: SHEET_EXIT_MS, easing: SHEET_EXIT_EASING, fill: "forwards" };
-    const away = [{ transform: "none" }, { transform: `translateY(${distance}px)` }];
+    const shift = (edge === "left" || edge === "top" ? -1 : 1) * distance;
+    const away = [{ transform: "none" }, { transform: this.#horizontal() ? `translateX(${shift}px)` : `translateY(${shift}px)` }];
     const toasts = dialog.querySelector<HTMLElement>(`:scope > .${TOAST_HOST_CLASS}`);
     const backdrop = dialog.querySelector<HTMLElement>(":scope > .aster-sheet-backdrop");
     this.#leaving = [
       animate(panel, away, { ...timing, id: "sheet-leave", owner: this }),
-      toasts ? animate(toasts, away, { ...timing, id: "sheet-leave", owner: this }) : undefined,
+      toasts && edge === "bottom" ? animate(toasts, away, { ...timing, id: "sheet-leave", owner: this }) : undefined,
       backdrop ? animate(backdrop, [{ opacity: getComputedStyle(backdrop).opacity }, { opacity: 0 }], { ...timing, id: "sheet-leave", owner: this }) : undefined,
     ].filter((animation): animation is Animation => !!animation);
     const leaving = this.#leaving[0];
@@ -401,7 +443,7 @@ export class Dialog extends AsterElement {
     const scroller = this.#scroller();
     const dialog = this.#dialog();
     if (!scroller || !dialog) return;
-    const from = scroller.scrollTop;
+    const from = this.#pos(scroller);
     if (from <= 1) {
       dialog.close();
       return;
@@ -417,7 +459,9 @@ export class Dialog extends AsterElement {
       const top = speed > 0
         ? from - speed * t - (accel * t * t) / 2
         : from * (1 - easeInOut(t / duration));
-      scroller.scrollTop = Math.max(0, top);
+      const at = sheetSign(this.#edge.peek()) * Math.max(0, top);
+      if (this.#horizontal()) scroller.scrollLeft = at;
+      else scroller.scrollTop = at;
       this.#measure();
       if (t < duration && top > 0) this.#slideFrame = requestAnimationFrame(step);
       else {
@@ -490,7 +534,7 @@ export class Dialog extends AsterElement {
       </div>`;
     return html`<dialog class="aster-dialog" aria-labelledby=${labelledBy ?? nothing}
       aria-label=${labelledBy ? nothing : title || nothing} tabindex="-1"
-      data-presentation=${this.#presentation.value} data-modal=${this.#modal.value}
+      data-presentation=${this.#presentation.value} data-edge=${sheet ? this.#edge.value : nothing} data-modal=${this.#modal.value}
       @close=${(e: Event) => e.target === e.currentTarget && this.#closed()}
       @cancel=${(e: Event) => {
         e.preventDefault();
@@ -506,11 +550,11 @@ export class Dialog extends AsterElement {
       @pointerdown=${(e: PointerEvent) => { this.#pressStart = e.target; }}
       @click=${(e: MouseEvent) => this.#backdropClick(e) && this.#dismissOnBackdrop.value && void this.close()}>
       ${sheet ? html`<div class="aster-sheet-backdrop" aria-hidden="true"></div>` : nothing}
-      <div class=${sheet ? "aster-sheet-scroller" : "aster-dialog-frame"} data-dismissible=${dismissible}
+      <div class=${sheet ? "aster-sheet-scroller" : "aster-dialog-frame"} data-dismissible=${dismissible} data-edge=${sheet ? this.#edge.value : nothing}
         @scroll=${() => this.#onScroll()} @scrollend=${() => { clearTimeout(this.#settleTimer); this.#settled(); }}
         @pointerdown=${() => this.#press(true)} @pointerup=${() => this.#press(false)} @pointercancel=${() => this.#press(false, true)}
         @touchstart=${() => this.#press(true)} @touchend=${() => this.#press(false)} @touchcancel=${() => this.#press(false, true)}
-        @wheel=${(e: WheelEvent) => { if (e.deltaY < 0 || !this.#atOpen()) this.#touched = true; }}>
+        @wheel=${(e: WheelEvent) => this.#wheel(e)}>
         ${sheet && dismissible ? html`<div class="aster-sheet-closed" aria-hidden="true"></div>` : nothing}
         ${panel}
       </div>
@@ -526,8 +570,10 @@ export class Dialog extends AsterElement {
    */
   protected override updated(): void {
     const presentation = this.#presentation.peek();
-    if (presentation === this.#rendered) return;
+    const edge = this.#edge.peek();
+    if (presentation === this.#rendered && (presentation !== "sheet" || edge === this.#renderedEdge)) return;
     this.#rendered = presentation;
+    this.#renderedEdge = edge;
     if (!this.open) return;
     if (presentation === "sheet") this.#rise();
     else this.#unwatchSize();
@@ -588,11 +634,11 @@ export class Dialog extends AsterElement {
     if (!scroller) return;
     this.#touched = false;
     this.#risen = false;
-    scroller.scrollTo({ top: 0, behavior: "instant" });
+    this.#scrollToPos(scroller, 0, "instant");
     this.#measure();
     this.#watchSize();
     if (motionAt(scroller) === "off") {
-      scroller.scrollTo({ top: scroller.scrollHeight, behavior: "instant" });
+      this.#scrollToPos(scroller, this.#range(scroller), "instant");
       return;
     }
     // After the dialog's first painted frame: WebKit drops a smooth scroll started on a scroller that has not
@@ -600,7 +646,7 @@ export class Dialog extends AsterElement {
     cancelAnimationFrame(this.#riseFrame);
     this.#riseFrame = requestAnimationFrame(() => {
       this.#riseFrame = requestAnimationFrame(() => {
-        if (this.open && !this.#closing) scroller.scrollTo({ top: scroller.scrollHeight, behavior: "smooth" });
+        if (this.open && !this.#closing) this.#scrollToPos(scroller, this.#range(scroller), "smooth");
       });
     });
   }
@@ -621,7 +667,13 @@ export class Dialog extends AsterElement {
 
   #atOpen(): boolean {
     const scroller = this.#scroller();
-    return !scroller || scroller.scrollTop >= scroller.scrollHeight - scroller.clientHeight - 1;
+    return !scroller || this.#pos(scroller) >= this.#range(scroller) - 1;
+  }
+
+  /** A wheel or trackpad turn toward the closed edge, or one while the sheet is off open, counts as moving the sheet. */
+  #wheel(e: WheelEvent): void {
+    const toward = -sheetSign(this.#edge.peek()) * (this.#horizontal() ? e.deltaX : e.deltaY);
+    if (toward > 0 || !this.#atOpen()) this.#touched = true;
   }
 
   #onScroll(): void {
@@ -647,8 +699,8 @@ export class Dialog extends AsterElement {
     const scroller = this.#scroller();
     if (!scroller) return;
     const now = performance.now();
-    const top = scroller.scrollTop;
-    const max = scroller.scrollHeight - scroller.clientHeight;
+    const top = this.#pos(scroller);
+    const max = this.#range(scroller);
     const last = this.#lastScroll;
     this.#lastScroll = { t: now, top };
     if (this.#pressing || !this.#touched || this.#closing || !last || now <= last.t || !this.#dismissible()) return;
@@ -668,19 +720,20 @@ export class Dialog extends AsterElement {
     const scroller = this.#scroller();
     const dialog = this.#dialog();
     if (!scroller || !dialog?.open || this.#slideFrame) return;
-    const max = scroller.scrollHeight - scroller.clientHeight;
-    if (scroller.scrollTop >= max - 1) {
+    const max = this.#range(scroller);
+    const pos = this.#pos(scroller);
+    if (pos >= max - 1) {
       this.#closing = false;
       this.#risen = true;
       // A gesture that ended at open is over; the next one marks the sheet touched again.
       if (!this.#pressing) this.#touched = false;
     } else if (this.#closing) {
-      if (scroller.scrollTop <= 1) {
+      if (pos <= 1) {
         this.#closing = false;
         dialog.close();
       }
     } else if (this.#touched) {
-      if (scroller.scrollTop <= 1 && this.#dismissible()) void this.close();
+      if (pos <= 1 && this.#dismissible()) void this.close();
     } else {
       // Nobody moved it, wherever it stopped: a focus that cut the rise short, a scroll into view, find in page or
       // assistive technology. It goes back to open.
@@ -688,7 +741,7 @@ export class Dialog extends AsterElement {
       clearTimeout(this.#returnTimer);
       this.#returnTimer = window.setTimeout(() => {
         if (this.open && !this.#closing && !this.#touched && !this.#atOpen())
-          scroller.scrollTo({ top: scroller.scrollHeight, behavior: motionAt(scroller) === "off" ? "instant" : "smooth" });
+          this.#scrollToPos(scroller, this.#range(scroller), motionAt(scroller) === "off" ? "instant" : "smooth");
       }, SETTLE_MS);
     }
   }
@@ -701,12 +754,16 @@ export class Dialog extends AsterElement {
     const dialog = this.#dialog();
     const panel = this.#panel();
     if (!dialog || !panel) return;
-    const viewport = dialog.clientHeight;
+    const edge = this.#edge.peek();
+    const horizontal = this.#horizontal();
+    const viewport = horizontal ? dialog.clientWidth : dialog.clientHeight;
     const box = panel.getBoundingClientRect();
-    // The panel carries one viewport of its own background below its content.
-    const height = Math.max(1, box.height - viewport);
-    const visible = Math.min(height, Math.max(0, viewport - box.top));
-    dialog.style.setProperty("--aster-sheet-visible", `${Math.round(visible)}px`);
+    // The panel carries one viewport of its own background beyond its content.
+    const height = Math.max(1, (horizontal ? box.width : box.height) - viewport);
+    const inView = edge === "bottom" ? viewport - box.top : edge === "top" ? box.bottom : edge === "right" ? viewport - box.left : box.right;
+    const visible = Math.min(height, Math.max(0, inView));
+    // Toasts clear only a sheet that rises from the bottom.
+    dialog.style.setProperty("--aster-sheet-visible", `${edge === "bottom" ? Math.round(visible) : 0}px`);
     dialog.style.setProperty("--shown", String(Math.round((visible / height) * 1000) / 1000));
   }
 
@@ -738,8 +795,8 @@ export class Dialog extends AsterElement {
   #keepOpen(): void {
     const scroller = this.#scroller();
     if (!scroller || !this.#risen || this.#pressing || this.#touched || this.#closing || this.#slideFrame || !this.open) return;
-    const max = scroller.scrollHeight - scroller.clientHeight;
-    if (scroller.scrollTop < max - 1) scroller.scrollTo({ top: max, behavior: "instant" });
+    const max = this.#range(scroller);
+    if (this.#pos(scroller) < max - 1) this.#scrollToPos(scroller, max, "instant");
   }
 
   #panel(): HTMLElement | null {

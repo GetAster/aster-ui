@@ -10,7 +10,7 @@ export const showcaseAuthoring = defineCompositeRegistry({
     switch (item.id) {
       case "tiles": return icons.folder;
       case "filters": return icons.tasks;
-      case "reports": case "charts": return icons.reports;
+      case "reports": case "charts": case "trends": return icons.reports;
       case "windows": case "dashboard": return icons.model;
       case "dataview": return icons.people;
       case "tabs": return icons.projects;

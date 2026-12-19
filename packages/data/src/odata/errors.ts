@@ -22,12 +22,21 @@ export class ODataError extends Error {
    */
   readonly reference: string | undefined;
   /**
-   * Known not to have taken effect: the service marked the error
-   * `@AsterData.NotApplied`, or the client refused before sending anything
-   * (`status` 0, or a version check made locally). Otherwise a failed write
-   * may or may not have been applied.
+   * What the service said became of the write, as far as it knows:
+   * `"not-applied"` when nothing took effect, `"partial"` when some of it did,
+   * `"unknown"` when it can't tell. `undefined` when the answer said nothing
+   * the client can rely on. Client refusals before sending (`status` 0, or a
+   * version check made locally) are `"not-applied"`.
    */
+  readonly outcome: ServiceOutcome | undefined;
+  /** Known not to have taken effect: `outcome` is `"not-applied"`. */
   readonly notApplied: boolean;
+  /** The service ran code that may have had effects outside its databases; possible, not confirmed. */
+  readonly externalEffects: boolean;
+  /** With `externalEffects`: every database change was rolled back, so only those effects need checking. */
+  readonly databaseRolledBack: boolean;
+  /** The answer was an OData error object with a string `code` and `message`, both with text: its shape only, not a page or a shape the client patched up. */
+  readonly wellFormed: boolean;
 
   constructor(
     status: number,
@@ -36,7 +45,14 @@ export class ODataError extends Error {
     details: readonly ErrorDetail[] = [],
     target?: string,
     etag?: string,
-    extra: { readonly reference?: string | undefined; readonly notApplied?: boolean } = {},
+    extra: {
+      readonly reference?: string | undefined;
+      readonly notApplied?: boolean;
+      readonly outcome?: ServiceOutcome | undefined;
+      readonly externalEffects?: boolean;
+      readonly databaseRolledBack?: boolean;
+      readonly wellFormed?: boolean;
+    } = {},
   ) {
     super(message);
     this.name = "ODataError";
@@ -46,7 +62,11 @@ export class ODataError extends Error {
     this.target = target;
     this.etag = etag;
     this.reference = extra.reference;
-    this.notApplied = extra.notApplied ?? status === 0;
+    this.outcome = extra.outcome ?? ((extra.notApplied ?? status === 0) ? "not-applied" : undefined);
+    this.notApplied = this.outcome === "not-applied";
+    this.externalEffects = extra.externalEffects ?? false;
+    this.databaseRolledBack = this.externalEffects && (extra.databaseRolledBack ?? false);
+    this.wellFormed = extra.wellFormed ?? false;
   }
 
   /** Someone changed the record since it was read (412). */
@@ -74,6 +94,32 @@ export class ODataError extends Error {
   }
 }
 
+/** What a service says became of a write it failed. */
+export type ServiceOutcome = "not-applied" | "unknown" | "partial";
+
+/**
+ * The outcome an error object states. `@AsterData.Outcome` decides; the older
+ * `@AsterData.NotApplied: true` counts only when it is absent. A value the
+ * client doesn't know, a signal that contradicts another, or "not applied" on
+ * a status that can't mean it (only a 4xx, a 503, or with an explicit Outcome
+ * a 501 or a 507 `ResponseTooLarge` can) is `"unknown"`: no
+ * malformed answer may make a resend look safe.
+ */
+export function statedOutcome(status: number, e: Record<string, unknown>): Pick<ODataError, "outcome" | "externalEffects" | "databaseRolledBack"> {
+  const stated = e["@AsterData.Outcome"], legacy = e["@AsterData.NotApplied"];
+  const externalEffects = e["@AsterData.ExternalEffects"] === true;
+  let outcome: ServiceOutcome | undefined =
+    stated === undefined ? (legacy === true ? "not-applied" : legacy === undefined ? undefined : "unknown")
+    : stated === "NotApplied" ? "not-applied" : stated === "Partial" ? "partial" : "unknown";
+  // A 501 (a request refused before it ran) and a 507 ResponseTooLarge (a batch member skipped) are refusals only when Outcome says so.
+  const refusal = (status >= 400 && status < 500) || status === 503
+    || (stated === "NotApplied" && (status === 501 || (status === 507 && e.code === "ResponseTooLarge")));
+  if (outcome === "not-applied" && (!refusal || (legacy !== undefined && legacy !== true))) outcome = "unknown";
+  // Possible effects elsewhere go only with an uncertain outcome; beside any other they are a contradiction.
+  if (externalEffects && outcome !== "partial") outcome = "unknown";
+  return { outcome, externalEffects, databaseRolledBack: externalEffects && outcome === "unknown" && e["@AsterData.DatabaseRolledBack"] === true };
+}
+
 /** The error a non-2xx answer describes. `reference` is the answer's `X-Aster-Operation-Id`, which wins over the body's annotation. */
 export function errorFromResponse(status: number, body: string, etag?: string, reference?: string): ODataError {
   try {
@@ -97,7 +143,8 @@ export function errorFromResponse(status: number, body: string, etag?: string, r
         etag,
         {
           reference: reference ?? (typeof e["@AsterData.OperationId"] === "string" ? e["@AsterData.OperationId"] : undefined),
-          notApplied: e["@AsterData.NotApplied"] === true,
+          ...statedOutcome(status, e),
+          wellFormed: shaped(e.code, e.message),
         },
       );
     }
@@ -140,4 +187,9 @@ export function invalidResponse(status: number, reason: string, cause?: unknown)
 /** A 202 Accepted: the service queued the request instead of answering it, so whether it takes effect isn't known yet. */
 export function accepted(reference?: string): ODataError {
   return new ODataError(202, "Accepted", "The service accepted this for later processing, so whether it took effect isn't known yet.", [], undefined, undefined, { reference });
+}
+
+/** An OData error object's shape: a string code and a string message, both with text. It says nothing about what the error means. */
+function shaped(code: unknown, message: unknown): boolean {
+  return typeof code === "string" && code.trim() !== "" && typeof message === "string" && message.trim() !== "";
 }

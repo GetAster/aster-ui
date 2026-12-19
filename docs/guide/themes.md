@@ -142,6 +142,10 @@ Use `appearance.choose("system")` to resume following the system. Call `appearan
 
 ## Checking a theme
 
+When upgrading a custom theme to 0.8.2, add `--aster-t-flash: 1.2s;` beside
+the other motion tokens. Both built-in themes use this duration to highlight
+a record that changed elsewhere. Run the checker on the theme entry file.
+
 ```sh
 bun run theme-check path/to/harbour.css   # in this repository
 bunx aster-theme-check path/to/harbour.css   # where @getaster/elements is installed

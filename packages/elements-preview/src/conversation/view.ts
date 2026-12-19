@@ -1,16 +1,18 @@
-import { AsterElement, Menu, compositeTypes as t, define, each, preferencesOf, styles, uid, type Toaster, type View } from "@getaster/elements";
+import { AsterElement, Menu, compositeTypes as t, define, each, preferencesOf, styles, uid, Toaster, type View } from "@getaster/elements";
 import { followHeld, heldView } from "./held-view.ts";
+import { chromeOption, resolveChrome, type ConversationChrome } from "./chrome.ts";
 import { previewKind, previewSettings, type AttachmentPreviewOptions } from "./preview.ts";
 import { PreviewSheet, type SheetFile } from "./preview-sheet.ts";
-import type { ConversationDraftFile } from "./draft-files.ts";
+import { attachmentDetails, type ConversationDraftFile } from "./draft-files.ts";
 import { Preferences, type Command } from "@getaster/data";
-import { effect, signal, untracked, type Signal } from "@preact/signals-core";
+import { computed, effect, signal, untracked, type ReadonlySignal, type Signal } from "@preact/signals-core";
 import { html, svg, nothing } from "lit-html";
 import { keyed } from "lit-html/directives/keyed.js";
-import { ConversationSession, compareOrder, type ConversationAttachment, type ConversationEntry, type ConversationSessionOptions } from "./session.ts";
+import { inScroller, isAwaiting, normalizeAwaiting, sameAwaiting, type ConversationAwaiting, type ConversationRevealOptions } from "./awaiting.ts";
+import { ConversationSession, compareOrder, isSetAsideText, type ConversationAttachment, type ConversationEntry, type ConversationSessionOptions } from "./session.ts";
 import { canDisplayResolved, referenceType } from "../rich-text/references.ts";
-import { attachIcon, downloadIcon, previewIcon, carriesFiles, draftFilesView, FileAnnouncer, fileName, fileSize, takeFiles } from "./files-view.ts";
-import { CONVERSATION_TEXT, composerOptions, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
+import { attachIcon, downloadIcon, previewIcon, carriesFiles, detailsView, draftFilesView, FileAnnouncer, fileName, fileSize, takeFiles } from "./files-view.ts";
+import { CONVERSATION_TEXT, composerOptions, sendFailureText, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
 
 export interface ConversationPassage<E extends ConversationEntry = ConversationEntry> {
   readonly scope: string;
@@ -52,10 +54,19 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
   readonly #auto = this.prop(true);
   readonly #focusEnabled = this.prop(false);
   readonly #readingOnly = this.prop(false);
+  readonly #chrome = this.prop<boolean | ConversationChrome | undefined>(undefined);
+  readonly #selfId = this.prop<string | undefined>(undefined);
   readonly #composer = this.prop<false | ConversationComposerOptions | undefined>(undefined);
   readonly #draftMode = this.prop<Signal<DraftMode> | undefined>(undefined);
   /** The draft mode of a pane outside a reader, kept in the page's preferences as the reader keeps its own. */
   readonly #ownMode = signal<DraftMode>("rich");
+  readonly #awaiting = this.prop<ConversationAwaiting | undefined>(undefined);
+  /** The awaited entry is wholly inside the scroller, or covers it. */
+  readonly #awaitingInView = this.prop(false);
+  #watched: HTMLElement | undefined;
+  #watchRoot: HTMLElement | undefined;
+  #visibility: IntersectionObserver | undefined;
+  readonly #awaitingId = uid("ac-awaiting");
   #restoreGeneration = 0;
   #selectionRange: Range | undefined;
   #anchor: Anchor | undefined;
@@ -115,8 +126,36 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
   readonly #preview = this.prop(previewSettings(true));
   readonly #notesId = uid("ac-files");
   #sheet: PreviewSheet | undefined;
+  /**
+   * Draws an entry in place of the default body. An entry's view is kept until the entry object is replaced
+   * (an update arrives as a new object), the renderer is replaced, or a signal the renderer reads changes;
+   * unrelated pane updates, such as the reading position, do not run it again. Read viewer-relative state from
+   * a signal, or assign a new renderer when it changes.
+   */
   get entryRenderer(): ConversationEntryRenderer<E> | undefined { return this.#renderer.value; }
   set entryRenderer(value: ConversationEntryRenderer<E> | undefined) { this.#renderer.value = value; }
+  /**
+   * The entry waiting for the person's reply: an entry id, or `{ entryId, excerpt?, label? }`.
+   * While it is not fully in view, a strip above the editor names it and shows it on request.
+   * The application clears it; sending does not.
+   */
+  get awaiting(): ConversationAwaiting | undefined { return this.#awaiting.value; }
+  set awaiting(value: string | ConversationAwaiting | undefined) {
+    const next = normalizeAwaiting(value), was = this.#awaiting.peek();
+    if (sameAwaiting(was, next)) return;
+    this.#awaiting.value = next;
+    this.#status.value = next ? next.label ?? CONVERSATION_TEXT.text(this, "awaitingLabel") : was ? CONVERSATION_TEXT.text(this, "awaitingGone") : this.#status.peek();
+  }
+  /**
+   * One entry's custom view, computed from the signals its renderer reads. A change elsewhere in the pane,
+   * such as the reading state, finds it unchanged: the renderer does not run again and its nodes stay put.
+   */
+  readonly #drawn = new WeakMap<E, { renderer: ConversationEntryRenderer<E>; view: ReadonlySignal<View> }>();
+  #draw(renderer: ConversationEntryRenderer<E>, entry: E): View {
+    let drawn = this.#drawn.get(entry);
+    if (!drawn || drawn.renderer !== renderer) this.#drawn.set(entry, drawn = { renderer, view: computed(() => renderer(entry)) });
+    return drawn.view.value;
+  }
   get contextEnabled(): boolean { return this.#context.value; }
   set contextEnabled(value: boolean) { this.#context.value = value; }
   get passagesEnabled(): boolean { return this.#passages.value; }
@@ -126,6 +165,15 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
   get focusEnabled(): boolean { return this.#focusEnabled.value; }
   set focusEnabled(value: boolean) { this.#focusEnabled.value = value; }
   get readingOnly(): boolean { return this.#readingOnly.value; }
+  /** What the pane draws around its entries; see `ConversationChrome`. `false` hides the header and position row. */
+  get chrome(): boolean | ConversationChrome | undefined { return this.#chrome.value; }
+  set chrome(value: boolean | ConversationChrome | undefined) {
+    if (!chromeOption.validate(value)) throw new TypeError("Invalid conversation chrome.");
+    this.#chrome.value = value;
+  }
+  /** The `PrincipalRef.id` of the person reading. Entries from that principal carry `data-own`. Display identity only. */
+  get selfId(): string | undefined { return this.#selfId.value; }
+  set selfId(value: string | undefined) { this.#selfId.value = value; }
   set readingOnly(value: boolean) { this.#readingOnly.value = value; }
   get composer() { return this.#composer.value; }
   set composer(value: false | ConversationComposerOptions | undefined) { this.#composer.value = value; }
@@ -146,7 +194,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     if (content) this.#resize.observe(content);
     if (this.#scroller) this.#resize.observe(this.#scroller);
     if (this.#current && !this.#unprotect) this.#unprotect = this.#current.protect(() => this.#protectedIds());
-    this.onDisconnect(() => { this.#resize?.disconnect(); this.#unprotect?.(); this.#unprotect = undefined; this.#sheet?.close(); });
+    this.onDisconnect(() => { this.#resize?.disconnect(); this.#unprotect?.(); this.#unprotect = undefined; this.#sheet?.close(); this.#visibility?.disconnect(); this.#visibility = this.#watched = this.#watchRoot = undefined; });
     this.#ownMode.value = readDraftMode(preferencesOf(this));
     this.onDisconnect(effect(() => rememberDraftMode(untracked(() => preferencesOf(this)), this.#ownMode.value)));
     this.listen(document, "selectionchange" as keyof WindowEventMap, () => this.#readSelection());
@@ -194,12 +242,33 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     if (!accepted) { this.#arrivals.value++; this.#status.value = CONVERSATION_TEXT.text(this, "arrivalCatchUp"); }
     return accepted;
   }
-  reveal(entryId: string): void {
-    const article = this.#article(entryId);
-    if (!article) return;
+  /**
+   * Shows an entry, opening the window around it when it is not loaded, and focuses it.
+   * `block` says where: `start` (default) near the top, `end` against the composer, `nearest` only as far as needed.
+   * Resolves whether the entry was shown; an unknown id resolves `false`.
+   */
+  async reveal(entryId: string, options: ConversationRevealOptions = {}): Promise<boolean> {
+    const session = this.#session.peek();
+    if (!session) return false;
+    if (!this.#article(entryId)) {
+      if (!session.entries.peek().some(e => e.id === entryId) && !await session.open({ entryId })) return false;
+      // The opened window renders on the next frame; the entry is placed after it.
+      await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      if (!this.isConnected || this.#session.peek() !== session) return false;
+    }
+    const article = this.#article(entryId), scroller = this.#scroller;
+    if (!article || !scroller) return false;
+    const block = options.block ?? "start", room = scroller.clientHeight, height = article.offsetHeight;
+    let offset = 12;
+    if (block !== "start" && room && height < room) {
+      const top = article.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+      const end = room - height;
+      offset = block === "end" ? end : top >= 0 && top <= end ? top : top < 0 ? 12 : end;
+    }
     this.#following.value = false;
-    this.#anchor = { id: entryId, offset: 12, index: this.#ids.indexOf(entryId) };
+    this.#anchor = { id: entryId, offset, index: this.#ids.indexOf(entryId) };
     this.#restore(); article.focus({ preventScroll: true });
+    return true;
   }
 
   protected render(): View {
@@ -209,19 +278,28 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     // What this pane saw arrive, or what the adapter counts beyond a deep window, whichever is more.
     const newer = Math.max(this.#arrivals.value, session.arrivals.value);
     const renderer = this.#renderer.value;
-    return html`<header class="ac-pane-header"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, "conversation")}</p><h2>${session.title}</h2></div>${this.#focusEnabled.value ? html`<button class="ac-focus-launch" type="button" aria-haspopup="dialog" aria-label=${CONVERSATION_TEXT.text(this, "readFocused", { title: session.title })} title=${CONVERSATION_TEXT.text(this, "openFocused")} @click=${(event: MouseEvent) => { this.#capture(); this.emit("conversation-focus", { pane: this, opener: event.currentTarget as HTMLElement }); }}>↗</button>` : nothing}</header>
-      <div class="ac-tools"><span>${CONVERSATION_TEXT.text(this, this.#following.value ? "following" : "reading")}</span><div><button type="button" @click=${() => this.#step(-1)} aria-label=${CONVERSATION_TEXT.text(this, "previous")}>↑</button><button type="button" @click=${() => this.#step(1)} aria-label=${CONVERSATION_TEXT.text(this, "next")}>↓</button><button type="button" @click=${() => this.#latest()}>${CONVERSATION_TEXT.text(this, "latest")}</button></div></div>
-      <div class="ac-scroll" tabindex="0" role="region" aria-label=${CONVERSATION_TEXT.text(this, "history", { title: session.title })} aria-busy=${busy !== undefined} @scroll=${() => this.#scroll()} @wheel=${() => this.#moving()}
+    const selfId = this.#selfId.value;
+    const own = (entry: E) => selfId !== undefined && entry.principal?.id === selfId;
+    const chrome = resolveChrome(this.#chrome.value), launch = this.#focusEnabled.value;
+    const launcher = launch ? html`<button class="ac-focus-launch" type="button" aria-haspopup="dialog" aria-label=${CONVERSATION_TEXT.text(this, "readFocused", { title: session.title })} title=${CONVERSATION_TEXT.text(this, "openFocused")} @click=${(event: MouseEvent) => { this.#capture(); this.emit("conversation-focus", { pane: this, opener: event.currentTarget as HTMLElement }); }}>↗</button>` : nothing;
+    // Hiding the header must not strand Focus, so its launch moves to the position row, which then shows alone.
+    const tools = chrome.position ? html`<div class="ac-tools"><span>${CONVERSATION_TEXT.text(this, this.#following.value ? "following" : "reading")}</span><div><button type="button" @click=${() => this.#step(-1)} aria-label=${CONVERSATION_TEXT.text(this, "previous")}>↑</button><button type="button" @click=${() => this.#step(1)} aria-label=${CONVERSATION_TEXT.text(this, "next")}>↓</button><button type="button" @click=${() => this.#latest()}>${CONVERSATION_TEXT.text(this, "latest")}</button>${chrome.header ? nothing : launcher}</div></div>`
+      : !chrome.header && launch ? html`<div class="ac-tools" data-bare><div>${launcher}</div></div>` : nothing;
+    return html`${chrome.header ? html`<header class="ac-pane-header"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, "conversation")}</p><h2>${session.title}</h2></div>${launcher}</header>` : nothing}
+      ${tools}
+      <div class="ac-scroll" data-own=${chrome.own || nothing} data-events=${chrome.events === "line" ? "line" : nothing} data-sides=${chrome.sides || nothing} tabindex="0" role="region" aria-label=${CONVERSATION_TEXT.text(this, "history", { title: session.title })} aria-busy=${busy !== undefined} @scroll=${() => this.#scroll()} @wheel=${() => this.#moving()}
         @pointerdown=${(event: PointerEvent) => this.#press(event)} @pointermove=${(event: PointerEvent) => this.#hovering(event)} @keydown=${(event: KeyboardEvent) => this.#keys(event)}>
         <div class="ac-reserve" data-end="before" aria-hidden="true"></div>
         <div class="ac-edge"><button type="button" ?disabled=${!!busy || !session.hasOlder.value} @click=${() => this.#older()}>${CONVERSATION_TEXT.text(this, session.hasOlder.value ? "loadEarlier" : entries.length ? "beginning" : "noneLoaded")}</button></div>
-        <ol class="ac-entries">${each(entries, entry => entry.id, entry => html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><header>${author(entry)}<time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</header>
+        <ol class="ac-entries">${each(entries, entry => entry.id, entry => entry.kind === "event" && chrome.events === "line" && !renderer
+          ? html`<li><article class="ac-entry" data-entry=${entry.id} data-kind="event" tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><span class="ac-event-text" data-passage-body>${entry.text}</span><time>${entry.time}</time></article></li>`
+          : html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} data-role=${entry.principal?.role?.kind ?? nothing} data-side=${sideOf(entry)} ?data-own=${own(entry)} tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><header>${author(entry)}<time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</header>
           <div class="ac-message-controls" role="group" aria-label=${CONVERSATION_TEXT.text(this, "entryActions", { author: entry.principal?.displayName ?? entry.author })}>
             <button type="button" aria-label=${CONVERSATION_TEXT.text(this, "copyMessage")} title=${CONVERSATION_TEXT.text(this, "copyMessage")} @click=${() => void this.#copyText(entry.text, CONVERSATION_TEXT.text(this, "messageCopied"))}>${messageIcons.copy}</button>
             ${!this.#readingOnly.value && this.composer !== false && session.adapter.send && entry.kind !== "event" ? this.#replyButton(session, entry) : nothing}
           </div>
           ${entry.replyTo ? this.#inReplyTo(session, entry.replyTo) : nothing}
-          ${renderer ? renderer(entry) : entry.format === "markdown"
+          ${renderer ? html`<div class="ac-rendered">${this.#draw(renderer, entry)}</div>` : entry.format === "markdown"
             ? html`<aster-conversation-markdown .text=${entry.text} .attachments=${this.composer ? this.composer.attachments : undefined}></aster-conversation-markdown>`
             : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
           <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>${CONVERSATION_TEXT.text(this, "readDiscussion")}</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
@@ -302,6 +380,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
         edited: () => this.focusComposer(),
       })}
       ${this.#replyTargetView(session)}
+      ${this.#awaitingView(session)}
       ${markdown ? html`<aster-markdown-composer .session=${session} .options=${options} .mode=${this.draftMode ?? this.#ownMode} .actions=${actions} .attached=${chips}></aster-markdown-composer>`
         : html`${keyed(session, keyed(label, html`<label><span class="ac-compose-label">${label}</span><span class="ac-compose-editor"><textarea aria-label=${label} rows="2"
           .value=${session.draft.value} @input=${(event: Event) => { session.draft.value = (event.target as HTMLTextAreaElement).value; }}></textarea></span></label>`))}
@@ -311,8 +390,54 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
       ${review ? html`<p role="status" class="ac-review" data-action=${review.action}>${review.message ?? CONVERSATION_TEXT.text(this, review.action === "edit" ? "reviewEdit" : "reviewCancel")}</p>` : nothing}
       ${drag ? html`<p class="ac-drop-hint" aria-hidden="true">${CONVERSATION_TEXT.text(this, "dropFiles")}</p>
         <span class="ac-sr" role="status">${this.#announcer.text(this, files!)}</span>` : nothing}
-      ${session.sendError.value ? html`<p role="alert" class="ac-error">${CONVERSATION_TEXT.text(this, "draftRetained", { error: session.sendError.value })}</p>` : nothing}
+      ${this.#sendFailure(session as unknown as ConversationSession)}
+      ${this.#sharedFiles(session as unknown as ConversationSession)}
+      ${this.#setAsideList(session as unknown as ConversationSession)}
     </form>`;
+  }
+
+  /** What went wrong with the last send; an unresolved send also offers the ways to settle it. */
+  #sendFailure(session: ConversationSession): View {
+    const guard = session.sendGuard.value, error = session.sendError.value;
+    if (!guard) return error ? html`<p role="alert" class="ac-error">${isSetAsideText(error) ? error : sendFailureText(this, error, session.sendOutcome.value)}</p>` : nothing;
+    const t = (key: Parameters<typeof CONVERSATION_TEXT.text>[1]) => CONVERSATION_TEXT.text(this, key);
+    // The refusal says why the send didn't go; the failure says what became of the earlier one.
+    return html`<div class="ac-send-guard" role="alert" aria-label=${t("sendGuardLabel")}>
+      <p class="ac-error">${sendFailureText(this, guard.error, guard.outcome)}</p>
+      ${error && error !== guard.error ? html`<p class="ac-error">${error}</p>` : nothing}
+      ${guard.checking ? html`<p class="ac-compose-status" role="status">${t("checkingStatus")}</p>`
+        : guard.inconclusive ? html`<p class="ac-compose-status" role="status">${t("checkInconclusive")}</p>` : nothing}
+      <div class="ac-send-guard-actions">
+        ${guard.canCheck ? html`<aster-button .size=${"sm"} .label=${t("checkStatus")} .busy=${guard.checking} @click=${() => void session.checkSend()}></aster-button>` : nothing}
+        <span class="ac-compose-status">${t("sendGuardChoose")}</span>
+        <aster-button .size=${"sm"} .label=${t("foundSend")} @click=${() => session.resolveSend("found")}></aster-button>
+        <aster-button .size=${"sm"} .label=${t("setAsideSend")} @click=${() => session.resolveSend("set-aside")}></aster-button>
+      </div>
+    </div>`;
+  }
+
+  /** Files the draft shares with an unresolved send, and what the person can do about them. */
+  #sharedFiles(session: ConversationSession): View {
+    const shared = session.sharedFiles.value;
+    if (!shared.length) return nothing;
+    // The earlier send's own check sits with it: Check status on the guard, Check again in the set-aside list.
+    const names = shared.map(s => `“${s.attachment.name}”`).join(", ");
+    return html`<p class="ac-shared-files" role="status">${CONVERSATION_TEXT.text(this, "sharedFile", { files: names })}</p>`;
+  }
+
+  /** Sends set aside: each may still have gone, and can be checked again without sending anything. */
+  #setAsideList(session: ConversationSession): View {
+    const aside = session.setAside.value;
+    if (!aside.length) return nothing;
+    const t = (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string>>) => CONVERSATION_TEXT.text(this, key, params);
+    return html`<ul class="ac-set-aside" aria-label=${t("setAsideLabel")}>
+      ${aside.map(a => html`<li data-aside=${a.id}>
+        <span class="ac-set-aside-text">${t("setAsideItem", { message: a.text || a.attachments.map(f => f.name).join(", ") })}</span>
+        ${a.checking ? html`<span class="ac-compose-status" role="status">${t("checkingStatus")}</span>`
+          : a.inconclusive ? html`<span class="ac-compose-status" role="status">${t("asideInconclusive")}</span>` : nothing}
+        ${a.canCheck ? html`<aster-button .size=${"sm"} .label=${t("checkAgain")} .busy=${a.checking} @click=${() => void session.checkSetAside(a.id)}></aster-button>` : nothing}
+      </li>`)}
+    </ul>`;
   }
 
   protected override updated(): void {
@@ -348,6 +473,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     }
     this.#ids = entries.map(entry => entry.id);
     this.#restore();
+    this.#watchAwaiting();
   }
 
   #article(id: string): HTMLElement | undefined { return [...this.querySelectorAll<HTMLElement>("article[data-entry]")].find(article => article.dataset["entry"] === id); }
@@ -597,11 +723,32 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     return html`<button type="button" aria-label=${label} title=${label} @click=${() => { session.replyTo(entry.id); this.focusComposer(); }}>${messageIcons.reply}</button>`;
   }
 
-  /** Shows an entry already in the window, or opens the window around it. */
-  async #revealEntry(session: ConversationSession<E>, entryId: string): Promise<void> {
-    if (!session.entries.peek().some(e => e.id === entryId) && !await session.open({ entryId })) return;
-    // The opened window renders on the next frame; the entry is revealed after it.
-    requestAnimationFrame(() => requestAnimationFrame(() => this.reveal(entryId)));
+  /** What the conversation waits on the person for, above the editor, until the entry is wholly in view. */
+  #awaitingView(session: ConversationSession<E>): View {
+    const awaiting = this.#awaiting.value;
+    if (!awaiting || this.#awaitingInView.value) return nothing;
+    const entry = session.entries.value.find(e => e.id === awaiting.entryId);
+    const excerpt = awaiting.excerpt ?? entry?.text.trim().replace(/\s+/g, " ").slice(0, 240);
+    const name = entry ? entry.principal?.displayName ?? entry.author : undefined;
+    return html`<div class="ac-awaiting" role="group" aria-labelledby=${this.#awaitingId}>
+      <p class="ac-awaiting-text" id=${this.#awaitingId}><span class="ac-awaiting-label">${awaiting.label ?? CONVERSATION_TEXT.text(this, "awaitingLabel")}</span>${name ? html` <span class="ac-awaiting-by">${name}</span>` : nothing}${excerpt ? html` <span class="ac-awaiting-excerpt">${excerpt}</span>` : nothing}</p>
+      <button type="button" class="ac-awaiting-show" @click=${() => void this.reveal(awaiting.entryId, { block: this.#article(awaiting.entryId) ? "nearest" : "start" })}>${CONVERSATION_TEXT.text(this, "showAwaiting")}</button></div>`;
+  }
+
+  /** Follows the awaited entry's article, which comes and goes as the window moves. */
+  #watchAwaiting(): void {
+    const id = this.#awaiting.peek()?.entryId, scroller = this.#scroller;
+    const article = id && scroller ? this.#article(id) : undefined;
+    if (article === this.#watched && scroller === this.#watchRoot) return;
+    this.#visibility?.disconnect(); this.#visibility = undefined;
+    this.#watched = article; this.#watchRoot = scroller;
+    if (!article || !scroller) { this.#awaitingInView.value = false; return; }
+    // Measured once now so the strip never flashes, then followed; the entry's box decides, whatever the thresholds saw.
+    this.#awaitingInView.value = inScroller(article.getBoundingClientRect(), scroller.getBoundingClientRect());
+    this.#visibility = new IntersectionObserver(() => {
+      this.#awaitingInView.value = inScroller(article.getBoundingClientRect(), scroller.getBoundingClientRect());
+    }, { root: scroller, threshold: Array.from({ length: 101 }, (_, i) => i / 100) });
+    this.#visibility.observe(article);
   }
 
   /** The entry the draft answers, above the editor, with a way to see it and a way to stop answering it. */
@@ -614,7 +761,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
         @click=${() => { session.clearReply(); this.focusComposer(); }}>×</button></div>`;
     const stop = CONVERSATION_TEXT.text(this, "stopReplying", { author: target.author });
     return html`<div class="ac-reply-target" data-kind=${target.note ? "note" : "message"}>
-      <button type="button" class="ac-reply-target-show" title=${CONVERSATION_TEXT.text(this, "showOriginal")} @click=${() => void this.#revealEntry(session, target.entryId)}>
+      <button type="button" class="ac-reply-target-show" title=${CONVERSATION_TEXT.text(this, "showOriginal")} @click=${() => void this.reveal(target.entryId)}>
         <span class="ac-reply-target-by">${messageIcons.reply}${CONVERSATION_TEXT.text(this, "replyingTo", { author: target.author })}${target.note ? html` <span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</span>
         <span class="ac-reply-target-excerpt">${target.excerpt}</span>
       </button>
@@ -625,7 +772,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
   #inReplyTo(session: ConversationSession<E>, ref: NonNullable<E["replyTo"]>): View {
     if (ref.available === false) return html`<p class="ac-in-reply" data-unavailable>${CONVERSATION_TEXT.text(this, "originalUnavailable")}</p>`;
     const by = ref.author ? CONVERSATION_TEXT.text(this, "inReplyTo", { author: ref.author }) : CONVERSATION_TEXT.text(this, "inReplyToMessage");
-    return html`<button type="button" class="ac-in-reply" @click=${() => void this.#revealEntry(session, ref.entryId)}>
+    return html`<button type="button" class="ac-in-reply" @click=${() => void this.reveal(ref.entryId)}>
       <span class="ac-in-reply-by">${by}</span>${ref.excerpt ? html`<span class="ac-in-reply-excerpt">${ref.excerpt}</span>` : nothing}</button>`;
   }
 
@@ -634,14 +781,9 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
    * cannot show says why beside its Download, so nobody opens it to find out.
    */
   #attachments(entryId: string, files: readonly ConversationAttachment[]): View {
-    const policy = this.composer ? this.composer.attachments : undefined;
     const t = (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string | number>>) => CONVERSATION_TEXT.text(this, key, params);
     const settings = this.#preview.value;
-    const usable = (reference: string) => {
-      const kind = referenceType(reference, "link", policy);
-      return kind === "public" || (kind === "application" && !!policy?.resolve);
-    };
-    const shown = files.map(file => usable(file.reference) ? this.#previewable(file, settings) : "unavailable" as const);
+    const shown = files.map(file => this.#usable(file.reference) ? this.#previewable(file, settings) : "unavailable" as const);
     const previewable = files.filter((_, i) => shown[i] === true);
     return html`<ul class="ac-attachments" aria-label=${t("attachments")}>${files.map((file, i) => {
       const can = shown[i]!;
@@ -649,7 +791,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
         : can === "unavailable" ? t("attachmentUnavailable") : can === "too-large" ? t("attachmentTooLarge") : t("attachmentNoPreview");
       const noteId = note ? `${this.#notesId}-${entryId}-${i}` : undefined;
       return html`<li class="ac-attachment" ?data-unavailable=${can === "unavailable"} ?data-download-only=${can !== true}>
-        ${attachIcon}<bdi class="ac-attachment-name">${fileName(file.name)}</bdi>${file.size !== undefined ? html`<bdi class="ac-attachment-size">${fileSize(this, file.size)}</bdi>` : nothing}
+        ${attachIcon}<bdi class="ac-attachment-name">${fileName(file.name)}</bdi>${file.size !== undefined ? html`<bdi class="ac-attachment-size">${fileSize(this, file.size)}</bdi>` : nothing}${detailsView(file)}
         ${note ? html`<span class="ac-attachment-note" id=${noteId}>${note}</span>` : nothing}
         <span class="ac-attachment-actions">
           ${can === true ? html`<button type="button" class="ac-attachment-action" aria-haspopup="dialog" aria-label=${t("previewFile", { name: file.name })} title=${t("previewFile", { name: file.name })}
@@ -658,6 +800,42 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
             aria-describedby=${noteId ?? nothing} title=${t("downloadFile", { name: file.name })} @click=${() => void this.#open(file)}>${downloadIcon}</button>
         </span></li>`;
     })}</ul>`;
+  }
+
+  /** Whether a reference is a public link or one this pane's resolver handles. */
+  #usable(reference: string): boolean {
+    const policy = this.composer ? this.composer.attachments : undefined;
+    const kind = referenceType(reference, "link", policy);
+    return kind === "public" || (kind === "application" && !!policy?.resolve);
+  }
+
+  /**
+   * Whether the attachment preview can show a file, as the pane's own list decides it: `true`,
+   * `"too-large"` for the pane's size limit, `"type"` for a kind it has no loader for (or preview off),
+   * or `"unavailable"` for a reference the pane cannot resolve.
+   */
+  attachmentPreviewState(file: ConversationAttachment): true | "too-large" | "type" | "unavailable" {
+    const settings = this.#preview.peek();
+    if (!settings) return "type";
+    return this.#usable(file.reference) ? this.#previewable(file, settings) : "unavailable";
+  }
+
+  /**
+   * Opens the pane's preview over the files it can show, starting at `index` of `files` (default 0;
+   * when that file cannot be shown, at the next one that can). `opener` takes focus when the preview
+   * closes; default the active element. Replaces a preview already open. Returns whether it opened.
+   */
+  previewAttachment(files: ConversationAttachment | readonly ConversationAttachment[], options: { readonly index?: number; readonly opener?: HTMLElement } = {}): boolean {
+    const settings = this.#preview.peek();
+    if (!settings || !this.isConnected) return false;
+    const list: readonly ConversationAttachment[] = Array.isArray(files) ? files : [files as ConversationAttachment];
+    const shown = list.filter(file => this.attachmentPreviewState(file) === true);
+    if (!shown.length) return false;
+    const from = Math.min(Math.max(Math.trunc(options.index ?? 0) || 0, 0), list.length - 1);
+    const first = list.slice(from).find(file => shown.includes(file));
+    const active = document.activeElement;
+    return this.#showPreview(shown.map(file => this.#sheetFile(file, settings)), first ? shown.indexOf(first) : shown.length - 1,
+      options.opener ?? (active instanceof HTMLElement && active !== document.body ? active : this));
   }
 
   /**
@@ -681,7 +859,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     const copy = file.preview;
     const type = copy ? copy.type ?? file.type : file.type;
     return { name: file.name, size: copy ? copy.size : file.size, type, kind: previewKind({ name: file.name, type }, settings.kinds)!,
-      original: { size: file.size, type: file.type, copy: !!copy },
+      original: { size: file.size, type: file.type, copy: !!copy }, details: attachmentDetails(file),
       source: { kind: "reference", reference: copy ? copy.reference : file.reference, policy },
       download: () => void this.#open(file) };
   }
@@ -701,14 +879,15 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     const source = blob ? { kind: "blob" as const, blob }
       : file.attachment ? { kind: "reference" as const, reference: file.attachment.reference, policy: this.composer ? this.composer.attachments : undefined } : undefined;
     if (!source) return;
-    this.#showPreview([{ name: file.name, size: file.size, type: file.type, kind, source, download }], 0, opener);
+    this.#showPreview([{ name: file.name, size: file.size, type: file.type, kind, source, download, details: attachmentDetails(file.attachment ?? {}) }], 0, opener);
   }
 
-  #showPreview(files: readonly SheetFile[], index: number, opener: HTMLElement): void {
+  #showPreview(files: readonly SheetFile[], index: number, opener: HTMLElement): boolean {
     const root = this.querySelector<HTMLElement>(":scope > .ac-preview-root");
-    if (!root) return;
+    if (!root) return false;
     this.#sheet ??= new PreviewSheet(this, root, () => this.#preview.peek());
     this.#sheet.show(files, index, opener);
+    return this.#sheet.open;
   }
 
   /** Downloads a file: a public link as it is, an application reference through the resolver. */
@@ -739,10 +918,11 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     const active = document.activeElement?.closest<HTMLElement>("article[data-entry]")?.dataset["entry"] ?? this.#selectedTarget ?? this.#anchor?.id;
     const index = active ? this.#ids.indexOf(active) : -1;
     const id = this.#ids[Math.max(0, Math.min(this.#ids.length - 1, index + direction))];
-    if (id) { this.#selectedTarget = id; this.reveal(id); }
+    if (id) { this.#selectedTarget = id; void this.reveal(id); }
   }
   #keys(event: KeyboardEvent): void {
     if ((event.target as Element).closest("textarea,input,select,[contenteditable]")) return;
+    if (event.altKey && event.key === "End") { event.preventDefault(); void this.#latest(); }
     if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) { event.preventDefault(); this.#step(event.key === "ArrowUp" ? -1 : 1); }
     if ((event.shiftKey && event.key === "F10") || event.key === "ContextMenu") {
       this.#readSelection();
@@ -805,6 +985,12 @@ const attachmentPreviewOption = t.optional(t.custom("true, false or attachment p
     textChunk: { type: "number", exclusiveMinimum: 0 },
     office: { type: "object", additionalProperties: false, properties: { document: { asterType: "function" }, workbook: { asterType: "function" }, presentation: { asterType: "function" } } } } }] }));
 
+/** `awaiting` in a registered composition: an entry id, or the structured form. */
+const awaitingOption = t.optional(t.custom("an entry id or { entryId, excerpt?, label? }", isAwaiting, {
+  anyOf: [{ type: "string", minLength: 1 }, { type: "object", additionalProperties: false, required: ["entryId"],
+    properties: { entryId: { type: "string", minLength: 1 }, excerpt: { type: "string" }, label: { type: "string" } } }],
+}));
+
 /** Root session is borrowed. Context sessions created through providers are owned. */
 export class ConversationReader<E extends ConversationEntry = ConversationEntry> extends AsterElement {
   static readonly tag = "aster-conversation-reader";
@@ -816,8 +1002,12 @@ export class ConversationReader<E extends ConversationEntry = ConversationEntry>
     autoLoadHistory: t.optional(t.boolean),
     focusModeEnabled: t.optional(t.boolean),
     composer: composerOptions,
+    chrome: chromeOption,
+    selfId: t.optional(t.string),
     attachmentPreview: attachmentPreviewOption,
+    awaiting: awaitingOption,
     preferences: t.optional(t.instance(Preferences)),
+    toaster: t.optional(t.instance(Toaster)),
     readerActions: t.optional(t.custom("focused reader command provider", (value): value is ConversationReaderActions => typeof value === "function", { asterType: "function" })),
   });
   readonly #session = this.prop<ConversationSession<E> | undefined>(undefined);
@@ -861,10 +1051,25 @@ export class ConversationReader<E extends ConversationEntry = ConversationEntry>
   get attachmentPreview(): boolean | AttachmentPreviewOptions { return this.#attachmentPreview.value; }
   set attachmentPreview(value: boolean | AttachmentPreviewOptions | undefined) { previewSettings(value); this.#attachmentPreview.value = value ?? true; }
   readonly #attachmentPreview = this.prop<boolean | AttachmentPreviewOptions>(true);
+  /** Passed to the pane showing the reader's own conversation; see `ConversationPane.awaiting`. */
+  get awaiting(): ConversationAwaiting | undefined { return this.#awaiting.value; }
+  set awaiting(value: string | ConversationAwaiting | undefined) { this.#awaiting.value = normalizeAwaiting(value); }
+  readonly #awaiting = this.prop<ConversationAwaiting | undefined>(undefined);
   /** The page's toaster, passed to every pane: held replies count down there with Undo. */
   get toaster(): Toaster | undefined { return this.#toaster.value; }
   set toaster(value: Toaster | undefined) { this.#toaster.value = value; }
   readonly #toaster = this.prop<Toaster | undefined>(undefined);
+  /** Passed to every pane; see `ConversationPane.chrome`. */
+  get chrome(): boolean | ConversationChrome | undefined { return this.#chrome.value; }
+  set chrome(value: boolean | ConversationChrome | undefined) {
+    if (!chromeOption.validate(value)) throw new TypeError("Invalid conversation chrome.");
+    this.#chrome.value = value;
+  }
+  /** Passed to every pane; see `ConversationPane.selfId`. */
+  get selfId(): string | undefined { return this.#selfId.value; }
+  set selfId(value: string | undefined) { this.#selfId.value = value; }
+  readonly #chrome = this.prop<boolean | ConversationChrome | undefined>(undefined);
+  readonly #selfId = this.prop<string | undefined>(undefined);
   get composer() { return this.#composer.value; }
   set composer(value: false | ConversationComposerOptions | undefined) {
     if (!composerOptions.validate(value)) throw new TypeError("Invalid conversation composer options.");
@@ -969,14 +1174,14 @@ export class ConversationReader<E extends ConversationEntry = ConversationEntry>
     const trail = this.#trail.value, active = trail.at(-1), session = this.#session.value;
     const focused = this.#readerSession.value;
     const composing = this.#focusedComposer.value;
-    const pane = (value: ConversationSession<E>, root: boolean) => html`<aster-conversation-pane class=${root ? "ac-main" : "ac-context-pane"} ?hidden=${!root && active !== value.scope} .session=${value} .toaster=${this.#toaster.value} .attachmentPreview=${this.#attachmentPreview.value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value} .contextEnabled=${!!this.#context.value} .passagesEnabled=${!!this.#passage.value} .focusEnabled=${this.#focusEnabled.value}
-      .readingOnly=${composing && focused === value} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>`;
+    const pane = (value: ConversationSession<E>, root: boolean) => html`<aster-conversation-pane class=${root ? "ac-main" : "ac-context-pane"} ?hidden=${!root && active !== value.scope} .session=${value} .awaiting=${root ? this.#awaiting.value : undefined} .toaster=${this.#toaster.value} .attachmentPreview=${this.#attachmentPreview.value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value} .contextEnabled=${!!this.#context.value} .passagesEnabled=${!!this.#passage.value} .focusEnabled=${this.#focusEnabled.value}
+      .readingOnly=${composing && focused === value} .composer=${this.composer} .chrome=${this.#chrome.value} .selfId=${this.#selfId.value} .draftMode=${this.#draftMode}></aster-conversation-pane>`;
     return html`<div class="ac-reader" ?data-context=${!!active}>
       ${session ? pane(session, true) : nothing}
       <section class="ac-context" ?hidden=${!active} aria-label=${CONVERSATION_TEXT.text(this, "focusedDiscussion")}><div class="ac-return"><button type="button" @click=${() => this.returnToSource()}>← ${CONVERSATION_TEXT.text(this, trail.length > 1 ? "returnSource" : "returnReading")}</button><button type="button" aria-label=${CONVERSATION_TEXT.text(this, "returnFromDiscussion")} @click=${() => this.returnToSource()}>×</button></div>${each(this.#contexts.value, item => item.key, item => pane(item.session, false))}</section>
     </div><div class="ac-reader-feedback"><aster-progress-status .busy=${this.#busy.value} .error=${this.#error.value} .pendingText=${CONVERSATION_TEXT.text(this, "opening")} .completeText=${CONVERSATION_TEXT.text(this, "opened")} .reserveSpace=${false}></aster-progress-status></div>
-    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()} @keydown=${this.#focusKeys}><header class="ac-focus-toolbar"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, composing ? "focusedReply" : "focusedReading")}</p><h2 id=${this.#readerTitleId}>${focused?.title ?? CONVERSATION_TEXT.text(this, "conversation")}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${CONVERSATION_TEXT.text(this, "readerActions")}></aster-command-bar><button type="button" class="ac-reader-close" aria-label=${CONVERSATION_TEXT.text(this, "closeReader")} title=${CONVERSATION_TEXT.text(this, "closeReaderEscape")} @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .toaster=${this.#toaster.value} .attachmentPreview=${this.#attachmentPreview.value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value}
-      .readingOnly=${!composing} .focusEnabled=${false} .composer=${this.composer} .draftMode=${this.#draftMode}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">${CONVERSATION_TEXT.text(this, "escapeReturn")}</footer></dialog>`;
+    <dialog class="ac-focus-dialog" aria-labelledby=${this.#readerTitleId} @close=${() => void this.#readerClosed()} @keydown=${this.#focusKeys}><header class="ac-focus-toolbar"><div><p class="ac-kicker">${CONVERSATION_TEXT.text(this, composing ? "focusedReply" : "focusedReading")}</p><h2 id=${this.#readerTitleId}>${focused?.title ?? CONVERSATION_TEXT.text(this, "conversation")}</h2></div><div class="ac-focus-actions"><aster-command-bar .commands=${focused ? this.#readerActions.value?.(focused) ?? [] : []} .label=${CONVERSATION_TEXT.text(this, "readerActions")}></aster-command-bar><button type="button" class="ac-reader-close" aria-label=${CONVERSATION_TEXT.text(this, "closeReader")} title=${CONVERSATION_TEXT.text(this, "closeReaderEscape")} @click=${() => this.closeReader()}>×</button></div></header><div class="ac-focus-body">${focused ? html`<aster-conversation-pane class="ac-reader-pane" .session=${focused} .awaiting=${focused === session ? this.#awaiting.value : undefined} .toaster=${this.#toaster.value} .attachmentPreview=${this.#attachmentPreview.value} .entryRenderer=${this.#renderer.value} .autoLoadHistory=${this.#auto.value}
+      .readingOnly=${!composing} .focusEnabled=${false} .composer=${this.composer} .chrome=${this.#chrome.value} .selfId=${this.#selfId.value} .draftMode=${this.#draftMode}></aster-conversation-pane>` : nothing}</div><footer class="ac-focus-footer">${CONVERSATION_TEXT.text(this, "escapeReturn")}</footer></dialog>`;
   }
   protected override updated(): void {
     if (this.#root !== this.#session.peek()) this.#root = this.#session.peek();
@@ -1015,6 +1220,11 @@ export class ConversationReader<E extends ConversationEntry = ConversationEntry>
 define("aster-conversation-reader", ConversationReader);
 
 /** The author as read aloud: name, then their part in the conversation. */
+/** The entry's side as the application gave it; anything else is neutral. */
+function sideOf(entry: ConversationEntry): "own" | "other" | "neutral" {
+  return entry.side === "own" || entry.side === "other" ? entry.side : "neutral";
+}
+
 function by(entry: ConversationEntry): string {
   const principal = entry.principal;
   return principal ? (principal.role ? `${principal.displayName} (${principal.role.label})` : principal.displayName) : entry.author;

@@ -10,7 +10,8 @@ Open the first Inbox message to see the revised Saturday plan. Each attachment
 shows its file type and size, with a Download button for the original. Preview
 opens PDFs with the browser viewer where available, images as images, CSV in
 a grid, and plain text as literal text. Download remains available if a PDF
-cannot be previewed. The sample DOCX has a lightweight reading view. Use Reply all to see
+cannot be previewed. The sample DOCX opens in the Aster Office document preview, a
+page at a time. Use Reply all to see
 recipient handling.
 Switch between drafts while composing and use **Demo controls** to try
 upload failure or session expiry. The inbox, files and sign-in flow use

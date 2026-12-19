@@ -30,3 +30,15 @@ the checked-in images are from macOS. For an intentional visual change, add
 that flag. New baselines require visual review before committing. Extend this
 page when adding shared primitives or states; application screenshots remain
 necessary for composition and layout.
+
+## Grid at narrow widths
+
+`responsive-grid.html` and `responsive-grid.js` set a default grid (cards) beside a
+grid whose `responsive` keeps rows on a phone and freezes fewer columns as the
+width shrinks. Its public filenames are declared in `apps/showcase/build/assets.ts`.
+
+## Opening a list row
+
+`listbox-activation.html` and `listbox-activation.js` set a listbox whose rows hold a
+button, with a choice between opening a row by double-click (the default) and by one
+click. Its public filenames are declared in `apps/showcase/build/assets.ts`.

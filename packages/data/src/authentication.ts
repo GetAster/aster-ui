@@ -1,6 +1,7 @@
 import { signal, type ReadonlySignal } from "@preact/signals-core";
 import type { ODataRequest, ODataResponse, Transport } from "./transport.ts";
 import { AuthenticationError, type AuthenticationFailure } from "./authentication-error.ts";
+import { statedOutcome } from "./odata/errors.ts";
 
 export { AuthenticationError, type AuthenticationFailure };
 
@@ -79,6 +80,8 @@ export class Authentication {
           const response = await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return transport({ ...request, headers: Object.fromEntries(headers) }); }), signal);
           const challenge = { request, response };
           if (!(this.#options.challenge?.(challenge) ?? response.status === 401)) return response;
+          // A challenge that says the write may have taken effect is no refusal: it goes back as it came, never replayed.
+          if (mayHaveApplied(response)) return response;
           challenged = response.status;
           this.#checkIdentity(identity);
           if (retried) throw new AuthenticationError("retry-limit");
@@ -148,4 +151,16 @@ function interrupted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
     if (signal.aborted) abort();
     else signal.addEventListener("abort", abort, { once: true });
   });
+}
+
+/** Whether an answer's error states the write may have taken effect, in whole or in part, or had effects elsewhere. */
+function mayHaveApplied(response: ODataResponse): boolean {
+  try {
+    const e = (JSON.parse(response.body) as { error?: unknown }).error;
+    if (!e || typeof e !== "object") return false;
+    const stated = statedOutcome(response.status, e as Record<string, unknown>);
+    return stated.outcome === "unknown" || stated.outcome === "partial" || stated.externalEffects;
+  } catch {
+    return false;
+  }
 }

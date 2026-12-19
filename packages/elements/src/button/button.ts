@@ -33,6 +33,7 @@ export class Button extends AsterElement {
   readonly #confirmLabel = this.prop<string | undefined>(undefined);
   readonly #busy = this.prop<Bindable<boolean>>(false);
   readonly #popup = this.prop<ButtonPopup | undefined>(undefined);
+  readonly #disclosure = this.prop(false);
   readonly #expanded = this.prop<Bindable<boolean> | undefined>(undefined);
   readonly #pressed = this.prop<Bindable<boolean> | undefined>(undefined);
   readonly #confirming = this.prop(false);
@@ -93,6 +94,13 @@ export class Button extends AsterElement {
   set popup(v: ButtonPopup | undefined) {
     if (v !== undefined && v !== "menu" && v !== "dialog" && v !== "listbox") throw new TypeError('popup must be "menu", "dialog", "listbox" or undefined');
     this.#popup.value = v;
+  }
+  /** Draws a trailing chevron that shows the button opens a menu or list. It applies to `popup` `"menu"` or `"listbox"` in an inline layout and changes neither the accessible name nor the state attributes. Default `false`. */
+  get disclosure(): boolean {
+    return this.#disclosure.value;
+  }
+  set disclosure(v: boolean) {
+    this.#disclosure.value = v;
   }
   /** Whether what the button opens is showing, rendered as `aria-expanded`. Bind a signal such as `menu.opened`. Default `undefined`: no attribute. */
   get expanded(): Bindable<boolean> | undefined {
@@ -193,21 +201,24 @@ export class Button extends AsterElement {
     const icon = this.#icon.value;
     const iconOnly = !this.#labelled.value && icon !== nothing;
     const expanded = this.#expanded.value === undefined ? undefined : read(this.#expanded.value);
+    const popup = this.#popup.value;
+    const disclosure = this.#disclosure.value && (popup === "menu" || popup === "listbox") && this.#layout.value === "inline";
     const pressed = this.#pressed.value === undefined ? undefined : read(this.#pressed.value);
     const iconLabel = iconOnly ? labels[showing] : undefined;
     const name = (showing === 0 ? this.#accessibleLabel.value?.trim() : undefined) || iconLabel;
     // The reason is the button's tooltip and description; the native title only repeats an icon button's name.
     return html`<aster-tooltip .text=${reason ?? ""}><button class="aster-button" type=${this.#type.value} data-tone=${this.#tone.value}
       data-variant=${this.#tone.value === "primary" ? "primary" : "secondary"} data-size=${this.#size.value}
-      data-layout=${!iconOnly && icon !== nothing ? this.#layout.value : "inline"} ?data-icon-only=${iconOnly} ?disabled=${disabled}
+      data-layout=${!iconOnly && icon !== nothing ? this.#layout.value : "inline"} ?data-icon-only=${iconOnly} ?data-disclosure=${disclosure} ?disabled=${disabled}
       aria-busy=${busy ? "true" : "false"} aria-disabled=${reason && !disabled ? "true" : nothing}
-      aria-haspopup=${this.#popup.value ?? nothing} aria-expanded=${expanded === undefined ? nothing : expanded ? "true" : "false"}
+      aria-haspopup=${popup ?? nothing} aria-expanded=${expanded === undefined ? nothing : expanded ? "true" : "false"}
       aria-pressed=${pressed === undefined ? nothing : pressed ? "true" : "false"}
       aria-label=${name || nothing} title=${reason ? nothing : iconLabel || nothing}>
       ${icon}
       ${iconOnly ? nothing : html`<span class="aster-label-swap">
         ${labels.map((l, i) => (l === undefined ? nothing : html`<span ?data-off=${i !== showing}>${l}</span>`))}
       </span>`}
+      ${disclosure ? html`<svg class="aster-button-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.8 5 6.8l3-3"/></svg>` : nothing}
     </button></aster-tooltip>`;
   }
 

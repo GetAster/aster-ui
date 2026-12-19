@@ -8,20 +8,23 @@ export interface ElementRule {
   readonly use: readonly string[];
   /** Reference entries for those elements, such as `class:Check`. */
   readonly entries: readonly string[];
+  /** Which of `use` fits which case, added to the finding's message. */
+  readonly guidance?: string;
 }
 
-const rule = (id: string, use: readonly string[], entries: readonly string[]): ElementRule => Object.freeze({ id, use, entries });
+const rule = (id: string, use: readonly string[], entries: readonly string[], guidance?: string): ElementRule => Object.freeze(guidance ? { id, use, entries, guidance } : { id, use, entries });
 
 export const ELEMENT_RULES = {
   button: rule("native-button", ["aster-button", "aster-command-bar", "aster-menu"], ["class:Button", "class:CommandBar", "class:Menu"]),
   checkbox: rule("native-checkbox", ["aster-check", "aster-switch"], ["class:Check", "class:Switch"]),
   input: rule("native-input", ["aster-field", "aster-number-field", "aster-date", "aster-picker"], ["class:Field", "class:NumberField", "class:DateField", "class:Picker"]),
   textarea: rule("native-textarea", ["aster-field"], ["class:Field"]),
-  select: rule("native-select", ["aster-select", "aster-choice"], ["class:Select", "class:Choice"]),
+  select: rule("native-select", ["aster-select", "aster-choice"], ["class:Select", "class:Choice"], "Use aster-select for a field bound to an edit model (.model and .field) and aster-choice for a standalone value you read from its change event, as in a toolbar or filter."),
   table: rule("native-table", ["aster-grid"], ["class:Grid"]),
   dialog: rule("native-dialog", ["aster-dialog"], ["class:Dialog"]),
   details: rule("native-details", ["aster-disclosure", "aster-section", "aster-accordion"], ["class:Disclosure", "class:Section", "class:Accordion"]),
-  progress: rule("native-progress", ["aster-progress-status"], ["class:ProgressStatus"]),
+  progress: rule("native-progress", ["aster-progress-status"], ["class:ProgressStatus"],
+    "For a file upload, do not draw a bar: a conversation composer's `files.upload` and a rich text editor's `attachments.upload` receive a `progress` callback, and the control shows the measured bar, labelled with the file and its percentage, with Cancel and Retry. Report what has been sent; call it only when the total is known."),
   form: rule("native-form", ["aster-form"], ["class:Form"]),
 } as const;
 

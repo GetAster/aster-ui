@@ -129,6 +129,7 @@ import {
   type GridPresentation,
   type MappedValue,
 } from "./appearance.ts";
+import { frozenRelease, narrowLayout, validateResponsive, type GridNarrowLayout, type GridResponsive } from "./responsive.ts";
 import { filterOperatorLabel } from "../rule/operators.ts";
 import {
   editMode as featureEditMode,
@@ -448,6 +449,7 @@ export class Grid extends AsterElement {
   readonly #selection = this.prop<Selection | undefined>(undefined);
   readonly #policy = this.prop<GridPolicy>({});
   readonly #features = this.prop<readonly GridFeature[]>([]);
+  readonly #responsive = this.prop<GridResponsive>(Object.freeze({}));
   /** Bumped on a policy change, so effects that rebuild the query follow it. */
   readonly #capabilitiesVersion = signal(0);
   readonly #driftDismissed = signal("");
@@ -1504,6 +1506,34 @@ export class Grid extends AsterElement {
   }
 
   /**
+   * How the grid adapts to its own width at the shared breakpoints: at
+   * `narrow` the layout (`"cards"` by default, or `"rows"` to keep the table)
+   * and the most frozen columns, at `medium` the most frozen columns. The
+   * view's frozen count is the wide value; these only lower it.
+   */
+  get responsive(): GridResponsive {
+    return this.#responsive.value;
+  }
+  set responsive(value: GridResponsive) {
+    validateResponsive(value);
+    const { narrow, medium } = value;
+    this.#responsive.value = Object.freeze({
+      ...(narrow ? { narrow: Object.freeze({ ...narrow }) } : {}),
+      ...(medium ? { medium: Object.freeze({ ...medium }) } : {}),
+    });
+  }
+
+  /** Sugar for `responsive.narrow.layout`: `"cards"` (default) or `"rows"` below the narrow breakpoint. */
+  get narrowLayout(): GridNarrowLayout {
+    return narrowLayout(this.#responsive.value);
+  }
+  set narrowLayout(value: GridNarrowLayout) {
+    if (value !== "cards" && value !== "rows") throw new TypeError('narrowLayout must be "cards" or "rows"');
+    const { layout: _layout, ...narrow } = this.#responsive.peek().narrow ?? {};
+    this.responsive = { ...this.#responsive.peek(), narrow: value === "cards" ? narrow : { ...narrow, layout: value } };
+  }
+
+  /**
    * Sugar for a `sort` feature's `multi`: whether Shift adds another sort key.
    * `false` makes every sort action replace the sort. Default `true`.
    */
@@ -1997,8 +2027,8 @@ export class Grid extends AsterElement {
     if (!view) return;
     const columns = this.#visibleColumns(view);
     const col = Math.max(0, Math.min(columns.length - 1, column));
-    if (col < this.#frozenCount(view, columns)) return;
     const header = this.querySelector<HTMLElement>(`#${CSS.escape(`${this.#id}-h-${col}`)}`);
+    if (col < this.#frozenCount(view, columns) && header && getComputedStyle(header).position === "sticky") return;
     // The card layout hides its header row.
     if (!header || header.offsetWidth < 2) return;
     // Offsets run from the inline-start edge; the sticky leading cells hide the first stretch of the viewport.
@@ -2007,7 +2037,9 @@ export class Grid extends AsterElement {
     const rect = header.getBoundingClientRect();
     const seen = inlineSpan(rect, box, rtl).start;
     const content = seen + scrollFromStart(scroll);
+    // A column released by a responsive cap scrolls, so it doesn't hide the target.
     const clear = Math.max(0, ...[...this.querySelectorAll<HTMLElement>(".aster-grid-head .aster-grid-cell:is([data-frozen], .aster-grid-select)")]
+      .filter((cell) => getComputedStyle(cell).position === "sticky")
       .map((cell) => inlineSpan(cell.getBoundingClientRect(), box, rtl).end));
     const room = scroll.clientWidth;
     let sideways = scrollFromStart(scroll);
@@ -2076,6 +2108,8 @@ export class Grid extends AsterElement {
     this.onDisconnect(effect(() => this.#announce()));
     this.onDisconnect(effect(() => this.#driftAnnounce()));
     this.onDisconnect(effect(() => this.#viewChanged()));
+    // The card layout's CSS skips a grid that keeps rows.
+    this.onDisconnect(effect(() => { this.toggleAttribute("data-narrow-rows", narrowLayout(this.#responsive.value) === "rows"); }));
     this.onDisconnect(effect(() => this.#selectionChanged()));
     // Runs as the rows change, before they render: a saved row that moved is followed.
     this.onDisconnect(effect(() => {
@@ -2218,6 +2252,8 @@ export class Grid extends AsterElement {
       : (layout.first !== undefined && layout.total !== undefined ? layout.total : count ?? 0) + (filters ? 2 : 1);
     if (holding) countText = held!.countText;
     const describedBy = countText !== undefined && (customCount !== undefined || tree || layout.atLeast !== undefined || layout.estimate || !toolbarShown) ? countId : nothing;
+    const responsive = this.#responsive.value;
+    const release = (i: number) => frozenRelease(responsive, i);
     const frozenStyle = (i: number): StyleEntries => ({ "inset-inline-start": i < frozen ? `var(--frozen-${i})` : undefined });
     return html`<div class="aster-grid-chrome">
       ${toolbarShown ? this.#toolbar(view, countText)
@@ -2252,7 +2288,7 @@ export class Grid extends AsterElement {
                   ${selectColumn ? html`<div class="aster-grid-cell aster-grid-select" role="gridcell" aria-colindex="1" data-col="-1"></div>` : nothing}
                   ${columns.map((c, i) => html`<div class="aster-grid-cell aster-grid-filter" role="gridcell" aria-colindex=${i + leading + 1}
                     data-col=${i} id=${`${this.#id}-f-${i}`} ?data-active=${activeCell.row === FILTER_ROW && activeCell.col === i}
-                    ?data-frozen=${i < frozen} ${styles(frozenStyle(i))}>${this.#filter(c, fields[i], view)}</div>`)}
+                    ?data-frozen=${i < frozen} data-release=${(i < frozen ? release(i) : undefined) ?? nothing} ${styles(frozenStyle(i))}>${this.#filter(c, fields[i], view)}</div>`)}
                 </div>`
               : nothing}
           </div>
@@ -2322,7 +2358,7 @@ export class Grid extends AsterElement {
                     aria-colindex=${col + leading + 1} ?data-active=${activeCell.row === i && activeCell.col === col}
                     ?data-selected-cell=${selectionAppearance === "cell" && rowSelected && col === selectedColumn}
                     data-tone=${cellStyle?.tone ?? nothing} data-align=${columnPresentation?.align ?? nothing}
-                    ?data-numeric=${numeric[col]} ?data-frozen=${col < frozen} ${styles({ "--grid-record-column": col + leading + 1, "inset-inline-start": col < frozen ? `var(--frozen-${col})` : undefined })} data-label=${titles[col]!}>
+                    ?data-numeric=${numeric[col]} ?data-frozen=${col < frozen} data-release=${(col < frozen ? release(col) : undefined) ?? nothing} ${styles({ "--grid-record-column": col + leading + 1, "inset-inline-start": col < frozen ? `var(--frozen-${col})` : undefined })} data-label=${titles[col]!}>
                     ${col === 0 && item.node ? this.#treeLead(item.node,
                       treeMoves.grip && entity && item.node.key !== undefined
                         ? this.#treeGrip(item.node, activeCell.row === i, !canMoveRows || edit !== undefined)
@@ -2873,7 +2909,7 @@ export class Grid extends AsterElement {
       resize ?? this.#text("dragToResize"),
     ].join(". ");
     return html`<div class="aster-grid-cell aster-grid-header" role="columnheader" aria-colindex=${i + offset} id=${`${this.#id}-h-${i}`}
-      data-col=${i} aria-sort=${ariaSort} ?data-numeric=${numeric} ?data-frozen=${i < frozen} ?data-active=${active} ${styles(style)}
+      data-col=${i} aria-sort=${ariaSort} ?data-numeric=${numeric} ?data-frozen=${i < frozen} data-release=${(i < frozen ? frozenRelease(this.#responsive.value, i) : undefined) ?? nothing} ?data-active=${active} ${styles(style)}
       data-align=${align ?? nothing}
       data-field=${column.field} data-sortable=${refusal ? "false" : "true"} ?data-movable=${!move} ?data-resizable=${!resize}
       @pointerdown=${(e: PointerEvent) => { if (!this.#ownsPress(e)) this.#dragColumn(e, column.field); }}

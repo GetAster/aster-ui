@@ -34,6 +34,19 @@ presentation.
 If you are unsure, use plain. When you describe the choice to a person, show
 both on the same screen, with the same data, and let them pick.
 
+## Navigation on a narrow screen
+
+Two supported choices, both built from [Sidebar](../reference/#constant:Sidebar), with no extra API:
+
+- **A scrolling row.** For a few top-level sections that fit one row, set
+  [[attr:Sidebar.orientation]] to `"auto"`: a horizontal scrolling row on a
+  phone, a column otherwise.
+- **A left-edge sheet.** For deeper or longer navigation, keep a vertical
+  Sidebar and put it in a [[attr:Dialog.edge]] `"left"` sheet that a Menu
+  button opens. The Sidebar stays navigation; the dialog supplies the scrim,
+  focus, Escape and swipe to dismiss. [Open the example](../playground/app-shell.html)
+  on a phone-width window.
+
 ## What both shells share
 
 - The document never scrolls. The header and the workspace heading stay in

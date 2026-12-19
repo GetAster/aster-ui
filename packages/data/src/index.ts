@@ -18,7 +18,7 @@ export type { Method, ODataRequest, ODataResponse, Transport } from "./transport
 export { fetchTransport, NetworkError, type FetchTransportOptions, type NetworkFailure } from "./transport.ts";
 export { Authentication, AuthenticationError, type AuthenticationOptions, type AuthenticationChallenge, type AuthenticationRecovery, type AuthenticationFailure } from "./authentication.ts";
 export { ODataError, UnconfirmedWriteError, type ErrorDetail } from "./odata/errors.ts";
-export type { Problem, ProblemReach, WriteOutcome } from "./edit/outcome.ts";
+export { writeOutcome, type Problem, type ProblemReach, type WriteOutcome } from "./edit/outcome.ts";
 export { runWrites, type WriteRun, type WriteStep, type WriteStepResult } from "./edit/run-writes.ts";
 export { ODataSource, type ActionParameters, type ActionResult, type ActionValue, type DeltaEntry, type Deltas, type Page, type ODataSourceOptions, type ServiceTransport } from "./odata/source.ts";
 export { serviceLinks, LinkBoundaryError, type ContinuationResolver } from "./odata/links.ts";
@@ -43,9 +43,9 @@ export { RecordStore, type StoredRecord, type StoreChange, type Origin } from ".
 export { Collection, type CollectionOptions, type CollectionStatus } from "./collection/collection.ts";
 export { deliberate, isDeliberate, type DeliberateChange } from "./collection/deliberate.ts";
 export { aggregate, countBy, countWhere, subtractExact, sum, sumValues } from "./collection/aggregate.ts";
-export { apply, creatable, diff, invert, merge, writable, type ChangeSet, type FieldChange, type OwnedChanges } from "./changes/changeset.ts";
+export { apply, creatable, diff, invert, merge, writable, type ChangeSet, type FieldChange, type NewEntity, type OwnedChanges } from "./changes/changeset.ts";
 export { validateEntity, validateField, type FieldErrors } from "./validate/validate.ts";
-export { EditModel, type Conflict, type EditDraft, type EditFieldPolicy, type EditOptions, type EditPolicy, type FieldRules, type RecordError, type Rule } from "./edit/edit-model.ts";
+export { EditModel, type Conflict, type EditDraft, type EditFieldPolicy, type EditOptions, type EditPolicy, type FieldRules, type RecordError, type Rule, type UnresolvedCreate } from "./edit/edit-model.ts";
 export { DataContext, type DataContextOptions, type Reachability, type ReachabilitySource, type Saved, type SessionData, type UnobservedWrite } from "./context.ts";
 export { Selection, selectionOptionsError, type SelectionOptions } from "./selection/selection.ts";
 export {

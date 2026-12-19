@@ -1,5 +1,5 @@
 import { batch, computed, signal, untracked, type ReadonlySignal } from "@preact/signals-core";
-import { apply, type ChangeSet } from "../changes/changeset.ts";
+import { apply, own, type ChangeSet } from "../changes/changeset.ts";
 import type { Collection } from "../collection/collection.ts";
 import type { DataContext } from "../context.ts";
 import { ODataError } from "../odata/errors.ts";
@@ -190,7 +190,7 @@ export class ListEdit {
           break;
         case "create": {
           const forced = type.fields.filter((f) => !f.computed).map((f) => f.name);
-          added.push({ id: `new:${++list.#counter}`, edit: EditModel.replay(ctx, set, {}, c.values, forced), links: {} });
+          added.push({ id: `new:${++list.#counter}`, edit: EditModel.replay(ctx, set, {}, own(c.values), forced), links: {} });
           break;
         }
       }

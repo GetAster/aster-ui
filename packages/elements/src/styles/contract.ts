@@ -64,10 +64,11 @@ export const COMPONENT_VARS = {
   window: ["header-height", "title-size", "control-size", "inset", "body-padding-block", "body-padding-inline"],
   dialog: ["max-width"],
   scrollbar: ["clearance"],
+  conversation: ["measure", "pad-inline", "pad-block"],
   "app-loading": ["delay", "cycle", "stagger", "size", "step", "from", "min-size"],
 } as const;
 /** Every name in [[constant:COMPONENT_VARS]] as a full custom property name, such as `--aster-grid-header-height`. */
-export const COMPONENT_VAR_NAMES: readonly string[] = Object.entries(COMPONENT_VARS)
+export const COMPONENT_VAR_NAMES: readonly string[] = /* @__PURE__ */ Object.entries(COMPONENT_VARS)
   .flatMap(([component, names]) => names.map((name) => `--aster-${component}-${name}`));
 
 /**

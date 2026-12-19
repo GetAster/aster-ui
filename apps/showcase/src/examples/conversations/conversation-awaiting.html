@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conversation awaiting a reply</title>
+  <link rel="stylesheet" href="../lib/themes/lamplight.css">
+  <link rel="stylesheet" href="../lib/aster-ui.css">
+  <link rel="stylesheet" href="../lib/aster-ui-preview.css">
+  <style>
+    body { margin: 0; padding: 16px; box-sizing: border-box; background: var(--aster-page); color: var(--aster-text); }
+    main { display: grid; grid-template-rows: minmax(0, 1fr); max-width: 860px; block-size: calc(100dvh - 32px); box-sizing: border-box; margin: 0 auto; border: 1px solid var(--aster-rule); }
+  </style>
+</head>
+<body>
+  <main><aster-conversation-pane></aster-conversation-pane></main>
+  <script type="module" src="./conversation-awaiting.js"></script>
+</body>
+</html>

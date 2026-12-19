@@ -8,6 +8,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     { href: "../guide/integrate-sql-and-apis.html", label: "Integrate SQL & APIs" },
     { href: "../guide/getting-started.html", label: "Get started" },
     { href: "../guide/library.html", label: "Installation & distribution" },
+    { href: "../guide/upgrading.html", label: "Upgrading" },
     { href: "../guide/data-model.html", label: "The shared data model" },
     { href: "../guide/themes.html", label: "Theming" },
     { href: "../guide/density-and-typography.html", label: "Density & typography" },
@@ -24,6 +25,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     { href: "../examples/windows.html", label: "Windows workspace" },
     { href: "../examples/dashboard.html", label: "Live dashboard" },
     { href: "../examples/charts.html", label: "Connected charts" },
+    { href: "../examples/trends.html", label: "Trends and status" },
     { href: "../examples/foundations.html", label: "Fields, layouts & folder selection" },
   ] },
   { label: "Build with Aster", links: [
@@ -42,6 +44,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     { href: "../guide/filter-group-export.html", label: "Filter, group & export" },
     { href: "../guide/formatted-values.html", label: "Value formatting & server sorting" },
     { href: "../guide/progress-status.html", label: "Progress & loading feedback" },
+    { href: "../guide/trends-and-status.html", label: "Trends, charts & status" },
     { href: "../reference/#class:Grid", label: "Grid" },
     { href: "../reference/#class:TileGrid", label: "TileGrid & DataView" },
     { href: "../reference/#class:Tabs", label: "Tabs" },

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grid at narrow widths — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 980px; margin: auto; display: grid; gap: 16px; }
+h1, h2, p { margin: 0; }
+h2 { font-size: var(--aster-type-section); }
+p { color: var(--aster-text-2); }
+.frames { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+.frame { display: grid; gap: 8px; }
+.frame aster-grid { block-size: 22rem; border: 1px solid var(--aster-rule, currentColor); border-radius: 8px; }
+#cards aster-grid, #rows aster-grid { inline-size: 22rem; }
+/* Drag the corner to cross the breakpoints. */
+#rows aster-grid { resize: inline; overflow: hidden; min-inline-size: 16rem; max-inline-size: 100%; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
+body.embedded h1 { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>Grid at narrow widths</h1>
+<div class="appearance"><div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div><div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div></div>
+<p>Both grids start 22rem wide, below the narrow breakpoint. The first keeps the default cards. The second keeps rows, freezes one column and scrolls the rest sideways. Drag its corner to widen it: past 840px both columns freeze again.</p>
+<div class="frames">
+<section class="frame"><h2>Cards (default)</h2><div id="cards"></div></section>
+<section class="frame"><h2>Rows, one frozen column</h2><div id="rows"></div></section>
+</div>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./responsive-grid.js"></script></body></html>

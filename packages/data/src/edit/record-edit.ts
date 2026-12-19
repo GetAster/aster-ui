@@ -1,11 +1,11 @@
 import { batch, computed, signal, type ReadonlySignal } from "@preact/signals-core";
-import { apply, creatable, type ChangeSet, type FieldChange } from "../changes/changeset.ts";
+import { apply, creatable, own, type ChangeSet, type FieldChange } from "../changes/changeset.ts";
 import type { Collection } from "../collection/collection.ts";
 import type { DataContext } from "../context.ts";
 import type { Criteria } from "../criteria/ast.ts";
 import type { Entity, EntityType, Navigation } from "../schema/model.ts";
 import { ODataError } from "../odata/errors.ts";
-import { afterEarlier, writeOutcome, type WriteOutcome } from "./outcome.ts";
+import { afterEarlier, safeToResend, unresolved, writeOutcome, type WriteOutcome } from "./outcome.ts";
 import type { DeltaEntry } from "../odata/source.ts";
 import { keyFromText, keyText, keyValues, type KeyText } from "../store/keys.ts";
 import type { RuleOutcome, RuleState } from "../schema/model.ts";
@@ -183,7 +183,7 @@ export class RecordEdit {
   static replay(ctx: DataContext, before: RecordSnapshot, change: ChangeSet): RecordEdit {
     const set = change.set;
     const changes: Readonly<Record<string, FieldChange>> = change.kind === "update" ? change.changes : {};
-    const after = change.kind === "create" ? change.values : apply(before.record, changes);
+    const after = change.kind === "create" ? own(change.values) : apply(before.record, changes);
     const edit = EditModel.replay(ctx, set, change.kind === "create" ? {} : before.record, after);
     const owned: Record<string, ListEdit> = {};
     for (const nav of ownedNavigations(ctx, set)) {
@@ -262,9 +262,11 @@ export class RecordEdit {
       const change = this.changes()!;
       const { deltas, paths } = this.#deltas();
       const own = change.kind === "update" ? Object.fromEntries(Object.entries(change.changes).map(([k, c]) => [k, c.to])) : {};
+      let sentEtag: string | undefined;
       for (let attempt = 0; ; attempt++) {
         try {
-          const saved = await this.#ctx.update(this.set, this.key, own, this.edit, this.edit.etag, deltas);
+          sentEtag = this.edit.etag;
+          const saved = await this.#ctx.update(this.set, this.key, own, this.edit, sentEtag, deltas);
           batch(() => {
             this.edit.accept(saved.record);
             for (const list of Object.values(this.owned)) list.accept();
@@ -276,9 +278,11 @@ export class RecordEdit {
           return { ok: true, change, before, failed: [] };
         } catch (e) {
           // A 412 takes in the newer record; with nothing overlapping, the edit goes once more.
-          if (e instanceof ODataError && e.isConflict && attempt === 0 && !this.edit.conflict.peek()) continue;
+          // A 412 goes once more only when it changed nothing, the record was reloaded at a new version, and no earlier attempt is unsettled.
+          if (e instanceof ODataError && e.isConflict && safeToResend(e, this.#unsettled, sentEtag !== undefined) && attempt === 0
+            && this.edit.etag !== undefined && this.edit.etag !== sentEtag && !this.edit.conflict.peek()) continue;
           const outcome = afterEarlier(this.#unsettled, writeOutcome(e, this.edit.type, (name) => this.edit.state(name).peek().visible && !this.edit.state(name).peek().readOnly));
-          if (outcome.applied === "unknown") this.#unsettled = outcome;
+          if (unresolved(outcome)) this.#unsettled = outcome;
           this.#outcome.value = outcome;
           if (!(e instanceof ODataError)) throw e;
           if (outcome.applied === "yes") {

@@ -53,6 +53,7 @@ const menu = document.querySelector("#kinds");
 const add = document.querySelector("#add");
 add.label = "Add field";
 add.popup = "menu";
+add.disclosure = true;
 add.expanded = menu.opened;
 add.addEventListener("click", () => menu.openFrom(add.querySelector("button"), kinds.map(kind => ({
   label: kind,

@@ -16,8 +16,10 @@ h2 { font-size: var(--aster-type-section); line-height: var(--aster-line-section
 #view-status { margin: 0; color: var(--aster-text-2); }
 body.embedded h1 { display: none; }
 body.embedded { padding: 12px; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
 </style></head><body><main>
 <h1>Action icons</h1>
+<div class="appearance"><div class="showcase-appearance"><span>Theme</span><aster-choice id="theme"></aster-choice></div><div class="showcase-appearance"><span>Scheme</span><aster-choice id="scheme"></aster-choice></div></div>
 <h2 id="pair-heading">Table and tiles</h2>
 <div id="view-pair">
   <div class="view-switch" role="group" aria-label="View"><aster-button id="table-view"></aster-button><aster-button id="tiles-view"></aster-button></div>

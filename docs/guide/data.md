@@ -1339,6 +1339,17 @@ removes computed properties before anything is sent (`:83`). `creatable`
 (`:96`) is what a create sends: the writable values that differ from the
 field's `$DefaultValue`, or from null without one.
 
+**Creating a record with its children.** `DataContext.create` accepts owned
+navigations in `values` (`NewEntity`) and sends them as a deep insert.
+`creatableWithChildren` checks each child against its own entity type with
+`creatable`'s rules, and throws a `TypeError` naming a key that is neither a
+field nor an owned navigation, before any request. `Saved.change.values`
+carries the children. `invert` of that create is a delete of the record's own
+values (`own`), so undoing it removes the children with the parent and undoing
+the delete recreates the record without them. `EditModel` creates through the
+same call with its field values, so it is unchanged; its owned rows are saved
+by `RecordEdit` as a deep update.
+
 **Owned changes.** An `update` can carry `owned` (`OwnedChanges`, `:10`,
 `:24`): by navigation name, the change sets of that collection's children, each
 a `create` with its values, an `update` with its key and field changes, or a

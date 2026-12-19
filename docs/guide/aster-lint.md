@@ -24,15 +24,25 @@ bunx aster-lint --allowances src                  # also list every silence
 bunx aster-lint --error css-font-size src         # make a recommendation fail the run
 ```
 
-It reads `.ts`, `.tsx`, `.js`, `.mjs`, `.html`, `.css` and `.ui.yaml` /
-`.ui.yml` / `.ui.json` composition files, skipping
-`node_modules`, `dist`, `build`, hidden directories, type declarations and
-`*.test.*` or `*.spec.*` files. It exits with 1 when it finds a problem, so it
-can run in a pre-commit hook or CI:
+It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.html`, `.htm`,
+`.astro`, `.css` and `.ui.yaml` / `.ui.yml` / `.ui.json` composition files.
+A directory scan skips `node_modules`, `dist`, `build`, `coverage`, `out`,
+hidden directories, type declarations and `*.test.*` or `*.spec.*` files. It
+exits with 1 when it finds a problem, so it can run in a pre-commit hook or CI:
 
 ```json
 { "scripts": { "lint": "aster-lint src index.html", "build": "bun run lint && bun scripts/build.ts" } }
 ```
+
+A run that checks nothing fails instead of passing quietly. If no supported
+file is found under the paths, or a path you name is a file type it does not
+read, `aster-lint` says so on standard error and exits with 2. The message
+names the paths and the supported endings. When you name several paths, it
+still checks the supported files, lists every unsupported one and then exits
+with 2. A misspelt or wrongly scoped path, such as a glob that matches no
+source, therefore shows up as a failure. Point the command at the directories
+that hold the application's sources; there is no option to accept an empty
+scan.
 
 Run the installed package binary from a package script; this uses the version
 pinned by the application. Include every authored source and HTML directory,
@@ -46,7 +56,7 @@ ordinary HTML.
 
 ## What it checks
 
-In lit templates tagged `html` (including nested templates), literal strings
+In Astro templates, lit templates tagged `html` (including nested templates), literal strings
 assigned to `innerHTML` or `outerHTML`, literal `insertAdjacentHTML` calls,
 `createElement` calls with literal tag names, and HTML files:
 
@@ -56,13 +66,27 @@ assigned to `innerHTML` or `outerHTML`, literal `insertAdjacentHTML` calls,
 | `native-checkbox` | `<input type="checkbox">` | `aster-check`, `aster-switch` |
 | `native-input` | Text, number and date inputs | `aster-field`, `aster-number-field`, `aster-date`, `aster-picker` |
 | `native-textarea` | `<textarea>` | `aster-field` |
-| `native-select` | `<select>` | `aster-select`, `aster-choice` |
+| `native-select` | `<select>` | `aster-select` for a field bound to an edit model; `aster-choice` for a standalone value |
 | `native-table` | `<table>` | `aster-grid` |
 | `native-dialog` | `<dialog>` | `aster-dialog` |
 | `native-details` | `<details>` | `aster-disclosure` inside text, `aster-section`, `aster-accordion` |
 | `native-progress` | `<progress>` | `aster-progress-status` |
 | `native-form` | `<form>`, unless it only wraps standalone Aster controls | `aster-form` |
 | `role-…` | Hand-made ARIA widgets: tabs, menus, listboxes, comboboxes, trees, grids, dialogs, switches and toolbars | The matching element |
+
+Choose between the two select replacements by what the value is. An
+`aster-select` takes a `.model` and `.field`, so it shows the field's allowed
+values, validation and saved state. An `aster-choice` holds a value of its own
+and reports it by `change`, for a toolbar, filter or period picker that isn't a
+record's field. The finding's message says the same.
+
+A hand-made `<progress>` for a file upload is flagged with the better route:
+a conversation composer's `files.upload` and a rich text editor's
+`attachments.upload` receive a `progress` callback, and the control draws the
+bar, names it with the file and its percentage, and offers Cancel and Retry.
+Report what has been sent, and only when the total is known; with none reported
+the bar is indeterminate. Allow `native-progress` only for a bar the controls do
+not cover, with the reason.
 
 A plain `<form>` is the native wrapper for standalone `aster-field` and
 `aster-choice` controls, so `native-form` doesn't flag one whose content is
@@ -71,6 +95,43 @@ those controls and nothing else that would be flagged. A form around an
 textarea, select or button is flagged as before, along with those controls.
 A form with no Aster control in it is flagged too. See
 [Building a standalone form](standalone-form.md).
+
+### Astro files
+
+An `.astro` file is checked for its template markup with the same rules, and
+findings keep the file's line and column. The frontmatter between the `---`
+fences, `<script>` and `<style>` bodies, and `{…}` expressions are skipped, so
+code-like text such as `const html = "<button>"` and markup inside
+`{items.map(…)}` isn't reported. A capitalised tag such as `<Button>` is an
+Astro component, not the native element. An `aster-allow` comment in the
+template silences a finding as in HTML:
+
+```astro
+<!-- aster-allow native-input: browser credential autofill needs the native password input -->
+<input type="password" name="password" autocomplete="current-password" />
+```
+
+What the Astro scan does not check:
+
+- **Markup inside `{…}` expressions.** `{items.map(i => <button>…</button>)}`
+  and `{ok && <input />}` are skipped whole, so a native control built in an
+  expression is not reported. Put the control in the template itself, or in an
+  Astro component, when you want it checked.
+- **Attribute expressions.** A dynamic `class`, `role`, `style` or label
+  (`label={name}`) is opaque. A dynamic `type` on an `<input>` is treated as
+  text.
+- **`<script>` and `<style>` bodies and the frontmatter**, which includes
+  `set:html` and `is:raw` content.
+- **Unusual JavaScript in an expression.** A regex literal right after `)` or `}`
+  is read as division. Keep such code in the frontmatter.
+- **Components.** A capitalised or dotted tag (`<Button>`, `<ui.Select>`) is a
+  component, never the native element of that name.
+
+When the scanner cannot tell where an expression, string or element inside an
+expression ends (for example an unclosed `{`, an unterminated quote or an element that is never closed), it reports
+`astro-incomplete` with the file, line and column and the run exits 1. The
+markup after that point was not checked, so the finding is not silenced by
+`aster-allow`. Simplify the expression or move the logic into the frontmatter.
 
 This is a focused source scanner, not a TypeScript or JSX compiler. It checks
 the static markup in the listed forms; it does not resolve aliased template

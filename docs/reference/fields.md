@@ -36,7 +36,9 @@ unknown) with a shape as well as a colour, and an optional reason. [[class:Spark
 Three controls aren't bound to an edit model:
 
 - [[class:Choice]] (`aster-choice`) is the select-only combobox with a
-  `value` and a `change` event, for toolbars and filters.
+  `value` and a `change` event, for toolbars and filters. Use it for a
+  standalone value, and [[class:Select]] for a field bound to an edit model;
+  `aster-lint` gives the same advice when it finds a native `<select>`.
 - [[class:Switch]] (`aster-switch`) toggles a Boolean on a stored record and
   saves at once, for settings.
 - [[class:Picker]] with `multiple` holds several values and reports them by
@@ -2569,6 +2571,9 @@ Use the `.aster-status` class to add a dot beside visible words. Its
 The default is neutral. The theme supplies the dot colour, including
 `--aster-accent` for the accent tone. Use the icon where the status needs a shape.
 
+[Show trends and status](../guide/trends-and-status.md) pairs the icon with sparklines
+and a line chart, with a [working example](../playground/trends.html).
+
 ## attr:StatusIcon.status
 
 `"ok"`, `"warning"`, `"error"`, `"info"`, `"pending"` or `"unknown"`. Default
@@ -2586,14 +2591,23 @@ The status words, for localisation: any of `ok`, `warning`, `error`, `info`,
 
 ## attr:StatusIcon.labelled
 
-`false` hides the glyph from assistive technology, for when adjacent text already
-says the status. Ignored when there is a reason, which must stay reachable.
+`false` is for an icon beside text that already says the status, so the status
+is announced once. Without a reason the glyph is hidden from assistive
+technology. With a reason the glyph stays focusable and the reason becomes its
+name rather than its description, so the reason is announced once too.
 Default `true`.
+
+```ts
+// Reads "Two invoices are overdue", then "Overdue".
+Object.assign(flag, { status: "warning", labelled: false, reason: "Two invoices are overdue" });
+row.append(flag, " Overdue");
+```
 
 ## attr:StatusIcon.reason
 
-Why the status applies. It is the icon's accessible description, and the icon
-takes keyboard focus. Default `""`: no description, not focusable.
+Why the status applies. It is the icon's accessible description (its name when
+[[attr:StatusIcon.labelled]] is `false`), and the icon takes keyboard focus.
+Default `""`: no description, not focusable.
 
 ## attr:StatusIcon.size
 
@@ -2641,7 +2655,9 @@ children:
 ```
 
 For a chart with axes, zoom or several series, use the ECharts adapter (see
-[connected charts](../guide/connected-charts.md)).
+[connected charts](../guide/connected-charts.md)). [Show trends and status](../guide/trends-and-status.md)
+says when to use a sparkline, a status icon or a line chart, and the
+[working example](../playground/trends.html) shows all three.
 
 ### In a grid
 
