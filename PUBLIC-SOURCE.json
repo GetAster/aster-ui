@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "877a8799041017f1719854e4e295c6dca56cd1cf1b1914d1bfed9281f7fc2686"
+      "sha256": "4c82a221b575ce7fe118b2e8cdf0764bf4ef570a3017e80b6d3438af9095f376"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "90ed701260de6289b27c5683c82fc09e08770f8f771be8ddfce4dc8850cdb28d"
+      "sha256": "265286dca6d2b1e9f61239500ab858d620926aa2b217b4074accc0da1310e235"
     },
     {
       "path": "LICENSE",
@@ -1163,7 +1163,7 @@
     },
     {
       "path": "docs/guide/supported-platforms.md",
-      "sha256": "8bd62456dbb796c296cc165420fa7af217d05b1e6c5bba3e5e2713740ece8692"
+      "sha256": "bf9e4d6589967baec156dcaca31bbd43951311976bc2f2bb8e5f00d3bb77a37a"
     },
     {
       "path": "docs/guide/tabs-workspace.md",
@@ -1907,7 +1907,7 @@
     },
     {
       "path": "packages/elements-preview/src/styles/conversation.css",
-      "sha256": "f9f23eb93cdaf1eafaba1594b5c7b1d9a048b5d03216962a126c6f0273c60259"
+      "sha256": "1812a53c2ca373380c69b633ac21e97b2cd361f59f6e3f3608c16f8aaa97da19"
     },
     {
       "path": "packages/elements-preview/src/styles/files.css",
@@ -1919,11 +1919,11 @@
     },
     {
       "path": "packages/elements-preview/src/styles/rich-text.css",
-      "sha256": "777fb40e734c2f5a7c249395ff0b7bbb0320c84fdd714392b3226001d341fc10"
+      "sha256": "564f8b6d6781849dca91286e10ee9129836309735d3a81f1342b9dbd833f2180"
     },
     {
       "path": "packages/elements-preview/src/styles/title-bar.css",
-      "sha256": "72501ba09a1ab2703801c14c3e62ec238b8ec52d517874b206b6b31ce3bf97b4"
+      "sha256": "ab5147ca91880476b51b8c859cf2ac58adb8a9b67ca8549e216d33b82ddbc28f"
     },
     {
       "path": "packages/elements-preview/src/title-bar/title-bar.ts",
@@ -2683,7 +2683,7 @@
     },
     {
       "path": "packages/elements/src/styles/elements.css",
-      "sha256": "a37707304b7ad9b6f538cfac0fdbfd1d704ea00487a93359b3895dad9cbd54cd"
+      "sha256": "5f8760954526bf72ee56c7eae87aad865f6a7c63c0bfcdabe0673a54783496bc"
     },
     {
       "path": "packages/elements/src/styles/field-selection.css",

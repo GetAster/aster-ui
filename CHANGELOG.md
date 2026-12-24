@@ -4,6 +4,13 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.55
+
+Shortened Excel cells now open in full in apps built with Bun.
+
+- **Clicking a shortened cell shows all of its text in Chrome and Safari** (`@getaster/elements-preview`). In 0.8.53, apps that bundled the stylesheets with Bun still cut the text off with "…".
+- **Aster's other element rules keep their intended strength in a Bun bundle too** (`@getaster/elements`, `@getaster/elements-preview`). Bun rewrote some of them so that they could override each other. After upgrading, remove any CSS override added specifically to reveal clipped Excel cell text. Keep the plugin in the [supported platforms guide](docs/guide/supported-platforms.md) if your application sets `dir` separately from the language.
+
 ## 0.8.53
 
 Excel previews now calculate supported formulas when a workbook has no saved result. You can also read clipped cell text in full.

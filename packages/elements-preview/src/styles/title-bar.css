@@ -57,7 +57,8 @@
     app-region: no-drag;
     -webkit-app-region: no-drag;
   }
-  aster-title-bar :is(button, a):focus-visible { outline: 2px solid var(--aster-focus); outline-offset: var(--aster-focus-offset); }
+  /* aster-allow css-restyle: the component's own rule; names written out because Bun strengthens an :is() of element names */
+  aster-title-bar button:focus-visible, aster-title-bar a:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: var(--aster-focus-offset); }
   @media (forced-colors: active) {
     aster-title-bar { background: Canvas; color: CanvasText; border-block-end-color: CanvasText; }
   }

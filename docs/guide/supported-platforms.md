@@ -118,6 +118,14 @@ page to mirror only in part when `dir` and the language disagree. To check
 right-to-left layout while developing, run the build above and serve the files
 in `./dist`.
 
+### Element lists in your own rules
+
+In a stylesheet you bundle with Bun, write `.report th, .report td` rather than
+`.report :is(th, td)`. Bun 1.4.4 adds a `:-webkit-any()` copy of each `:is()`
+list. Chrome and Safari count that copy as a class, so a list of element names
+alone becomes stronger in the bundle and can override a rule that was written to
+beat it. Aster's stylesheets need no change or plugin for this from 0.8.55.
+
 ## Tested platforms
 
 In a 1280 × 820 viewport on 25 November 2026, the overlay placement checks

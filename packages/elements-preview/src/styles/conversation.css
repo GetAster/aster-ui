@@ -231,9 +231,11 @@
     .ac-tools button,.ac-entry-actions button,.ac-return button:first-child,.ac-edge button,.ac-feedback button,.ac-selection button,.ac-awaiting-show{min-height:44px}
   }
   /* motion: exempt. Message bodies are third-party content that cannot use the factors, so every page-level off stops it. */
-  @media(prefers-reduced-motion:reduce){:is(aster-conversation-reader,aster-conversation-pane) *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+  /* aster-allow css-restyle: the component's own rule; names written out because Bun strengthens an :is() of element names */
+  @media(prefers-reduced-motion:reduce){aster-conversation-reader *, aster-conversation-pane *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
   /* motion: exempt. As above. */
-  :root[data-motion=off] :is(aster-conversation-reader,aster-conversation-pane) *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+  /* aster-allow css-restyle: the component's own rule; names written out because Bun strengthens an :is() of element names */
+  :root[data-motion=off] aster-conversation-reader *, :root[data-motion=off] aster-conversation-pane *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
   @media(forced-colors:active){.ac-draft-file-progress{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.ac-draft-file-progress::-webkit-progress-value{background:Highlight}.ac-draft-file-progress::-moz-progress-bar{background:Highlight}.ac-draft-file-progress:indeterminate{--stripe:Highlight;--gap:Canvas}.ac-scroll[data-own] .ac-entry[data-own]:not([data-kind=note]){border-color:CanvasText}.ac-entry[data-kind=note],.ac-badge,.ac-role,.ac-avatar,.ac-attachment,.ac-draft-file-body,.ac-reply-target,.ac-awaiting,.ac-compose-editor,.ac-selection{border:1px solid CanvasText}.ac-composer[data-dropping] .ac-drop-hint{border-color:Highlight;background:Canvas;color:CanvasText}.ac-compose-editor{--aster-focus:Highlight}.ac-composer button,.ac-attachment-action{border:1px solid ButtonText}.ac-attachment-actions{padding-inline-end:2px}.ac-draft-file-action{border:1px solid ButtonText}}
 }
 
@@ -303,7 +305,7 @@
   .ac-sheet { min-inline-size: min-content; }
   .ac-sheet-page { position: relative; inline-size: max-content; }
   .ac-sheet table { border-collapse: collapse; font-size: var(--aster-type-label); line-height: var(--aster-line-label); font-variant-numeric: tabular-nums; }
-  .ac-sheet :is(th, td) { padding: 2px 6px; border: 1px solid var(--aster-rule); text-align: start; }
+  .ac-sheet th, .ac-sheet td { padding: 2px 6px; border: 1px solid var(--aster-rule); text-align: start; }
   .ac-sheet th { background: var(--aster-sunk); color: var(--aster-text-2); font-weight: 600; }
   /* aster-allow css-colour: a workbook sets its text and fills for white paper, in either scheme */
   .ac-sheet-page { color: #171717; }
@@ -320,8 +322,8 @@
   /* aster-allow css-colour: the same white paper */
   .ac-sheet-page > table td[data-open] > span { position: absolute; inset-block-start: -1px; inset-inline-start: -1px; inline-size: max-content; min-inline-size: calc(100% + 2px); max-inline-size: 24rem; max-block-size: none; padding: 3px 5px; background: white; color: #171717; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; outline: 2px solid var(--aster-focus); }
   /* Rows keep the workbook's own heights, so what lies over the cells stays in place. */
-  .ac-sheet-page > table[data-sized] tbody :is(th, td) { padding-block: 0; }
-  .ac-sheet-page > table tbody :is(th, td) > span { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis; max-block-size: calc(var(--ac-row-height, 100vb) - 1px); line-height: 1.2; }
+  .ac-sheet-page > table[data-sized] tbody th, .ac-sheet-page > table[data-sized] tbody td { padding-block: 0; }
+  .ac-sheet-page > table tbody th > span, .ac-sheet-page > table tbody td > span { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis; max-block-size: calc(var(--ac-row-height, 100vb) - 1px); line-height: 1.2; }
   .ac-sheet-page > table td[data-wrap] > span { white-space: pre-wrap; overflow-wrap: anywhere; }
   .ac-sheet-page > table td[data-over] > span { inline-size: max-content; max-inline-size: var(--ac-text-room); }
   .ac-sheet-page[data-plain] > table td { border-color: transparent; }
@@ -333,7 +335,7 @@
   .ac-sheet-shape > div { position: absolute; inset: 0; display: grid; align-content: start; padding: 3px 7px; overflow: hidden; white-space: pre-wrap; line-height: 1.2; }
   .ac-sheet-shape > div[data-vertical="middle"] { align-content: center; }
   .ac-sheet-shape > div[data-vertical="bottom"] { align-content: end; }
-  .ac-sheet-page > table thead :is(th, td) { position: sticky; inset-block-start: 0; z-index: 3; background: var(--aster-sunk); text-align: center; }
+  .ac-sheet-page > table thead th, .ac-sheet-page > table thead td { position: sticky; inset-block-start: 0; z-index: 3; background: var(--aster-sunk); text-align: center; }
   .ac-sheet-page > table tbody th { position: sticky; inset-inline-start: 0; z-index: 2; text-align: end; }
   .ac-sheet figure { margin: 0; padding: 16px; inline-size: min(100%, 44rem); }
   .ac-sheet figure > canvas { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--aster-rule); }
@@ -372,5 +374,5 @@
   .ac-preview-dialog .aster-dialog-panel { border: 1px solid CanvasText; }
   .ac-preview-icon, .ac-preview-link { border: 1px solid ButtonText; }
   .ac-preview-toggle[aria-pressed=true] { border-width: 2px; }
-  .ac-sheet :is(th, td) { border-color: CanvasText; }
+  .ac-sheet th, .ac-sheet td { border-color: CanvasText; }
 }

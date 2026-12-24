@@ -13,7 +13,7 @@
   /* The ink edge of a pending value sits on the inline-start side: its shadow offset follows the direction. */
   :dir(ltr) { --edge-x: 2px; }
   :dir(rtl) { --edge-x: -2px; }
-  :is(aster-stack, aster-horizontal-layout, aster-vertical-layout) { display:block; min-width:0; min-height:0; container-type:inline-size; }
+  aster-stack, aster-horizontal-layout, aster-vertical-layout { display:block; min-width:0; min-height:0; container-type:inline-size; }
   .aster-stack { display:flex; flex-direction:column; gap:var(--aster-gap); min-width:0; min-height:0; height:100%; }
   .aster-stack > * { min-width:0; min-height:0; flex-grow:var(--stack-grow,0); flex-basis:var(--stack-basis,auto); }
   .aster-stack[data-direction=horizontal] { flex-direction:row; }
@@ -54,12 +54,12 @@
   .aster-breadcrumbs li, .aster-breadcrumb-overflow { display:flex; align-items:center; gap:6px; min-width:0; }
   .aster-breadcrumbs li + li::before, .aster-breadcrumb-overflow::before { content:"/"; color:var(--aster-text-3); }
   .aster-breadcrumbs :is(a,button,[aria-current]) { display:block; max-width:24ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-height:var(--aster-ctl); align-content:center; }
-  .aster-breadcrumbs :is(a,button) { color:var(--aster-accent); }
+  .aster-breadcrumbs a, .aster-breadcrumbs button { color:var(--aster-accent); }
   .aster-breadcrumbs [aria-current] { color:var(--aster-text-2); }
   .aster-menu a[role=menuitem] { color:inherit; text-decoration:none; }
   @media (pointer:coarse) {
     .aster-number:has(.aster-number-steps) { height:auto; min-height:48px; }
-    .aster-number-steps button, .aster-split-tools button, .aster-split-tab, .aster-split-edge, .aster-breadcrumbs :is(a,button) { min-width:44px; min-height:44px; }
+    .aster-number-steps button, .aster-split-tools button, .aster-split-tab, .aster-split-edge, .aster-breadcrumbs a, .aster-breadcrumbs button { min-width:44px; min-height:44px; }
     .aster-accordion > .aster-accordion-item > aster-section > .aster-section-head button { min-height:44px; }
     .aster-accordion-reorder button { width:44px; height:44px; }
     .aster-section-head > .aster-section-close { width:44px; height:44px; }
@@ -78,7 +78,7 @@
   .aster-component-alternative { min-width: 0; max-height: var(--component-data-height, 18rem); overflow: auto; }
   .aster-component-alternative:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   .aster-component-alternative table { width: 100%; border-collapse: collapse; }
-  .aster-component-alternative :is(th, td) { padding: 6px 8px; text-align: start; border-block-end: 1px solid var(--aster-rule-2); }
+  .aster-component-alternative th, .aster-component-alternative td { padding: 6px 8px; text-align: start; border-block-end: 1px solid var(--aster-rule-2); }
   .aster-component-alternative caption { text-align: start; padding-block: var(--aster-gap); color: var(--aster-text-2); }
   /* ── caret ── */
   aster-caret-group { position: relative; display: block; }
@@ -256,7 +256,7 @@
   .aster-label-swap > [data-off] { visibility: hidden; opacity: 0; }
 
   /* ── field ── */
-  :is(aster-field, aster-number-field) { display: grid; gap: 6px; }
+  aster-field, aster-number-field { display: grid; gap: 6px; }
   .aster-field-row { display: flex; gap: 8px; }
   .aster-field {
     font-size: var(--aster-type-value);
@@ -267,7 +267,7 @@
   .aster-field input { border: 0; outline: 0; background: none; width: 100%; min-width: 0; padding: 0; }
   .aster-field input::placeholder, .aster-field textarea::placeholder { color: var(--aster-text-3); }
   .aster-field-with-actions, .aster-tree-picker-field { gap: 2px; padding-inline-end: 3px; }
-  .aster-field-with-actions :is(input, textarea), .aster-tree-picker-field input { flex: 1; }
+  .aster-field-with-actions input, .aster-field-with-actions textarea, .aster-tree-picker-field input { flex: 1; }
   .aster-field-with-actions input, .aster-tree-picker-field input { align-self: stretch; }
   .aster-field-action {
     display: grid; place-items: center; flex: none; width: 24px; height: 24px;
@@ -707,12 +707,11 @@
     content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 6px; border-radius: 50%;
     background: var(--aster-accent); translate: 0 -2px;
   }
-  :is(aster-field, aster-number-field, aster-select, aster-picker, aster-tree-picker)[data-pending] .aster-field,
-  .aster-list-edit-row[data-new] .aster-field { box-shadow: var(--aster-well), inset var(--edge-x, 2px) 0 0 var(--aster-accent); }
+  aster-field[data-pending] .aster-field, aster-number-field[data-pending] .aster-field, aster-select[data-pending] .aster-field, aster-picker[data-pending] .aster-field, aster-tree-picker[data-pending] .aster-field, .aster-list-edit-row[data-new] .aster-field { box-shadow: var(--aster-well), inset var(--edge-x, 2px) 0 0 var(--aster-accent); }
   [data-readonly] .aster-field { background: transparent; box-shadow: inset 0 0 0 .5px var(--aster-rule); }
-  [data-readonly] .aster-field :is(input, select) { color: var(--aster-text-2); }
+  [data-readonly] .aster-field input, [data-readonly] .aster-field select { color: var(--aster-text-2); }
   [data-disabled] .aster-field { background: var(--aster-sunk); opacity: .6; }
-  [data-disabled] .aster-field :is(input, textarea) { cursor: not-allowed; }
+  [data-disabled] .aster-field input, [data-disabled] .aster-field textarea { cursor: not-allowed; }
   [data-disabled] .aster-field-head { opacity: .6; }
 
   /* ── check ── */
@@ -1768,7 +1767,7 @@
   .aster-grid-row[data-editing] > .aster-grid-cell { padding: min(4px, calc(var(--aster-pad-y) - 2px)) max(2px, calc(var(--aster-pad-x) - 6px)); background: var(--aster-surface); box-shadow: inset 0 1px 0 var(--aster-accent), inset 0 -1px 0 var(--aster-accent); }
   .aster-grid-row[data-editing] .aster-field { height: var(--aster-ctl-tight); }
   /* Controls in a cell shrink to the column; a native date input otherwise keeps its own width. */
-  .aster-grid-cell > :is(aster-field, aster-number-field, aster-select, aster-picker, aster-check, aster-choice) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .aster-grid-cell > aster-field, .aster-grid-cell > aster-number-field, .aster-grid-cell > aster-select, .aster-grid-cell > aster-picker, .aster-grid-cell > aster-check, .aster-grid-cell > aster-choice { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .aster-grid-cell :is(.aster-field-row, .aster-field) { min-width: 0; }
   .aster-grid-cell .aster-field { overflow: hidden; }
   .aster-grid-row[data-editing] .aster-hint, .aster-grid-row[data-editing] .aster-error { font-size: calc(11.5px + var(--aster-type-step)); padding: 2px 4px 0; }
@@ -1959,7 +1958,7 @@
   }
   .aster-tile-media > svg { width: 3rem; height: 3rem; fill: none; stroke: var(--aster-text-2); stroke-width: 1.5; }
   .aster-tile-media > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: var(--tile-image-fit, contain); border-radius: inherit; background: var(--aster-sunk); }
-  .aster-tile-content :is(input, select, textarea) { max-width: 100%; min-width: 0; }
+  .aster-tile-content input, .aster-tile-content select, .aster-tile-content textarea { max-width: 100%; min-width: 0; }
   .aster-tile-title { display: block; font-size: var(--aster-type-record); font-weight: var(--aster-weight-strong); }
   .aster-tile-description { display: block; margin-top: 3px; font-size: var(--aster-type-support); color: var(--aster-text-2); }
   .aster-tile-actions { display: flex; gap: var(--aster-row-y); align-items: center; justify-content: flex-end; flex-wrap: wrap; }
@@ -1977,7 +1976,7 @@
 @layer aster.elements {
   .aster-grid-selection-value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
   .aster-grid-selection-content { flex: 1; min-width: 8ch; overflow-wrap: anywhere; }
-  .aster-grid-selection-content > :is(aster-field, aster-number-field, aster-select, aster-picker, aster-check, aster-choice) { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .aster-grid-selection-content > aster-field, .aster-grid-selection-content > aster-number-field, .aster-grid-selection-content > aster-select, .aster-grid-selection-content > aster-picker, .aster-grid-selection-content > aster-check, .aster-grid-selection-content > aster-choice { min-width: 0; grid-template-columns: minmax(0, 1fr); }
   .aster-grid-selection { display: inline-flex; gap: 3px; align-items: center; vertical-align: middle; }
   .aster-grid-pick { display: inline-grid; place-items: center; text-align: center; min-width: var(--aster-ctl-tight); min-height: calc(var(--aster-ctl-tight) - 2px); padding: 2px 5px;
     border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl); background: var(--aster-surface); color: var(--aster-text); font-variant-numeric: tabular-nums; }

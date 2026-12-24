@@ -71,7 +71,8 @@
     font: inherit;
     line-height: 1.55;
   }
-  .aster-rich-text-input :is(code, pre) { font-family: ui-monospace, monospace; }
+  /* aster-allow css-restyle: the component's own rule; names written out because Bun strengthens an :is() of element names */
+  .aster-rich-text-input code, .aster-rich-text-input pre { font-family: ui-monospace, monospace; }
   .aster-rich-text-input pre { max-inline-size: 100%; overflow-x: auto; overflow-wrap: normal; }
   .aster-rich-text-input [role="textbox"] > :first-child { margin-block-start: 0; }
   .aster-rich-text-input [role="textbox"] > :last-child { margin-block-end: 0; }
