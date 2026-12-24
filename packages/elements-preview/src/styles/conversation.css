@@ -1,3 +1,12 @@
+/* Stands in for a spreadsheet font the reader doesn't have: Arial at the width of Calibri, the usual one, so text fits the columns sized for it. */
+@font-face {
+  font-family: "Aster Sheet Fallback";
+  font-style: normal;
+  font-weight: 100 900;
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 91%;
+}
+
 @layer aster.elements {
   aster-conversation-reader{display:flex;flex-direction:column;min-width:0;min-height:0;height:100%;font:inherit;color:var(--aster-text);background:var(--aster-surface)}
   .ac-reader{display:grid;grid-template-columns:minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
@@ -303,6 +312,13 @@
   .ac-sheet-page > table[data-sized] { table-layout: fixed; inline-size: calc(40px + var(--ac-sheet-width)); }
   .ac-sheet-heading { inline-size: 40px; }
   .ac-sheet-page > table td { vertical-align: bottom; }
+  /* A chosen cell scrolls clear of the headings that stay in view. */
+  .ac-sheet-page > table tbody td { scroll-margin-block-start: 28px; scroll-margin-inline-start: 44px; }
+  .ac-sheet-page > table[data-sized] td { padding-inline: 2px; }
+  .ac-sheet-page > table td:focus { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
+  .ac-sheet-page > table td[data-open] { position: relative; z-index: 1; outline: none; }
+  /* aster-allow css-colour: the same white paper */
+  .ac-sheet-page > table td[data-open] > span { position: absolute; inset-block-start: -1px; inset-inline-start: -1px; inline-size: max-content; min-inline-size: calc(100% + 2px); max-inline-size: 24rem; max-block-size: none; padding: 3px 5px; background: white; color: #171717; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; outline: 2px solid var(--aster-focus); }
   /* Rows keep the workbook's own heights, so what lies over the cells stays in place. */
   .ac-sheet-page > table[data-sized] tbody :is(th, td) { padding-block: 0; }
   .ac-sheet-page > table tbody :is(th, td) > span { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis; max-block-size: calc(var(--ac-row-height, 100vb) - 1px); line-height: 1.2; }
@@ -317,8 +333,8 @@
   .ac-sheet-shape > div { position: absolute; inset: 0; display: grid; align-content: start; padding: 3px 7px; overflow: hidden; white-space: pre-wrap; line-height: 1.2; }
   .ac-sheet-shape > div[data-vertical="middle"] { align-content: center; }
   .ac-sheet-shape > div[data-vertical="bottom"] { align-content: end; }
-  .ac-sheet-page > table thead :is(th, td) { position: sticky; inset-block-start: 0; z-index: 2; background: var(--aster-sunk); text-align: center; }
-  .ac-sheet-page > table tbody th { position: sticky; inset-inline-start: 0; z-index: 1; text-align: end; }
+  .ac-sheet-page > table thead :is(th, td) { position: sticky; inset-block-start: 0; z-index: 3; background: var(--aster-sunk); text-align: center; }
+  .ac-sheet-page > table tbody th { position: sticky; inset-inline-start: 0; z-index: 2; text-align: end; }
   .ac-sheet figure { margin: 0; padding: 16px; inline-size: min(100%, 44rem); }
   .ac-sheet figure > canvas { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--aster-rule); }
   .ac-preview-pdf { display: flex; overflow: hidden; }

@@ -82,6 +82,8 @@ export interface OfficeSheetValues {
   readonly shapes?: readonly OfficeShape[];
   /** Charts drawn inside a cell. */
   readonly sparklines?: readonly { readonly frame: OfficeFrame; readonly primitives: readonly unknown[] }[];
+  /** Cells left blank because their formula, or one it depends on, has no saved result and can't be calculated. */
+  readonly formulasOmitted?: number;
   /** Objects on this sheet, or in the workbook, that are left out or drawn in a simpler form. */
   readonly objectsOmitted?: number;
   readonly workbookIncomplete?: boolean;

@@ -252,7 +252,7 @@ export class PreviewSheet {
       }
       case "sheet": {
         const values = state.values;
-        const notes = values ? [values.clipped ? t("previewSheetClipped") : "", values.chartsOmitted ? t("previewChartsOmitted") : "", values.objectsOmitted || values.workbookIncomplete ? t("previewObjectsOmitted") : ""].filter(Boolean) : [];
+        const notes = values ? [values.clipped ? t("previewSheetClipped") : "", values.chartsOmitted ? t("previewChartsOmitted") : "", values.formulasOmitted ? t("previewFormulasOmitted") : "", values.objectsOmitted || values.workbookIncomplete ? t("previewObjectsOmitted") : ""].filter(Boolean) : [];
         return html`<div class="ac-preview-tools">
             ${state.sheets.length > 1 ? html`<div class="ac-preview-label"><span aria-hidden="true">${t("previewSheet")}</span>
               <aster-choice class="ac-preview-choice" .labelled=${false} .label=${t("previewSheet")}

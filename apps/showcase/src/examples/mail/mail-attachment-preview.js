@@ -442,6 +442,7 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     body.replaceChildren(view);
     status.textContent = values.clipped ? text("Showing a limited range of rows and columns.") : "";
     if (values.chartsOmitted) status.textContent += " " + text("Some charts exceed the preview limits.");
+    if (values.formulasOmitted) status.textContent += " " + text("Some formula results are unavailable in this preview. Download the workbook and open it in Excel to recalculate.");
     if (values.objectsOmitted || values.workbookIncomplete) status.textContent += " " + text("Some pictures, shapes or formatting are missing or simplified.");
   }
   async function showGrid(values, current = generation) {

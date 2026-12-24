@@ -4,6 +4,22 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.53
+
+Excel previews now calculate supported formulas when a workbook has no saved result. You can also read clipped cell text in full.
+
+**For the calculated results, use `@getaster/office` 1.0.16.** If you serve its files yourself, copy them to a new versioned address and keep the previous ones for open tabs.
+
+### Excel previews (`@getaster/elements-preview`)
+
+- **Supported formulas without a saved result are calculated.**
+  - *Before:* their cells were blank, with no explanation. This is common in files written by scripts, which often save formulas without results.
+  - *Now:* the preview calculates them when it opens the file, for up to three seconds. A cell it can't calculate stays blank, and a note says that some results are unavailable. The preview also leaves results blank when it detects a dependency on an unavailable calculation. Results saved in the file are shown as they are.
+  - *Check:* a workbook loader of your own can report blank cells through `formulasOmitted` in `OfficeSheetValues`.
+- **Cells filled by one array formula all show their saved values.** Before, only the first did.
+- **Text cut short by its column can be read in full.** Click a cell, or reach it with Tab and the arrow keys. Hovering shows the text too.
+- **Text fits its columns better when the reader doesn't have the workbook's font.** Before, dates and headings were often cut short in columns wide enough for them in Excel.
+
 ## 0.8.51
 
 People can add files to any form with the new file chooser, and reply to a specific message in a conversation. You can now see charts, pictures and formatting directly in an Excel attachment. If you allow writes to retry after sign-in, Aster UI now checks the service's response before trying again. When a save is refused, the message says if the problem is with something not shown on the page. Arabic and Hebrew messages can appear alongside English, each with its own text direction.

@@ -35,11 +35,11 @@
     },
     {
       "path": "BUILD_NUMBER",
-      "sha256": "9e62e6489fcc4bc58be7cb23e74d25cbfcc3732c1f70e8c37f12a756d1db9381"
+      "sha256": "877a8799041017f1719854e4e295c6dca56cd1cf1b1914d1bfed9281f7fc2686"
     },
     {
       "path": "CHANGELOG.md",
-      "sha256": "4908a31b96bef603951a78e3811917189d3febc8bbc0e35c8f9de8df2ba86001"
+      "sha256": "90ed701260de6289b27c5683c82fc09e08770f8f771be8ddfce4dc8850cdb28d"
     },
     {
       "path": "LICENSE",
@@ -711,15 +711,15 @@
     },
     {
       "path": "apps/showcase/src/examples/mail/mail-attachment-preview.js",
-      "sha256": "5af71252d294e034deae73063b857d5e7d24505dda035b2e63aa2e3a8f527cb6"
+      "sha256": "035dc35acb210ea6af8376dbde323a0ac4829401f9854b241b30874d29f4aa3e"
     },
     {
       "path": "apps/showcase/src/examples/mail/mail-east-asian-messages.js",
-      "sha256": "1c3ad63a751d32a8ea8b734081e763596bd2fb8dff03528c7e2da7f1cdc20272"
+      "sha256": "dc179b48a62bb74c3f33cd1d9736e76dea8fbec296210712a211fb4397a45569"
     },
     {
       "path": "apps/showcase/src/examples/mail/mail-language.js",
-      "sha256": "1e83506c5f67286910f0a716c5c1872cbdf72e8502dd7b64e97e5ca67aca8391"
+      "sha256": "17d76d41e357925f8648073b702adfa2d0c44040e582afab3bf1a7ed646117a4"
     },
     {
       "path": "apps/showcase/src/examples/mail/mail-mock.js",
@@ -975,7 +975,7 @@
     },
     {
       "path": "bun.lock",
-      "sha256": "b5586c578340cb28ba0711ca95949e79b3ce1c6ccbffa810b9d674dd6e732392"
+      "sha256": "af54b3ade04163710f612ba7d32eca3e70cf7adc61c49e5305b5d3d70291a0c0"
     },
     {
       "path": "bunfig.toml",
@@ -1055,7 +1055,7 @@
     },
     {
       "path": "docs/guide/conversation-preview.md",
-      "sha256": "f1c0b0788beb354231651b68aad5b11a39fa6de5ff0843cb3d5039d08c9045cc"
+      "sha256": "21348d39efc2179cd44488e477524bec6bfd1d6c8578acfe59057673c425dff2"
     },
     {
       "path": "docs/guide/dashboard-widgets.md",
@@ -1363,7 +1363,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "f8a59754221720640179389fef3089f894fb53f760a2f55d708ce158706bc35f"
+      "sha256": "1dfd8526a45005cf30fc13c36993fed975b1bfc9905573e77d8c358c7db9d5bb"
     },
     {
       "path": "packages/data/NOTICE",
@@ -1779,7 +1779,7 @@
     },
     {
       "path": "packages/elements-preview/src/conversation/composer.ts",
-      "sha256": "ae2824039b3e3b6e34bf3b3fc578649baa48261ac83965bb5e8653d4ed894703"
+      "sha256": "da736225e80de91f1e46a0cf2adc938e159077ce0fbcc6e33788e896add8e191"
     },
     {
       "path": "packages/elements-preview/src/conversation/draft-files.ts",
@@ -1795,11 +1795,11 @@
     },
     {
       "path": "packages/elements-preview/src/conversation/preview-sheet.ts",
-      "sha256": "2413429b5b6d5c08ccf8bc38165a97b278230958c130ba5ddf9c60b787e8198e"
+      "sha256": "a777021c0bbef4fde43971024aa14d2d327017d6b0b2d88c79d3beedf0609bad"
     },
     {
       "path": "packages/elements-preview/src/conversation/preview.ts",
-      "sha256": "9be6922c52066fe3ee9b887dff913b66b565665c9bcea87248c7ae671658f413"
+      "sha256": "1e155ae040d11bd2fc3ec444a23537bab290dd24ee859a8f1963748d739b2805"
     },
     {
       "path": "packages/elements-preview/src/conversation/session.ts",
@@ -1823,7 +1823,7 @@
     },
     {
       "path": "packages/elements-preview/src/conversation/workbook-view.ts",
-      "sha256": "aa3f8a671c9d1f2e20a89c333fc26857dc87dbf90f020d580c8725bc14c0f878"
+      "sha256": "476a58393400c911ed9edd5f51615d4266b56734ee557e87f41b41f6ce47b608"
     },
     {
       "path": "packages/elements-preview/src/files/file-chooser.ts",
@@ -1907,7 +1907,7 @@
     },
     {
       "path": "packages/elements-preview/src/styles/conversation.css",
-      "sha256": "d3305638e859d0ce910f22683febdd1e2f4dab327d777afe3317c534b78379ba"
+      "sha256": "f9f23eb93cdaf1eafaba1594b5c7b1d9a048b5d03216962a126c6f0273c60259"
     },
     {
       "path": "packages/elements-preview/src/styles/files.css",

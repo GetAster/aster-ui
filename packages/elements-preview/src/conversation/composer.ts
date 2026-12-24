@@ -103,6 +103,7 @@ const CONVERSATION_DEFAULTS = {
   previewSheetEmpty: "This sheet is empty.",
   previewSheetClipped: "Showing the start of this sheet. Download the file for all of it.",
   previewChartsOmitted: "Some charts are too large to show here. Download the file to see them.",
+  previewFormulasOmitted: "Some formula results are unavailable in this preview. Download the workbook and open it in Excel to recalculate.",
   previewObjectsOmitted: "Some pictures, shapes or formatting in this workbook are missing or simplified here. Download the file to see them.",
   previewIcon: "Icon {step} of {count}",
   previewChart: "Chart",

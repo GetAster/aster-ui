@@ -28,7 +28,7 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.13.0",
-    "@getaster/office": "1.0.14",
+    "@getaster/office": "1.0.16",
     "@playwright/test": "^1.64.0",
     "@types/bun": "^1.2.15",
     "echarts": "6.1.0",

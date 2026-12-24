@@ -189,6 +189,7 @@ export const eastAsianMessages = {
   "Page {page} of {count}": ["第 {page} 页，共 {count} 页", "{count} ページ中 {page} ページ"],
   "Workbook chart": ["工作簿图表", "ブックのグラフ"],
   "Some charts exceed the preview limits.": ["部分图表超出了预览限制。", "一部のグラフがプレビューの上限を超えています。"],
+  "Some formula results are unavailable in this preview. Download the workbook and open it in Excel to recalculate.": ["此预览无法显示部分公式结果。请下载工作簿并在 Excel 中打开以重新计算。", "このプレビューでは一部の数式の結果を表示できません。ブックをダウンロードし、Excel で開いて再計算してください。"],
   "Some pictures, shapes or formatting are missing or simplified.": ["部分图片、形状或格式缺失或已简化。", "一部の画像、図形、書式が表示されないか、簡略化されています。"],
   "Icon {step} of {count}": ["第 {step} 个图标，共 {count} 个", "{count} 個中 {step} 番目のアイコン"],
   "Previous slide": ["上一张幻灯片", "前のスライド"],

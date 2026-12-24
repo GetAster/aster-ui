@@ -26,7 +26,7 @@ function styleCell(cell: HTMLElement, style: OfficeCellStyle | undefined, alignm
   const css = cell.style;
   css.textAlign = alignment;
   if (!style) return;
-  css.fontFamily = `${CSS.escape(style.font)}, system-ui, sans-serif`;
+  css.fontFamily = `${CSS.escape(style.font)}, "Aster Sheet Fallback", system-ui, sans-serif`;
   css.fontSize = `${style.points}pt`;
   if (style.bold) css.fontWeight = "bold";
   if (style.italic) css.fontStyle = "italic";
@@ -146,7 +146,7 @@ function sheetTable(sheet: OfficeSheetValues, label: string, text: WorkbookText)
       if (look) styleCell(cell, sheet.styles?.[look[0]], look[1]);
       if (value && !span && sheet.columnWidths && (look?.[1] ?? "left") === "left" && !sheet.styles?.[look?.[0] ?? -1]?.wrap) {
         const width = room(r, c);
-        if (width > sheet.columnWidths[c]!) { cell.dataset.over = ""; content.style.setProperty("--ac-text-room", `${width - 8}px`); }
+        if (width > sheet.columnWidths[c]!) { cell.dataset.over = ""; content.style.setProperty("--ac-text-room", `${width - 5}px`); }
       }
       if (extra?.bar) {
         const [start, end, colour, fades] = extra.bar, at = (part: number) => `${Math.round(part * 1000) / 10}%`, soft = fades ? `color-mix(in srgb, ${colour}, white 70%)` : colour;
@@ -292,6 +292,69 @@ function chartFigure(chart: OfficeChart, text: WorkbookText): HTMLElement {
   return figure;
 }
 
+/** Whether a cell's text is cut short by its column or row. */
+const shortened = (cell: HTMLElement) => {
+  const text = cell.lastElementChild;
+  return !!text && (text.scrollWidth > text.clientWidth || text.scrollHeight > text.clientHeight + 1);
+};
+
+/**
+ * One tab stop for the cells: a click or the arrow keys choose a cell, and a shortened one opens over its neighbours while chosen.
+ * Hovering gives the same text as a tooltip.
+ */
+function readable(table: HTMLTableElement): void {
+  let current = table.tBodies[0]?.querySelector("td") ?? undefined;
+  if (current) current.tabIndex = 0;
+  const cellAt = (e: Event) => (e.target as Element).closest<HTMLTableCellElement>("tbody td");
+  const choose = (cell: HTMLTableCellElement) => {
+    if (current) current.tabIndex = -1;
+    current = cell; cell.tabIndex = 0;
+    cell.focus({ preventScroll: true });
+    cell.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+  table.addEventListener("pointerover", e => {
+    const cell = cellAt(e);
+    if (cell && !cell.title && shortened(cell)) cell.title = cell.textContent ?? "";
+  });
+  table.addEventListener("click", e => { const cell = cellAt(e); if (cell) choose(cell); });
+  table.addEventListener("focusin", e => { const cell = cellAt(e); if (cell && shortened(cell)) cell.dataset.open = ""; });
+  table.addEventListener("focusout", e => { delete cellAt(e)?.dataset.open; });
+  table.addEventListener("keydown", e => {
+    const cell = cellAt(e);
+    if (!cell || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const next = neighbour(table, cell, e.key);
+    if (!next) return;
+    e.preventDefault();
+    choose(next);
+  });
+}
+
+/** The cell an arrow, Home or End key leads to. */
+function neighbour(table: HTMLTableElement, from: HTMLTableCellElement, key: string): HTMLTableCellElement | undefined {
+  const rtl = getComputedStyle(table).direction === "rtl", { width, left } = from.getBoundingClientRect();
+  const rows = [...table.tBodies[0]!.rows], row = rows.indexOf(from.parentElement as HTMLTableRowElement);
+  const cells = (i: number) => [...rows[i]?.querySelectorAll("td") ?? []];
+  /** The nearest cell, row by row, that covers a horizontal position. */
+  const under = (start: number, step: number, x: number) => {
+    for (let i = start; i >= 0 && i < rows.length; i += step) {
+      const hit = cells(i).find(c => { const box = c.getBoundingClientRect(); return x >= box.left && x < box.right; });
+      if (hit) return hit;
+    }
+    return undefined;
+  };
+  switch (key) {
+    case "ArrowDown": return under(row + from.rowSpan, 1, left + Math.min(4, width / 2));
+    case "ArrowUp": return under(row - 1, -1, left + Math.min(4, width / 2));
+    case "ArrowLeft": case "ArrowRight": {
+      const siblings = cells(row), forward = (key === "ArrowRight") !== rtl;
+      return siblings[siblings.indexOf(from) + (forward ? 1 : -1)];
+    }
+    case "Home": return cells(row)[0];
+    case "End": return cells(row).at(-1);
+    default: return undefined;
+  }
+}
+
 const built = new WeakMap<OfficeSheetValues, HTMLElement>();
 /** One sheet as the workbook shows it: cells with their formatting, then pictures, shapes and charts over them. Built once per sheet, so a re-render keeps scroll positions and open chart data. */
 export function workbookView(sheet: OfficeSheetValues, label: string, text: WorkbookText): HTMLElement {
@@ -303,7 +366,8 @@ export function workbookView(sheet: OfficeSheetValues, label: string, text: Work
     const page = root.appendChild(make("div", "ac-sheet-page")), over = objects(sheet, text);
     page.dir = sheet.rightToLeft ? "rtl" : "ltr";
     if (sheet.gridlines === false) page.dataset.plain = "";
-    page.append(sheetTable(sheet, label, text));
+    const table = page.appendChild(sheetTable(sheet, label, text));
+    readable(table);
     if (over) page.append(over);
   }
   else if (!charts.length) root.appendChild(make("p", "ac-preview-message")).textContent = text.empty;

@@ -484,9 +484,20 @@ visible sheet with its layout and formatting: fonts, colours, borders, alignment
 widths, table styles and conditional formatting with its colour scales, data
 bars and icons. Pictures, shapes, charts and sparklines sit where the sheet has
 them, and the values behind each chart are under Chart data. It covers the first
-200 rows and 32 columns and says when there is more. Grouped shapes, SmartArt,
-embedded objects and pictures linked from elsewhere are left out, and unusual
-shapes, such as stars, are drawn as rectangles. A conditional format with icons
+200 rows and 32 columns and says when there is more.
+
+Formulas show the result saved in the file. Files written by scripts often have
+none, so the preview calculates those itself, for up to three seconds. A cell it
+can't calculate stays blank, and a note says that some results are unavailable.
+The preview also leaves results blank when it detects a dependency on an
+unavailable calculation. It can miss one: if an unavailable formula fills
+several cells and the file doesn't record which, a formula that reads only one
+of the others sees it as empty. To read all of a cell cut short
+by its column, click it or reach it with Tab and the arrow keys. Hovering shows
+the full text too.
+
+Grouped shapes, SmartArt, embedded objects and pictures linked from elsewhere
+are left out, and unusual shapes, such as stars, are drawn as rectangles. A conditional format with icons
 picked one by one shows its set's standard icons, which can mean something else,
 and custom colours for bars below zero show as red. In each case the preview says
 that something is missing or simplified. A shape's gradient fill becomes one

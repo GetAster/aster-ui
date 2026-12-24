@@ -6,7 +6,7 @@
       "name": "aster-ui",
       "devDependencies": {
         "@axe-core/playwright": "^4.13.0",
-        "@getaster/office": "1.0.14",
+        "@getaster/office": "1.0.16",
         "@playwright/test": "^1.64.0",
         "@types/bun": "^1.2.15",
         "echarts": "6.1.0",
@@ -179,7 +179,7 @@
 
     "@getaster/mock": ["@getaster/mock@workspace:packages/mock"],
 
-    "@getaster/office": ["@getaster/office@1.0.14", "", {}, "sha512-rEP9brm2xAS3ol+JKwuZj7Yx7CYTlSfspjZtCHeArvM6DOWGmRTV48RbQvhdby2ngRNF+b87A02BhB5iRIMRag=="],
+    "@getaster/office": ["@getaster/office@1.0.16", "", {}, "sha512-L24ik0ztX+NWhuO3JnwJCd9iQoJ30Xrh8ebprzexmINABU8JmCxVGcdY8aFlKkC3cw7X1oRsbiMy80M1jq47HQ=="],
 
     "@getaster/react": ["@getaster/react@workspace:packages/react"],
 
