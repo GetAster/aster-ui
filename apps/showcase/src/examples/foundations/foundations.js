@@ -24,6 +24,15 @@ const exact = byId("exact"), quantity = byId("quantity");
 Object.assign(exact, { label: "Unit price", labelled: true, value: "9007199254740993.25", step: "0.05", stepButtons: true, prefixText: "£", min: "0" });
 Object.assign(quantity, { label: "Quantity", labelled: true, numericType: "integer", value: "2", min: "0", max: "9", stepButtons: true, suffixText: "devices" });
 effect(() => { byId("exact-output").textContent = `Canonical value: ${exact.value ?? "empty"}`; byId("quantity-output").textContent = `Canonical value: ${quantity.value ?? "empty"}`; });
+let options = [
+  { id: "replies", label: "Someone replies to me", hint: "Sent straight away.", on: true },
+  { id: "changes", label: "A project I follow changes its dates or its budget", hint: "One summary each morning.", on: false },
+];
+const drawOptions = () => render(html`<aster-composite-field .label=${"Email me when"} .help=${"Applies to every project you follow."}
+  .error=${options.some(o => o.on) ? "" : "Choose at least one, or turn off email in your account."}
+  .content=${html`${options.map(o => html`<aster-check .label=${o.label} .hint=${o.hint} .labelled=${true} .labelPosition=${"end"} .checked=${o.on}
+    @change=${e => { options = options.map(x => x.id === o.id ? { ...x, on: e.target.checked } : x); drawOptions(); }}></aster-check>`)}`}></aster-composite-field>`, byId("options"));
+drawOptions();
 render(html`<aster-composite-field .label=${"Dimensions"} .help=${"An application-owned structured value; no implicit serialization."}
   .value=${{ width: "20", height: "10" }} .renderValue=${({ value, commit, readOnly }) => html`
     <aster-number-field .label=${"Width"} .labelled=${true} .value=${value.width} .readOnly=${readOnly} .suffixText=${"cm"}

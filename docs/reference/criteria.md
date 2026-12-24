@@ -17,7 +17,8 @@ labels and derived values ([[staticMethod:parseTemplate]]).
 ## The forms of criteria
 
 Every node has an `op`. Comparisons name a `field` of the entity type; to
-write one against a related record use `via`, `any` or `all`. The right-hand
+write one against a related record use `via`, `any` or `all`, not a path:
+`select` and `orderBy` take `"lead/name"`, a filter doesn't. The right-hand
 column is what [[staticMethod:toFilter]] returns, before percent-encoding, for
 entity type `Project`.
 

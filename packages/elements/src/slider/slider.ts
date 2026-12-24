@@ -322,13 +322,15 @@ export class Slider extends BoundField {
 
   #key(e: KeyboardEvent, thumb: 0 | 1): void {
     const s = this.#snapshot;
-    if (!s || s.readOnly || s.disabled || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (!s || s.disabled || e.altKey || e.ctrlKey || e.metaKey) return;
     const values = s.values.length ? s.values : [s.scale.min];
     const room = thumbBounds(thumb, values as unknown as Pair, s.scale, this.#minGap.peek());
     const to = keyTarget(e.key, values[thumb] ?? s.scale.min, room, s.scale, s.largeStep, isRtl(this));
     if (to === undefined) return;
+    // A read-only slider keeps its keys too: passed on, they would scroll the page away from it.
     e.preventDefault();
-    if (to !== values[thumb] || s.values.length === 0) this.#commit(this.#place(thumb, to, values, s.scale));
+    if (s.readOnly || (to === values[thumb] && s.values.length)) return;
+    this.#commit(this.#place(thumb, to, values, s.scale));
   }
 
   /** A number typed in a paired box: it follows the slider while valid, and commits when the box does. */

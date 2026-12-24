@@ -37,6 +37,8 @@ export class ODataError extends Error {
   readonly databaseRolledBack: boolean;
   /** The answer was an OData error object with a string `code` and `message`, both with text: its shape only, not a page or a shape the client patched up. */
   readonly wellFormed: boolean;
+  /** The failed action's name for the record it was called on; a target that starts with it names a property of that record. */
+  readonly binding: string | undefined;
 
   constructor(
     status: number,
@@ -52,6 +54,7 @@ export class ODataError extends Error {
       readonly externalEffects?: boolean;
       readonly databaseRolledBack?: boolean;
       readonly wellFormed?: boolean;
+      readonly binding?: string | undefined;
     } = {},
   ) {
     super(message);
@@ -67,6 +70,7 @@ export class ODataError extends Error {
     this.externalEffects = extra.externalEffects ?? false;
     this.databaseRolledBack = this.externalEffects && (extra.databaseRolledBack ?? false);
     this.wellFormed = extra.wellFormed ?? false;
+    this.binding = extra.binding;
   }
 
   /** Someone changed the record since it was read (412). */
@@ -120,38 +124,64 @@ export function statedOutcome(status: number, e: Record<string, unknown>): Pick<
   return { outcome, externalEffects, databaseRolledBack: externalEffects && outcome === "unknown" && e["@AsterData.DatabaseRolledBack"] === true };
 }
 
-/** The error a non-2xx answer describes. `reference` is the answer's `X-Aster-Operation-Id`, which wins over the body's annotation. */
-export function errorFromResponse(status: number, body: string, etag?: string, reference?: string): ODataError {
+/** Whether a body starts as JSON but can't be read as such: whatever outcome it stated is lost, so it settles nothing. */
+export function cutOff(body: string): boolean {
+  if (!/^\s*[{[]/.test(body)) return false;
   try {
-    const parsed = JSON.parse(body) as { error?: Record<string, unknown> };
-    const e = parsed.error;
-    if (e && typeof e === "object") {
-      const details = Array.isArray(e.details)
-        ? (e.details as Record<string, unknown>[]).map((d) => ({
-            code: String(d.code ?? ""),
-            message: String(d.message ?? ""),
-            ...(typeof d.target === "string" ? { target: d.target } : {}),
-            ...(typeof d.params === "object" && d.params !== null && !Array.isArray(d.params) ? { params: d.params as Record<string, unknown> } : {}),
-          }))
-        : [];
-      return new ODataError(
-        status,
-        String(e.code ?? status),
-        String(e.message ?? `Request failed with status ${status}`),
-        details,
-        typeof e.target === "string" ? e.target : undefined,
-        etag,
-        {
-          reference: reference ?? (typeof e["@AsterData.OperationId"] === "string" ? e["@AsterData.OperationId"] : undefined),
-          ...statedOutcome(status, e),
-          wellFormed: shaped(e.code, e.message),
-        },
-      );
-    }
+    JSON.parse(body);
+    return false;
   } catch {
-    // Not JSON: fall through to a generic error.
+    return true;
   }
-  return new ODataError(status, String(status), `Request failed with status ${status}`, [], undefined, etag, { reference });
+}
+
+/**
+ * The error a non-2xx answer describes. `reference` is the answer's `X-Aster-Operation-Id`, which wins over the body's annotation.
+ * What the error states about the outcome never depends on whether its other parts can be read.
+ */
+export function errorFromResponse(status: number, body: string, etag?: string, reference?: string, binding?: string): ODataError {
+  const e = errorObject(body);
+  if (!e) return new ODataError(status, String(status), `Request failed with status ${status}`, [], undefined, etag, { reference, ...(cutOff(body) ? { outcome: "unknown" as const } : {}) });
+  const entries: unknown[] = Array.isArray(e.details) ? e.details : [];
+  const details = entries.filter(isObject);
+  return new ODataError(
+    status,
+    text(e.code, String(status)),
+    text(e.message, `Request failed with status ${status}`),
+    details.map((d) => ({
+      code: text(d.code, ""),
+      message: text(d.message, ""),
+      ...(typeof d.target === "string" ? { target: d.target } : {}),
+      ...(isObject(d.params) ? { params: d.params } : {}),
+    })),
+    typeof e.target === "string" ? e.target : undefined,
+    etag,
+    {
+      reference: reference ?? (typeof e["@AsterData.OperationId"] === "string" ? e["@AsterData.OperationId"] : undefined),
+      ...statedOutcome(status, e),
+      wellFormed: shaped(e.code, e.message) && details.length === entries.length,
+      binding,
+    },
+  );
+}
+
+/** The `error` object of a body, if it has one. */
+export function errorObject(body: string): Record<string, unknown> | undefined {
+  try {
+    const parsed = JSON.parse(body) as { error?: unknown } | null;
+    return isObject(parsed?.error) ? parsed.error : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** A string, or a number or boolean as one; anything else is `fallback`. */
+function text(value: unknown, fallback: string): string {
+  return typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : fallback;
 }
 
 /**

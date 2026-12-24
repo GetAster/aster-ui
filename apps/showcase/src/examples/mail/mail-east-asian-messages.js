@@ -189,6 +189,8 @@ export const eastAsianMessages = {
   "Page {page} of {count}": ["第 {page} 页，共 {count} 页", "{count} ページ中 {page} ページ"],
   "Workbook chart": ["工作簿图表", "ブックのグラフ"],
   "Some charts exceed the preview limits.": ["部分图表超出了预览限制。", "一部のグラフがプレビューの上限を超えています。"],
+  "Some pictures, shapes or formatting are missing or simplified.": ["部分图片、形状或格式缺失或已简化。", "一部の画像、図形、書式が表示されないか、簡略化されています。"],
+  "Icon {step} of {count}": ["第 {step} 个图标，共 {count} 个", "{count} 個中 {step} 番目のアイコン"],
   "Previous slide": ["上一张幻灯片", "前のスライド"],
   "Next slide": ["下一张幻灯片", "次のスライド"],
   "Choose slide": ["选择幻灯片", "スライドを選択"],
@@ -220,5 +222,4 @@ export const eastAsianMessages = {
   "No matches": ["没有匹配项", "該当する項目がありません"],
   "Chart data": ["图表数据", "グラフのデータ"],
   "Category": ["类别", "カテゴリ"],
-  "Source values are available in Chart data.": ["原始数值可在图表数据中查看。", "元の値はグラフのデータで確認できます。"],
 };

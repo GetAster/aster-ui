@@ -370,6 +370,20 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
     const { key: _key, generation: _generation, format: _format, ...shown } = g;
     return { ...shown, checking: this.#checking.value > 0, canCheck: !!this.adapter.checkSend };
   });
+  /**
+   * Why `send()` would refuse the draft as it stands, or `undefined` when nothing
+   * blocks it: an unresolved send, unsettled files, a reply target that is gone,
+   * or content already set aside. An empty draft and a send under way aren't reasons.
+   */
+  readonly sendBlocked = computed<string | undefined>(() => {
+    if (this.#guard.value) return SEND_GUARDED;
+    // A file still uploading, or one that failed or was refused, would be left out without a word.
+    if (this.files && !this.files.settled.value) return this.files.uploading.value ? FILES_UPLOADING : FILES_UNSETTLED;
+    const target = this.#replyTarget.value;
+    if (target?.unavailable) return TARGET_GONE;
+    const aside = this.#setAside(this.draft.value, fileKey(this.files?.attachments.value ?? []), target?.entryId ?? "");
+    return aside && asideText(aside);
+  });
   readonly #arrivals = signal(0);
   /** Newer entries beyond the window when it does not hold the newest, as the adapter reports them. */
   readonly arrivals = this.#arrivals as import("@preact/signals-core").ReadonlySignal<number>;
@@ -770,23 +784,13 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
     const send = this.adapter.send, text = this.draft.peek();
     const attachments = this.files?.attachments.peek() ?? [];
     if (!send || (!text.trim() && !attachments.length) || this.lifetime.disposed) return Promise.resolve(false);
-    if (this.#refuseGuarded()) return Promise.resolve(false);
-    // A file still uploading, or one that failed or was refused, would be left out without a word.
-    if (this.files && !this.files.settled.peek()) {
-      this.#sendError.value = this.files.uploading.peek() ? FILES_UPLOADING : FILES_UNSETTLED;
+    const blocked = this.sendBlocked.peek();
+    if (blocked !== undefined) {
+      this.#sendError.value = blocked;
       return Promise.resolve(false);
     }
     const target = this.#replyTarget.peek();
-    if (target?.unavailable) {
-      this.#sendError.value = TARGET_GONE;
-      return Promise.resolve(false);
-    }
     const files = fileKey(attachments), targetId = target?.entryId ?? "";
-    const aside = this.#setAside(text, files, targetId);
-    if (aside) {
-      this.#refuseAside(aside);
-      return Promise.resolve(false);
-    }
     if (this.#key?.text !== text || this.#key.files !== files || this.#key.target !== targetId) this.#key = { text, files, target: targetId, key: crypto.randomUUID() };
     const key = this.#key.key;
     this.#begin(key);
@@ -850,7 +854,7 @@ export class ConversationSession<E extends ConversationEntry = ConversationEntry
   readonly #linked = new Set<string>();
   /** The set-aside attempt whose content this is, if any. */
   #setAside(text: string, files: string, target: string): Aside | undefined {
-    return this.#aside.peek().find(a => a.text === text && a.files === files && a.target === target);
+    return this.#aside.value.find(a => a.text === text && a.files === files && a.target === target);
   }
   /**
    * Files in the draft that an unresolved or set-aside send also carries,

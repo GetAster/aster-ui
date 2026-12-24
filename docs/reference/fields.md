@@ -237,8 +237,11 @@ A [[class:Check]] places a beside label in the checkbox itself: `"start"`
 puts it before the box and `"end"` after it. The label is then part of the
 checkbox's own `label`, so clicking the text toggles it, and it follows the
 text direction. Beside the box there's no "Optional" marker, and the pending dot and Revert
-follow the label on the same line; hints, reasons and errors stay below. Use
-it for a toggle in a toolbar or a single option such as "Remember me".
+follow the label on the same line. A long label wraps with the box on its first
+line, and hints, reasons and errors sit below, starting where the label does.
+On touch the row is at least 44px tall. Use it for a toggle in a toolbar, a
+single option such as "Remember me", or each option in a
+[group of checkboxes](../guide/fields-and-layouts.md#group-checkboxes).
 
 ```ts
 html`<aster-check .model=${view} .field=${"onlyToReview"} .label=${"Only rows to review"}

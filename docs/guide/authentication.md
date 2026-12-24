@@ -86,6 +86,9 @@ challenge: ({ response }) => response.status === 401 || (
 ),
 ```
 
+This recovers reads. A write refused with such a status needs one more step: see
+[Choose which operations may replay](#choose-which-operations-may-replay).
+
 Treat ordinary permission denial separately. A login endpoint rejecting entered
 credentials should display that failure in the login UI, without starting another
 recovery cycle.
@@ -96,6 +99,32 @@ Only GET is replayable by default. A rejected write throws
 `AuthenticationError` with reason `replay-blocked` before opening login. Allow
 writes only when the server guarantees the rejected operation was not applied,
 or when a stable idempotency key and server deduplication make replay safe.
+
+Even when `replay` allows it, a write is sent again only if the answer settles
+that it was not applied:
+
+| Answer to the write | What happens |
+|---|---|
+| A 401 that states no outcome, including one with an empty or HTML body | Sign in, then send once more |
+| Any challenge that states `@AsterData.Outcome: "NotApplied"` on a 4xx, 501 or 503, or on a 507 with code `ResponseTooLarge` | Sign in, then send once more |
+| One that states the write may have been applied, contradicts itself, claims `NotApplied` on another status such as 500, or whose JSON is cut off | The answer goes back to the caller. The outcome is unknown. |
+| Any other status that states no outcome, such as a 403 your `challenge` recognises | `AuthenticationError` with reason `replay-blocked`. The outcome is unknown, so offer **Check status**. |
+
+If your service answers an expired session with another status and always does so
+before running the request, turn that answer into a 401 in your own transport:
+
+```typescript
+const service = fetchTransport('/odata');
+const transport = authentication.wrap(async (request) => {
+  const response = await service(request);
+  const expired = response.status === 403 && response.headers['x-session-state'] === 'expired';
+  return expired ? { ...response, status: 401 } : response;
+});
+const ctx = await DataContext.connect(transport, { serviceRoot: '/odata' });
+```
+
+If you rely on an idempotency key instead, send the write again yourself with the
+same key after signing in.
 
 The mail mock rejects expired sessions before touching data, so its explicit
 policy is:
@@ -185,7 +214,7 @@ When a save meets an expired session, the work splits like this:
 | Aster UI | Your application |
 |---|---|
 | Holds the refused request while your `recover` runs, and lets other requests wait for the same sign-in. | Shows its own sign-in, and resolves `recover` only when credentials work again. |
-| Sends a refused request once more after signing in, for the same identity, and never a second time. It does this only when your `replay` allows it. | Allows `replay` only when your service refuses an expired session before doing anything, as a 401 means. |
+| Sends a refused request once more after signing in, for the same identity, and never a second time. It does this only when your `replay` allows it. | Allows `replay` only when your service refuses an expired session before doing anything, as a 401 means. A write refused with another status also needs `NotApplied` in the answer. |
 | Never resends a write that failed for any other reason, such as a lost connection or a 5xx. | Decides what the person does next after such a failure. |
 | Keeps the form's edits whatever happens, and reports a 401 as not saved (`applied: "no"`). [Problems](../reference/#class:Problems) then says "Sign in again to continue." with **Sign in**, and no **Check status**. | Gives Problems a `signIn` action. When the person cancels or sign-in fails, it starts sign-in again. |
 | Keeps an earlier result unknown when the retry is refused, if the earlier save may have gone through. Problems then offers **Check status** beside **Sign in**. | Sends again from **Sign in** only when the outcome is `applied: "no"`. Otherwise it signs in and lets the person check first. |

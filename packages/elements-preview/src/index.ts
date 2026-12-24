@@ -1,11 +1,14 @@
 export { ConversationSession, ConversationUnshownError, type ConversationWithdrawal, type ConversationEntry, type ConversationAdapter, type ConversationWindow, type ConversationTarget, type ConversationSessionOptions, type ConversationOperation, type ConversationChange, type ConversationSink, type ConversationReviewOutcome, type ConversationReviewRequest, type ConversationSendState, type PrincipalRef, type ConversationAttachment, type ConversationOrder, type ConversationOrderPart, type ConversationReplyRef, type ConversationReplyTarget, type ConversationUndoSend, type ConversationUnsentReply, type ConversationHeldReply, type ConversationReconciled, type ConversationSendGuard, type ConversationCheckResult, type ConversationSendResolution, type ConversationSetAsideSend } from "./conversation/session.ts";
 export { ConversationDraftFiles, type ConversationDraftFile, type ConversationFileOptions, type ConversationFileRefusal, type ConversationUploadRequest } from "./conversation/draft-files.ts";
-export { windowedConversation, type WindowedConversationOptions, type ChangeHints, type ChangeWatch } from "./conversation/windowed-adapter.ts";
+export { windowedConversation, type WindowedConversationOptions, type WindowedReconciledRow, type ChangeHints, type ChangeWatch } from "./conversation/windowed-adapter.ts";
 export { webDataChangeHints, type WebDataChangeHintsOptions, type WebDataHintStats } from "./conversation/webdata-hints.ts";
 export { ContextualHierarchy, type HierarchyEntry, type HierarchyLevel } from "./hierarchy/hierarchy.ts";
 export { ConversationPane, ConversationReader, type ConversationEntryRenderer, type ConversationContextProvider, type ConversationPassage, type ConversationPassageProvider, type ConversationReaderActions, type ConversationReadingLocation } from "./conversation/view.ts";
 export { AccountMenu } from "./account-menu/account-menu.ts";
 export type { ConversationComposerOptions } from "./conversation/composer.ts";
 export type { ConversationAwaiting, ConversationRevealBlock, ConversationRevealOptions } from "./conversation/awaiting.ts";
-export type { AttachmentPreviewOptions, PreviewKind as AttachmentPreviewKind, OfficePreviewLoaders, OfficeDocumentModule, OfficeWorkbookModule, OfficePresentationModule, OfficeSheetValues, OfficeRenderedPage } from "./conversation/preview.ts";
+export type { AttachmentPreviewOptions, PreviewKind as AttachmentPreviewKind, OfficePreviewLoaders, OfficeDocumentModule, OfficeWorkbookModule, OfficePresentationModule, OfficeSheetValues, OfficeCellStyle, OfficeCellLook, OfficeChart, OfficeFrame, OfficePicture, OfficeShape, OfficeRenderedPage } from "./conversation/preview.ts";
 export { TitleBar, type TitleBarChrome } from "./title-bar/title-bar.ts";
+export { FileChooser } from "./files/file-chooser.ts";
+export { FileRefusedError, FileUploads, type FileRefusal, type FileUploadOptions, type FileUploadRequest, type StoredFile, type UploadFile } from "./files/uploads.ts";
+export { workbookView, type WorkbookText } from "./conversation/workbook-view.ts";

@@ -52,7 +52,7 @@ the framework behaviour where it fits.
    - A form for one record: `new EditModel(ctx, set, key)`; leave out `key` for a new record.
    - Dirty, valid, errors and conflicts: read them from the `EditModel`, not from your own state.
    - When an action saves a form outside `model.save()`, call `model.accept(saved)` with the returned `StoredRecord` before closing the dialog. Use `model.accept()` only if the current values match the confirmed save. Preserve edits made while saving. Never accept an uncertain outcome or disable the discard prompt to hide a dirty model.
-   - A failed save: show its `WriteOutcome` with `aster-problems` in a form, or `showOutcome` for an action with no surface of its own. Offer only the recovery the outcome allows; never resend a write whose `applied` is `"unknown"` without checking first.
+   - A failed save: `aster-form` shows its `WriteOutcome` by itself, so add nothing for that model. Elsewhere show it with `aster-problems` beside the action that saves, or `showOutcome` for an action with no surface of its own. Offer only the recovery the outcome allows; never resend a write whose `applied` is `"unknown"` without checking first.
    - Refresh after save: none needed; a save updates the shared store, and every view reading it updates.
    - Editable rows inside a record: `aster-list-editor` over a `ListEdit`.
    - Read-only, hidden or required fields by condition: field rules on a `PageScope`.
@@ -92,6 +92,8 @@ the framework behaviour where it fits.
   the working examples:
   - [Connect a grid and form](https://ui.getaster.now/docs/guide/connected-views.md)
   - [Build a standalone form](https://ui.getaster.now/docs/guide/standalone-form.md)
+  - [Edit drafts in an SAP CAP service](https://ui.getaster.now/docs/guide/sap-cap-drafts.md):
+    edit, publish and discard, and show an action's error on its field
   - [Compose a workspace in YAML](https://ui.getaster.now/docs/guide/declarative-workspace.md)
   - [Filter, group and export](https://ui.getaster.now/docs/guide/filter-group-export.md)
   - [List related names in a grid column](https://ui.getaster.now/docs/guide/related-names.md):
@@ -108,6 +110,11 @@ the framework behaviour where it fits.
   - [Connect a chart to application data](https://ui.getaster.now/docs/guide/connected-charts.md)
 
 ## Files and attachments
+
+For files added to a form rather than a message, use `aster-file-chooser` with
+`FileUploads` from `@getaster/elements-preview`: a drop area, checks, progress,
+Cancel and Retry, with your own `upload`. See the
+[file chooser](https://ui.getaster.now/docs/guide/file-chooser.md).
 
 For any task with attached files (support tickets, cases, comments, chat), use
 `aster-conversation-pane` with a `ConversationSession` from
@@ -232,7 +239,14 @@ bunx tsc --noEmit                # the typed API catches wrong properties and si
 
 `aster-lint` reads `.astro` templates as well as HTML, TypeScript, CSS and YAML
 screens. It exits 2, and says why, when a path holds no supported files or names
-a file type it doesn't read, so point it at the real source directories. For a
+a file type it doesn't read (such as `.png`), so point it at the real source
+directories. JavaScript and TypeScript files named `.test` or `.spec` (such as
+`view.test.ts` or `view.spec.jsx`) and `.d.ts` files are never checked; other
+types, such as `widget.test.css`, are. A directory scan leaves the excluded files
+out. Named in a file list, they are skipped with a note and the exit code reflects
+the other files; a list of only such files exits 2. For staged files, use the
+script in the aster-lint guide, which filters them and skips the call when none
+remain. For a
 native `<select>` it names `aster-select` (a field bound to an edit model) or
 `aster-choice` (a standalone value).
 

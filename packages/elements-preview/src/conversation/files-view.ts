@@ -3,20 +3,9 @@ import { html, nothing, svg } from "lit-html";
 import { CONVERSATION_TEXT } from "./composer.ts";
 import { attachmentDetails, type ConversationDraftFile, type ConversationDraftFiles } from "./draft-files.ts";
 import { isRaster } from "../rich-text/references.ts";
+import { fileName, fileSize } from "../files/format.ts";
 
-/** A name too wide for its place loses its middle and keeps its extension. */
-export function fileName(name: string) {
-  const dot = name.lastIndexOf("."), extension = dot > 0 && name.length - dot <= 8 ? name.length - dot : 0;
-  const cut = name.length - extension - 4;
-  if (cut < 4) return name;
-  // The parts are laid out as boxes, which assistive technology reads with a gap between them.
-  return html`<span class="ac-sr">${name}</span><span aria-hidden="true">${name.slice(0, cut)}</span><span aria-hidden="true">${name.slice(cut)}</span>`;
-}
-
-export function fileSize(host: Element, bytes: number): string {
-  const [value, unit] = bytes < 1024 ? [bytes, "byte"] : bytes < 1024 ** 2 ? [bytes / 1024, "kilobyte"] : [bytes / 1024 ** 2, "megabyte"];
-  return new Intl.NumberFormat(host.closest("[lang]")?.getAttribute("lang") || undefined, { style: "unit", unit, unitDisplay: unit === "byte" ? "long" : "short", maximumFractionDigits: 1 }).format(value);
-}
+export { fileName, fileSize };
 
 /** The chip's details, as one run of text with the full text on hover. */
 export function detailsView(file: { readonly details?: readonly string[] | undefined }): View {

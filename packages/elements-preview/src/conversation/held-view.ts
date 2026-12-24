@@ -3,7 +3,7 @@ import { effect } from "@preact/signals-core";
 import { html, nothing } from "lit-html";
 import type { View } from "@getaster/elements";
 import type { ConversationHeldReply, ConversationSession, ConversationUnsentReply } from "./session.ts";
-import { CONVERSATION_TEXT } from "./composer.ts";
+import { CONVERSATION_TEXT, textDir } from "./composer.ts";
 
 const secondsLeft = (reply: ConversationHeldReply, now: number) => Math.max(1, Math.ceil(((reply.sendsAt ?? now) - now) / 1000));
 
@@ -23,6 +23,7 @@ export function heldView(el: Element, session: ConversationSession, now: number,
   const t = (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string | number>>) => CONVERSATION_TEXT.text(el, key, params);
   const earliest = held.find(r => !r.stopped)?.id;
   const draftEmpty = !session.draft.value.trim() && !(session.files?.files.value.length) && !session.replyTarget.value;
+  const guarded = session.sendGuard.value ? session.sendBlocked.value : undefined;
   const undo = (reply: ConversationHeldReply) => {
     const back = draftEmpty;
     if (session.undoSend(reply.id)) hooks.undone(back);
@@ -33,14 +34,14 @@ export function heldView(el: Element, session: ConversationSession, now: number,
       : t("sendingIn", { seconds: secondsLeft(reply, now) })}</span>
     <span class="ac-held-actions">
       <button type="button" class="ac-held-undo" aria-label=${t("undoSendOf")} @click=${() => undo(reply)}>${t("undoSend")}</button>
-      ${reply.id === earliest ? html`<button type="button" class="ac-held-now" @click=${() => session.sendNow(reply.id)}>${t("sendNow")}</button>` : nothing}
+      ${reply.id === earliest ? html`<button type="button" class="ac-held-now" aria-disabled=${guarded ? "true" : "false"} title=${guarded ?? nothing} @click=${() => session.sendNow(reply.id)}>${t("sendNow")}</button>` : nothing}
     </span></li>`;
   const card = (reply: ConversationUnsentReply) => {
     const first = reply.text.split("\n").find(l => l.trim()) ?? "";
     const confirming = hooks.confirming === reply.id;
     return html`<li class="ac-unsent" data-id=${reply.id}>
       <span class="ac-unsent-title">${reply.replyTo && !reply.replyTo.unavailable ? t("unsentCard", { author: reply.replyTo.author }) : t("unsentCardPlain")}${reply.replyTo?.note ? html` <span class="ac-badge">${t("internalNote")}</span>` : nothing}</span>
-      ${first ? html`<span class="ac-unsent-excerpt">${first}</span>` : nothing}
+      ${first ? html`<span class="ac-unsent-excerpt" dir=${textDir(first)}>${first}</span>` : nothing}
       <span class="ac-held-actions">${confirming
         ? html`<span class="ac-unsent-confirm">${t("discardConfirm")}</span>
           <button type="button" @click=${() => { session.discardUnsent(reply.id); hooks.confirm(undefined); }}>${t("discardUnsent")}</button>

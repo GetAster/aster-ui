@@ -35,7 +35,7 @@ export function formatLiteral(value: Value, field: Field): string {
 
 function fieldOf(type: EntityType, name: string, set?: EntitySet): Field {
   const f = type.field(name);
-  if (!f) throw new CriteriaError(`unknown field '${name}' on ${type.name}`);
+  if (!f) throw new CriteriaError(`unknown field '${name}' on ${type.name}${isPath(name) ? "; to filter by a related record's field, use via (or any, for a collection)" : ""}`);
   if (set?.nonFilterable.has(name)) throw new CriteriaError(`field '${name}' is not filterable`);
   return f;
 }

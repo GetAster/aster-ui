@@ -315,6 +315,32 @@ the caller decides whether to send again.
 - `outcome`: its [[object:WriteOutcome]], `applied` `"unknown"` or `"partial"`.
 - `sent`: the values it sent.
 
+## method:EditModel.showFailure
+
+`showFailure(error, options?)` shows the failure of another write on this
+record as a failed save is shown, and returns its [[object:WriteOutcome]]. Use
+it for an action that publishes or submits the record:
+
+```ts
+try {
+  await ctx.action("Trips", "submit", {}, { key });
+} catch (error) {
+  edit.showFailure(error);
+}
+```
+
+A message goes on the field its target names, when the person can change that
+field here. An error of a bound action may put the action's own name for the
+record first (`in/BeginDate`); that is understood from the service's metadata.
+The rest is in [[attr:EditModel.outcome]] and [[attr:EditModel.formError]], so
+a [[class:Form]] or [[class:Problems]] over the model words it. The values stay
+as they are. The next save clears it, and it doesn't make that save's own
+outcome uncertain.
+
+- `error`: what the write threw.
+- `options.aliases`: target names the write uses for the record's fields, such
+  as an action parameter called differently.
+
 ## method:EditModel.resolve
 
 - `attempt`: the [[object:UnresolvedCreate]]'s `attempt`.

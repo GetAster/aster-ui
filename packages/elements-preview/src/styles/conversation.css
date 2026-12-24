@@ -29,6 +29,11 @@
   .ac-entry strong{font-size:var(--aster-type-record);line-height:var(--aster-line-record);font-weight:650}
   .ac-entry time{font-size:var(--aster-type-label);line-height:var(--aster-line-label);color:var(--aster-text-2)}
   .ac-body{white-space:pre-wrap;max-width:var(--aster-conversation-measure,76ch);font-size:var(--aster-type-reading);line-height:var(--aster-line-reading)}
+  /* A message sets one direction for its text; code in it is laid out by its own lines.
+     Alignment is restated because Firefox and Safari resolve what a list item inherits to a fixed side. */
+  .ac-body,.ac-markdown li{text-align:start}
+  .ac-markdown pre,.ac-markdown pre code{unicode-bidi:plaintext}
+  .ac-markdown :not(pre)>code{unicode-bidi:isolate}
   .ac-entry[data-kind=note]{border:1px solid var(--aster-rule);border-inline-start:3px solid var(--aster-caution);background:color-mix(in oklch,var(--aster-caution) 6%,transparent);padding:12px;border-radius:6px}
   .ac-entry[data-kind=event]{font-size:var(--aster-type-label);line-height:var(--aster-line-label);color:var(--aster-text-2);padding:8px 12px;border-inline-start:2px solid var(--aster-rule)}
   .ac-entry[data-kind=event] .ac-body{font-size:inherit;line-height:inherit}
@@ -111,11 +116,11 @@
   .ac-draft-file-progress::-webkit-progress-bar{background:transparent}
   .ac-draft-file-progress::-webkit-progress-value{background:var(--aster-accent);border-radius:999px}
   .ac-draft-file-progress::-moz-progress-bar{background:var(--aster-accent);border-radius:999px}
-  /* Unreported progress: moving stripes, still when motion is off. */
-  .ac-draft-file-progress:indeterminate{background:repeating-linear-gradient(135deg,var(--aster-accent) 0 6px,var(--aster-rule) 6px 12px) 0 0/24px 100%;animation:ac-progress-run calc(900ms * var(--aster-motion) * var(--aster-motion-page)) linear infinite}
+  /* Unreported progress: moving stripes, still when motion is off. A square tile joins without a step; the half-pixel blends smooth the slanted edges. */
+  .ac-draft-file-progress:indeterminate{--stripe:var(--aster-accent);--gap:var(--aster-rule);background:linear-gradient(135deg,var(--stripe) calc(25% - .5px),var(--gap) 25% calc(50% - .5px),var(--stripe) 50% calc(75% - .5px),var(--gap) 75%) 0 0/16px 16px;animation:ac-progress-run calc(600ms * var(--aster-motion) * var(--aster-motion-page)) linear infinite}
   .ac-draft-file-progress:indeterminate::-webkit-progress-value{background:transparent}
   .ac-draft-file-progress:indeterminate::-moz-progress-bar{background:transparent}
-  @keyframes ac-progress-run{to{background-position-x:24px}}
+  @keyframes ac-progress-run{to{background-position-x:16px}}
   .ac-draft-file-problem{color:var(--aster-negative);font-size:var(--aster-type-label);line-height:var(--aster-line-label);overflow-wrap:anywhere}
   .ac-held-list{display:grid;gap:4px;margin:0 0 6px;padding:0;list-style:none}
   .ac-held,.ac-unsent{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:5px 6px 5px 10px;border-radius:var(--aster-r-ctl);background:var(--aster-sunk);font-size:var(--aster-type-label);line-height:var(--aster-line-label)}
@@ -176,9 +181,10 @@
   .ac-reader-feedback{font-size:var(--aster-type-label);line-height:var(--aster-line-label);color:var(--aster-negative);padding-inline:16px}
   .ac-empty{font-size:var(--aster-type-support);line-height:var(--aster-line-support);color:var(--aster-text-2);padding:20px}
   .ac-sr{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
-  /* An application's entry is inert in its wrapper, except an email card: the wrapper caps its content at the measure and the card spans that plus 2ch. */
+  /* An application's entry is inert in its wrapper, except an email card: the wrapper caps its content at the measure and the card spans that plus 2ch.
+     The 2ch is a margin, which no box-sizing counts, so a reset leaves the width alone. */
   .ac-rendered{display:contents}
-  .ac-rendered:has(>.ac-email){display:block;box-sizing:content-box;max-inline-size:var(--aster-conversation-measure,76ch);padding-inline-end:2ch;font-size:var(--aster-type-reading)}
+  .ac-rendered:has(>.ac-email){display:block;max-inline-size:var(--aster-conversation-measure,76ch);margin-inline-end:2ch;font-size:var(--aster-type-reading)}
   .ac-reader-pane .ac-rendered:has(>.ac-email){font-size:calc(var(--aster-type-reading) * 1.25)}
   .ac-email{border:1px solid var(--aster-rule);border-radius:7px;box-sizing:border-box;padding:15px;margin-inline-end:-2ch;background:var(--aster-surface);font-size:var(--aster-type-reading);line-height:var(--aster-line-reading)}
   .ac-email p{white-space:pre-wrap;margin:0}
@@ -219,7 +225,7 @@
   @media(prefers-reduced-motion:reduce){:is(aster-conversation-reader,aster-conversation-pane) *{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
   /* motion: exempt. As above. */
   :root[data-motion=off] :is(aster-conversation-reader,aster-conversation-pane) *{scroll-behavior:auto!important;animation:none!important;transition:none!important}
-  @media(forced-colors:active){.ac-draft-file-progress{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.ac-draft-file-progress::-webkit-progress-value{background:Highlight}.ac-draft-file-progress::-moz-progress-bar{background:Highlight}.ac-draft-file-progress:indeterminate{background:repeating-linear-gradient(135deg,Highlight 0 6px,Canvas 6px 12px) 0 0/24px 100%}.ac-scroll[data-own] .ac-entry[data-own]:not([data-kind=note]){border-color:CanvasText}.ac-entry[data-kind=note],.ac-badge,.ac-role,.ac-avatar,.ac-attachment,.ac-draft-file-body,.ac-reply-target,.ac-awaiting,.ac-compose-editor,.ac-selection{border:1px solid CanvasText}.ac-composer[data-dropping] .ac-drop-hint{border-color:Highlight;background:Canvas;color:CanvasText}.ac-compose-editor{--aster-focus:Highlight}.ac-composer button,.ac-attachment-action{border:1px solid ButtonText}.ac-attachment-actions{padding-inline-end:2px}.ac-draft-file-action{border:1px solid ButtonText}}
+  @media(forced-colors:active){.ac-draft-file-progress{forced-color-adjust:none;background:Canvas;border:1px solid CanvasText}.ac-draft-file-progress::-webkit-progress-value{background:Highlight}.ac-draft-file-progress::-moz-progress-bar{background:Highlight}.ac-draft-file-progress:indeterminate{--stripe:Highlight;--gap:Canvas}.ac-scroll[data-own] .ac-entry[data-own]:not([data-kind=note]){border-color:CanvasText}.ac-entry[data-kind=note],.ac-badge,.ac-role,.ac-avatar,.ac-attachment,.ac-draft-file-body,.ac-reply-target,.ac-awaiting,.ac-compose-editor,.ac-selection{border:1px solid CanvasText}.ac-composer[data-dropping] .ac-drop-hint{border-color:Highlight;background:Canvas;color:CanvasText}.ac-compose-editor{--aster-focus:Highlight}.ac-composer button,.ac-attachment-action{border:1px solid ButtonText}.ac-attachment-actions{padding-inline-end:2px}.ac-draft-file-action{border:1px solid ButtonText}}
 }
 
 @layer aster.elements {
@@ -270,6 +276,9 @@
   .ac-preview-message { display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--aster-text-2); }
   .ac-preview-message p { margin: 0; max-inline-size: 40ch; }
   .ac-preview-buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .ac-preview-loading { display: grid; gap: 12px; inline-size: min(100%, 18rem); animation: ac-preview-in calc(200ms * var(--aster-motion) * var(--aster-motion-page)) ease-out; }
+  .ac-preview-loading p { overflow-wrap: anywhere; }
+  @keyframes ac-preview-in { from { opacity: 0; } }
   .ac-preview-spinner { inline-size: 20px; block-size: 20px; border: 2px solid var(--aster-rule); border-block-start-color: var(--aster-accent); border-radius: 50%; animation: ac-preview-spin calc(900ms * var(--aster-motion) * var(--aster-motion-page)) linear infinite; }
   @keyframes ac-preview-spin { to { rotate: 1turn; } }
   .ac-preview-image { display: grid; place-items: center; padding: 12px; background: var(--aster-sunk); }
@@ -277,15 +286,41 @@
   .ac-preview-image[data-actual] { place-items: safe center; }
   .ac-preview-image[data-actual] img { max-inline-size: none; max-block-size: none; }
   .ac-preview-icon:disabled { opacity: .4; cursor: default; background: transparent; }
-  .ac-preview-select { min-block-size: 30px; max-inline-size: min(100%, 28em); padding: 0 8px; border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl); background: var(--aster-surface); color: var(--aster-text); font: inherit; }
+  .ac-preview-choice[data-wide] { inline-size: 34em; }
+  .ac-preview-choice { inline-size: 18em; max-inline-size: 100%; color: var(--aster-text); }
   .ac-preview-label { display: inline-flex; align-items: center; gap: 8px; color: var(--aster-text-2); }
-  .ac-preview-select:focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
   .ac-preview-page img { box-shadow: 1px 2px 5px oklch(from var(--aster-shadow) l c h / .18); }
   .ac-preview-sheet { padding: 0; background: var(--aster-surface); }
-  .ac-preview-sheet table { border-collapse: collapse; font-size: var(--aster-type-label); line-height: var(--aster-line-label); font-variant-numeric: tabular-nums; }
-  .ac-preview-sheet :is(th, td) { padding: 3px 8px; border: 1px solid var(--aster-rule); white-space: pre-wrap; vertical-align: top; text-align: start; max-inline-size: 32ch; overflow-wrap: anywhere; }
-  .ac-preview-sheet thead :is(th, td) { position: sticky; inset-block-start: 0; z-index: 1; background: var(--aster-sunk); color: var(--aster-text-2); font-weight: 600; text-align: center; }
-  .ac-preview-sheet tbody th { position: sticky; inset-inline-start: 0; background: var(--aster-sunk); color: var(--aster-text-2); font-weight: 600; text-align: end; }
+  .ac-sheet { min-inline-size: min-content; }
+  .ac-sheet-page { position: relative; inline-size: max-content; }
+  .ac-sheet table { border-collapse: collapse; font-size: var(--aster-type-label); line-height: var(--aster-line-label); font-variant-numeric: tabular-nums; }
+  .ac-sheet :is(th, td) { padding: 2px 6px; border: 1px solid var(--aster-rule); text-align: start; }
+  .ac-sheet th { background: var(--aster-sunk); color: var(--aster-text-2); font-weight: 600; }
+  /* aster-allow css-colour: a workbook sets its text and fills for white paper, in either scheme */
+  .ac-sheet-page { color: #171717; }
+  /* aster-allow css-colour: the same white paper */
+  .ac-sheet-page > table, .ac-sheet-chart { background: white; }
+  .ac-sheet-page > table[data-sized] { table-layout: fixed; inline-size: calc(40px + var(--ac-sheet-width)); }
+  .ac-sheet-heading { inline-size: 40px; }
+  .ac-sheet-page > table td { vertical-align: bottom; }
+  /* Rows keep the workbook's own heights, so what lies over the cells stays in place. */
+  .ac-sheet-page > table[data-sized] tbody :is(th, td) { padding-block: 0; }
+  .ac-sheet-page > table tbody :is(th, td) > span { display: block; overflow: hidden; white-space: pre; text-overflow: ellipsis; max-block-size: calc(var(--ac-row-height, 100vb) - 1px); line-height: 1.2; }
+  .ac-sheet-page > table td[data-wrap] > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ac-sheet-page > table td[data-over] > span { inline-size: max-content; max-inline-size: var(--ac-text-room); }
+  .ac-sheet-page[data-plain] > table td { border-color: transparent; }
+  .ac-sheet-icon { float: inline-start; inline-size: 14px; block-size: 14px; margin-inline-end: 4px; }
+  .ac-sheet-page > table[data-sized] thead tr { block-size: 24px; }
+  .ac-sheet-objects { position: absolute; inset-block-start: 24px; inset-inline-start: 40px; }
+  .ac-sheet-objects > * { position: absolute; inset-block-start: var(--ac-y); inset-inline-start: var(--ac-x); inline-size: var(--ac-w); block-size: var(--ac-h); }
+  .ac-sheet-shape > svg { display: block; inline-size: 100%; block-size: 100%; overflow: visible; }
+  .ac-sheet-shape > div { position: absolute; inset: 0; display: grid; align-content: start; padding: 3px 7px; overflow: hidden; white-space: pre-wrap; line-height: 1.2; }
+  .ac-sheet-shape > div[data-vertical="middle"] { align-content: center; }
+  .ac-sheet-shape > div[data-vertical="bottom"] { align-content: end; }
+  .ac-sheet-page > table thead :is(th, td) { position: sticky; inset-block-start: 0; z-index: 2; background: var(--aster-sunk); text-align: center; }
+  .ac-sheet-page > table tbody th { position: sticky; inset-inline-start: 0; z-index: 1; text-align: end; }
+  .ac-sheet figure { margin: 0; padding: 16px; inline-size: min(100%, 44rem); }
+  .ac-sheet figure > canvas { display: block; inline-size: 100%; block-size: auto; border: 1px solid var(--aster-rule); }
   .ac-preview-pdf { display: flex; overflow: hidden; }
   .ac-preview-pdf iframe { flex: 1; border: 0; }
   .ac-preview-text pre, .ac-preview-json { margin: 0; padding: 10px 16px; font-family: var(--aster-font-mono); font-size: var(--aster-type-label); line-height: 1.55; tab-size: 4; }
@@ -314,12 +349,12 @@
     .ac-preview-dialog .aster-dialog { max-inline-size: none; max-block-size: none; }
     .ac-preview-dialog .aster-dialog-panel { inline-size: 100vw; block-size: 100dvh; max-block-size: none; border: 0; border-radius: 0; }
     .ac-preview-icon { inline-size: 44px; block-size: 44px; }
-    .ac-preview-toggle, .ac-preview-link, .ac-preview-select { min-block-size: 44px; }
+    .ac-preview-toggle, .ac-preview-link { min-block-size: 44px; }
   }
 }
 @media (forced-colors: active) {
   .ac-preview-dialog .aster-dialog-panel { border: 1px solid CanvasText; }
   .ac-preview-icon, .ac-preview-link { border: 1px solid ButtonText; }
   .ac-preview-toggle[aria-pressed=true] { border-width: 2px; }
-  .ac-preview-sheet :is(th, td) { border-color: CanvasText; }
+  .ac-sheet :is(th, td) { border-color: CanvasText; }
 }

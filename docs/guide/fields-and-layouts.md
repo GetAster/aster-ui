@@ -49,6 +49,37 @@ an application-value renderer receives read-only intent and must honor it. Group
 revert only acts on named, visible, writable fields. Hiding and read-only rules
 remain the model's responsibility; use ordinary bound controls to enforce them.
 
+## Group checkboxes
+
+Put a set of related checkboxes in a CompositeField. Its `label` names the
+group, `help` applies to all of them, and `error` is for a rule about the set,
+such as "Choose at least one". Each checkbox keeps its own hint and error, which
+start under its label.
+
+```ts
+declare const emailMe: { replies: boolean; changes: boolean };
+declare function choose(change: Partial<typeof emailMe>): void;
+const checked = (e: Event) => (e.target as HTMLInputElement).checked;
+
+const notifications = html`<aster-composite-field
+  .label=${"Email me when"}
+  .help=${"Applies to every project you follow."}
+  .error=${emailMe.replies || emailMe.changes ? "" : "Choose at least one."}
+  .content=${html`
+    <aster-check .label=${"Someone replies to me"} .hint=${"Sent straight away."}
+      .labelled=${true} .labelPosition=${"end"} .checked=${emailMe.replies}
+      @change=${(e: Event) => choose({ replies: checked(e) })}></aster-check>
+    <aster-check .label=${"A project I follow changes"} .hint=${"One summary each morning."}
+      .labelled=${true} .labelPosition=${"end"} .checked=${emailMe.changes}
+      @change=${(e: Event) => choose({ changes: checked(e) })}></aster-check>`}
+></aster-composite-field>`;
+```
+
+For Boolean fields of a model, set `.model` and `.field` on each check, and
+`.model` and `.fields` on the group. In a Form, a section with a title and
+`labelPosition: "end"` on each item is enough unless the set needs its own error.
+To choose many values from a list, use a select that takes several instead.
+
 ## Compose an application value
 
 A structured value can belong to the application rather than a scalar model

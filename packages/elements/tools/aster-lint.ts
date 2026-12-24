@@ -4,10 +4,12 @@
 // for CSS that restyles Aster or bypasses its theme tokens. Rules and the
 // aster-allow comment that silences one are in docs/guide/aster-lint.md.
 // Exits 1 on blocking findings; 2 on a usage error, an explicit file of an
-// unsupported type, or a run that checked no files. Recommendations are advisory.
+// unsupported type, or a run that found no supported file. Named test, spec and
+// declaration files are skipped with a note, and fail the run only if no other
+// file was checked. Recommendations are advisory.
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { RECOMMENDATIONS, SUPPORTED_EXTENSIONS, kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
+import { RECOMMENDATIONS, SUPPORTED_EXTENSIONS, excludedByDesign, kindOf, lintSource, type Allowance, type Finding } from "./lint.ts";
 
 const SKIP = new Set(["node_modules", "dist", "build", "coverage", "out"]);
 
@@ -62,9 +64,11 @@ const findings: Finding[] = [];
 const recommendations: Finding[] = [];
 const allowances: Allowance[] = [];
 const unsupported: string[] = [];
+let skipped = 0;
 let checked = 0;
 for (const root of paths) for (const file of files(root)) {
   const name = relative(process.cwd(), file) || file;
+  if (excludedByDesign(name)) { skipped++; continue; }
   if (!kindOf(name)) { unsupported.push(name); continue; }
   const report = lintSource(name, readFileSync(file, "utf8"), { theme: themes.has(resolve(file)), errors: [...errors] });
   if (!report) continue;
@@ -80,9 +84,13 @@ const supported = SUPPORTED_EXTENSIONS.join(" ");
 for (const name of unsupported) console.error(`${name}: not checked; aster-lint reads ${supported}`);
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 if (checked === 0) {
-  const where = paths.map(p => p === "." ? "the current directory" : p).join(", ");
-  console.error(`aster-lint: no supported files found in ${where}; nothing was checked. It reads ${supported}. Name the application's source directories or files.`);
+  if (skipped) console.error(`aster-lint: nothing was checked. The ${plural(skipped, "named file")} ${skipped === 1 ? "is a" : "are"} test or declaration file${skipped === 1 ? "" : "s"} (JavaScript or TypeScript named .test or .spec, or .d.ts), which aster-lint does not check. Name the application's source files or directories.`);
+  else {
+    const where = paths.map(p => p === "." ? "the current directory" : p).join(", ");
+    console.error(`aster-lint: no supported files found in ${where}; nothing was checked. It reads ${supported}. Name the application's source directories or files.`);
+  }
   process.exit(2);
 }
+if (skipped) console.error(`skipped ${plural(skipped, "test or declaration file")}; aster-lint does not check them`);
 console.log(`${findings.length ? "✗" : "✓"} ${plural(checked, "file")} checked, ${plural(findings.length, "problem")}, ${plural(recommendations.length, "recommendation")}, ${plural(allowances.length, "allowance")}`);
 process.exit(unsupported.length ? 2 : findings.length ? 1 : 0);

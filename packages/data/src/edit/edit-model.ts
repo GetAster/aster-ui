@@ -723,26 +723,46 @@ export class EditModel {
         this.#report(outcome);
         throw e;
       }
-      batch(() => {
-        // Only a field the person can change here takes a message; the rest, and messages aimed at nothing, are the form's.
-        const fieldErrors: Record<string, string[]> = {};
-        const elsewhere: string[] = [];
-        // With details, the top-level message summarises them; without, it is the one message.
-        const problems = e.details.length ? outcome.problems.filter(p => !(p.message === e.message && p.target === e.target)) : outcome.problems;
-        for (const p of problems) {
-          if (p.reach === "editable") (fieldErrors[p.target!] ??= []).push(p.message);
-          else if (p.reach !== "none" || p.message !== e.message) elsewhere.push(p.message);
-        }
-        this.#errors.value = fieldErrors;
-        this.#report(outcome);
-        const explained = this.#conflict.peek() || this.#deleted.peek() || Object.keys(fieldErrors).length > 0;
-        if (elsewhere.length) this.#formError.value = elsewhere.join(" ");
-        else if (!explained) this.#formError.value = e.message;
-      });
+      batch(() => { this.#showRefusal(e, outcome); this.#report(outcome); });
       return undefined;
     } finally {
       this.#busy.value = false;
     }
+  }
+
+  #showRefusal(e: ODataError, outcome: WriteOutcome): void {
+    // Only a field the person can change here takes a message; the rest, and messages aimed at nothing, are the form's.
+    const fieldErrors: Record<string, string[]> = {};
+    const elsewhere: string[] = [];
+    // With details, the top-level message summarises them; without, it is the one message.
+    const problems = e.details.length ? outcome.problems.filter(p => !(p.message === e.message && p.target === e.target)) : outcome.problems;
+    for (const p of problems) {
+      // A target that names the field another way, through an alias or an action's binding, goes on the field itself.
+      if (p.reach === "editable") (fieldErrors[p.target!.startsWith(p.field!) ? p.target! : p.field!] ??= []).push(p.message);
+      else if (p.reach !== "none" || p.message !== e.message) elsewhere.push(p.message);
+    }
+    this.#errors.value = fieldErrors;
+    const explained = this.#conflict.peek() || this.#deleted.peek() || Object.keys(fieldErrors).length > 0;
+    this.#formError.value = elsewhere.length ? elsewhere.join(" ") : explained ? this.#formError.peek() : e.message;
+  }
+
+  /**
+   * Shows the failure of another write on this record, such as an action that
+   * publishes it, as a failed save is shown: messages for fields the person
+   * can change go on them, and `outcome` and `formError` report the rest. The
+   * values stay as they are, and the next save clears it. `aliases` names the
+   * field for a target called something else. Returns the outcome.
+   */
+  showFailure(error: unknown, options: { readonly aliases?: Readonly<Record<string, string>> } = {}): WriteOutcome {
+    const outcome = writeOutcome(error, this.type, name => this.#editable(name), options.aliases);
+    // Not a save's outcome: it says nothing about whether this model's own writes took effect.
+    batch(() => {
+      this.#errors.value = {};
+      this.#formError.value = undefined;
+      if (error instanceof ODataError) this.#showRefusal(error, outcome);
+      this.#outcome.value = outcome;
+    });
+    return outcome;
   }
 
   /** Whether the person can correct `name` here: shown, enabled, not read-only, not hidden by the server. */

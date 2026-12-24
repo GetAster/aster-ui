@@ -333,9 +333,9 @@
   .aster-listbox .aster-option[aria-selected="true"] { background: var(--aster-listbox-selected-fill); }
   .aster-listbox:focus-visible .aster-option[aria-selected="true"] { outline: 2px solid var(--aster-focus); outline-offset: -2px; }
   aster-caret-group[data-caret="off"] > .aster-caret { display: none; }
-  /* Forced colours replace the fill; without the caret the selected row keeps a system-colour outline. */
+  /* Forced colours replace the fill, so the selected row is outlined; the caret alone is too thin to find. */
   @media (forced-colors: active) {
-    .aster-listbox[data-caret="off"] .aster-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+    .aster-listbox .aster-option[aria-selected="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
   }
   .aster-flash { animation: aster-flash calc(var(--aster-t-flash) * var(--aster-motion) * var(--aster-motion-page)) var(--aster-ease); }
   @keyframes aster-flash { 0%, 30% { background: oklch(from var(--aster-accent) l c h / .2); } }
@@ -716,14 +716,22 @@
   [data-disabled] .aster-field-head { opacity: .6; }
 
   /* ── check ── */
-  aster-check { display: grid; gap: 6px; }
+  aster-check { --check-row: var(--aster-ctl); display: grid; gap: 6px; }
   .aster-check { display: inline-flex; align-items: center; min-height: var(--aster-ctl); }
-  .aster-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--aster-accent); }
-  /* A label beside the box is part of the click target and keeps to one line with the revert. */
-  .aster-check:has(.aster-check-label) { gap: 8px; }
-  .aster-check-label { color: var(--aster-text); }
-  .aster-field-line { display: flex; align-items: center; gap: 8px; }
-  .aster-field-line .aster-revert { margin-inline-start: 0; }
+  .aster-check input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: var(--aster-accent); }
+  /* A label beside the box is part of the click target. When it wraps, the box and the revert stay on its first line.
+     The bottom padding is a hair short, so rounding never makes one line taller than the row. */
+  .aster-check:has(.aster-check-label) { gap: 8px; align-items: start; min-width: 0; min-height: var(--check-row); padding-block: calc((var(--check-row) - 1lh) / 2) calc((var(--check-row) - 1lh) / 2 - .05px); }
+  .aster-check:has(.aster-check-label) input { margin-block-start: calc((1lh - 16px) / 2); }
+  .aster-check-label { min-width: 0; overflow-wrap: anywhere; color: var(--aster-text); }
+  /* The row's own height already separates the label from its hint, which starts where the label does. */
+  aster-check:has(.aster-check-label) { grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0; }
+  aster-check:has(input + .aster-check-label) > :is(.aster-hint, .aster-error) { margin-inline-start: 24px; }
+  aster-check[data-pending]:has(.aster-check-label) > :is(.aster-hint, .aster-error) { margin-inline-start: 8px; }
+  aster-check[data-pending]:has(input + .aster-check-label) > :is(.aster-hint, .aster-error) { margin-inline-start: 32px; }
+  .aster-field-line { display: flex; align-items: start; gap: 8px; }
+  .aster-field-line .aster-revert { flex: none; margin-block-start: calc((var(--check-row) - 1lh) / 2); }
+  @media (pointer: coarse) { aster-check { --check-row: max(44px, var(--aster-ctl)); } }
   [data-pending] .aster-check-label::after { content: ""; display: inline-block; width: 5px; height: 5px; margin-inline-start: 6px; border-radius: 50%; background: var(--aster-accent); translate: 0 -2px; }
   [data-disabled] .aster-check-label { opacity: .6; }
   [data-readonly] .aster-check-label { color: var(--aster-text-2); }

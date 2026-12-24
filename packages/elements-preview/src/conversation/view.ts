@@ -12,7 +12,7 @@ import { inScroller, isAwaiting, normalizeAwaiting, sameAwaiting, type Conversat
 import { ConversationSession, compareOrder, isSetAsideText, type ConversationAttachment, type ConversationEntry, type ConversationSessionOptions } from "./session.ts";
 import { canDisplayResolved, referenceType } from "../rich-text/references.ts";
 import { attachIcon, downloadIcon, previewIcon, carriesFiles, detailsView, draftFilesView, FileAnnouncer, fileName, fileSize, takeFiles } from "./files-view.ts";
-import { CONVERSATION_TEXT, composerOptions, sendFailureText, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
+import { CONVERSATION_TEXT, composerOptions, textDir, sendFailureText, expandComposerIcon, readDraftMode, rememberDraftMode, type ConversationComposerOptions, type DraftMode } from "./composer.ts";
 
 export interface ConversationPassage<E extends ConversationEntry = ConversationEntry> {
   readonly scope: string;
@@ -292,7 +292,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
         <div class="ac-reserve" data-end="before" aria-hidden="true"></div>
         <div class="ac-edge"><button type="button" ?disabled=${!!busy || !session.hasOlder.value} @click=${() => this.#older()}>${CONVERSATION_TEXT.text(this, session.hasOlder.value ? "loadEarlier" : entries.length ? "beginning" : "noneLoaded")}</button></div>
         <ol class="ac-entries">${each(entries, entry => entry.id, entry => entry.kind === "event" && chrome.events === "line" && !renderer
-          ? html`<li><article class="ac-entry" data-entry=${entry.id} data-kind="event" tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><span class="ac-event-text" data-passage-body>${entry.text}</span><time>${entry.time}</time></article></li>`
+          ? html`<li><article class="ac-entry" data-entry=${entry.id} data-kind="event" tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><span class="ac-event-text" dir=${textDir(entry.text)} data-passage-body>${entry.text}</span><time>${entry.time}</time></article></li>`
           : html`<li><article class="ac-entry" data-entry=${entry.id} data-kind=${entry.kind ?? "message"} data-role=${entry.principal?.role?.kind ?? nothing} data-side=${sideOf(entry)} ?data-own=${own(entry)} tabindex="-1" aria-label=${`${by(entry)}, ${entry.time}`}><header>${author(entry)}<time>${entry.time}</time>${entry.kind === "note" ? html`<span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</header>
           <div class="ac-message-controls" role="group" aria-label=${CONVERSATION_TEXT.text(this, "entryActions", { author: entry.principal?.displayName ?? entry.author })}>
             <button type="button" aria-label=${CONVERSATION_TEXT.text(this, "copyMessage")} title=${CONVERSATION_TEXT.text(this, "copyMessage")} @click=${() => void this.#copyText(entry.text, CONVERSATION_TEXT.text(this, "messageCopied"))}>${messageIcons.copy}</button>
@@ -301,7 +301,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
           ${entry.replyTo ? this.#inReplyTo(session, entry.replyTo) : nothing}
           ${renderer ? html`<div class="ac-rendered">${this.#draw(renderer, entry)}</div>` : entry.format === "markdown"
             ? html`<aster-conversation-markdown .text=${entry.text} .attachments=${this.composer ? this.composer.attachments : undefined}></aster-conversation-markdown>`
-            : html`<div class="ac-body" data-passage-body>${entry.text}</div>`}
+            : html`<div class="ac-body" dir=${textDir(entry.text)} data-passage-body>${entry.text}</div>`}
           <div class="ac-entry-actions">${this.#context.value && entry.discussion ? html`<button type="button" @click=${() => this.#requestContext(entry)}>${CONVERSATION_TEXT.text(this, "readDiscussion")}</button>` : nothing}${this.#context.value ? (entry.contexts ?? []).map(link => html`<button type="button" @click=${() => this.#requestContext({ ...entry, discussion: link.id })}>${link.label} →</button>`) : nothing}</div>
         ${entry.attachments?.length ? this.#attachments(entry.id, entry.attachments) : nothing}</article></li>`)}</ol>
         ${!entries.length && !busy && !session.error.value ? html`<p class="ac-empty">${CONVERSATION_TEXT.text(this, "empty")}</p>` : nothing}
@@ -365,7 +365,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
       <aster-button .type=${"submit"} .tone=${"primary"} .size=${"sm"}
         .label=${state === "sending" ? CONVERSATION_TEXT.text(this, "sending") : reviewing ? CONVERSATION_TEXT.text(this, "reviewing") : options?.sendLabel ?? CONVERSATION_TEXT.text(this, "send")}
         .busy=${busy}
-        .reason=${waiting ? CONVERSATION_TEXT.text(this, waiting) : nothing}
+        .reason=${waiting ? CONVERSATION_TEXT.text(this, waiting) : session.sendBlocked.value}
         .disabled=${!session.adapter.send || busy || waiting !== undefined || (!session.draft.value.trim() && !attached)}></aster-button>`;
     return html`<form class="ac-composer" data-tone=${options?.tone ?? nothing} ?data-keyboard=${this.#keyboard.value} ?data-dropping=${!!drag && this.#dropping.value}
       @dragenter=${drag?.enter ?? nothing} @dragover=${drag?.over ?? nothing} @dragleave=${drag?.leave ?? nothing} @drop=${drag?.drop ?? nothing}
@@ -731,7 +731,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     const excerpt = awaiting.excerpt ?? entry?.text.trim().replace(/\s+/g, " ").slice(0, 240);
     const name = entry ? entry.principal?.displayName ?? entry.author : undefined;
     return html`<div class="ac-awaiting" role="group" aria-labelledby=${this.#awaitingId}>
-      <p class="ac-awaiting-text" id=${this.#awaitingId}><span class="ac-awaiting-label">${awaiting.label ?? CONVERSATION_TEXT.text(this, "awaitingLabel")}</span>${name ? html` <span class="ac-awaiting-by">${name}</span>` : nothing}${excerpt ? html` <span class="ac-awaiting-excerpt">${excerpt}</span>` : nothing}</p>
+      <p class="ac-awaiting-text" id=${this.#awaitingId}><span class="ac-awaiting-label">${awaiting.label ?? CONVERSATION_TEXT.text(this, "awaitingLabel")}</span>${name ? html` <span class="ac-awaiting-by">${name}</span>` : nothing}${excerpt ? html` <span class="ac-awaiting-excerpt" dir=${textDir(excerpt)}>${excerpt}</span>` : nothing}</p>
       <button type="button" class="ac-awaiting-show" @click=${() => void this.reveal(awaiting.entryId, { block: this.#article(awaiting.entryId) ? "nearest" : "start" })}>${CONVERSATION_TEXT.text(this, "showAwaiting")}</button></div>`;
   }
 
@@ -763,7 +763,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     return html`<div class="ac-reply-target" data-kind=${target.note ? "note" : "message"}>
       <button type="button" class="ac-reply-target-show" title=${CONVERSATION_TEXT.text(this, "showOriginal")} @click=${() => void this.reveal(target.entryId)}>
         <span class="ac-reply-target-by">${messageIcons.reply}${CONVERSATION_TEXT.text(this, "replyingTo", { author: target.author })}${target.note ? html` <span class="ac-badge">${CONVERSATION_TEXT.text(this, "internalNote")}</span>` : nothing}</span>
-        <span class="ac-reply-target-excerpt">${target.excerpt}</span>
+        <span class="ac-reply-target-excerpt" dir=${textDir(target.excerpt)}>${target.excerpt}</span>
       </button>
       <button type="button" class="ac-draft-file-action" aria-label=${stop} title=${stop} @click=${() => { session.clearReply(); this.focusComposer(); }}>×</button></div>`;
   }
@@ -773,7 +773,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
     if (ref.available === false) return html`<p class="ac-in-reply" data-unavailable>${CONVERSATION_TEXT.text(this, "originalUnavailable")}</p>`;
     const by = ref.author ? CONVERSATION_TEXT.text(this, "inReplyTo", { author: ref.author }) : CONVERSATION_TEXT.text(this, "inReplyToMessage");
     return html`<button type="button" class="ac-in-reply" @click=${() => void this.reveal(ref.entryId)}>
-      <span class="ac-in-reply-by">${by}</span>${ref.excerpt ? html`<span class="ac-in-reply-excerpt">${ref.excerpt}</span>` : nothing}</button>`;
+      <span class="ac-in-reply-by">${by}</span>${ref.excerpt ? html`<span class="ac-in-reply-excerpt" dir=${textDir(ref.excerpt)}>${ref.excerpt}</span>` : nothing}</button>`;
   }
 
   /**

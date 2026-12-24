@@ -10,7 +10,8 @@
     body { margin: 0; background: var(--aster-page); color: var(--aster-text); }
     .options-demo { display: grid; grid-template-rows: auto minmax(0, 1fr); max-width: 960px; block-size: calc(100dvh - 32px); margin: 16px auto; border: 1px solid var(--aster-rule); }
     .options-demo .options-bar { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 8px 12px; border-block-end: 1px solid var(--aster-rule); font-size: var(--aster-type-label); }
-    .options-demo .options-bar label { display: inline-flex; align-items: center; gap: 6px; }
+    .options-demo .options-bar :is(label, .options-choice) { display: inline-flex; align-items: center; gap: 6px; }
+    .options-demo aster-choice { inline-size: 12rem; }
   </style>
 </head>
 <body>
@@ -18,11 +19,11 @@
     <form class="options-bar" aria-label="Pane options">
       <label><input type="checkbox" name="header" checked> Header</label>
       <label><input type="checkbox" name="position" checked> Position row</label>
-      <label>Viewer <select name="viewer"><option value="agent">Support agent (Sam)</option><option value="agent2">Support agent (Lena)</option><option value="customer">Customer (Mina)</option></select></label>
-      <label>Sides <select name="sides"><option value="false">Off</option><option value="start">Own at start</option><option value="end">Own at end</option></select></label>
-      <label>System activity <select name="events"><option value="entry">Entry</option><option value="line">Line</option></select></label>
-      <label>Own messages <select name="own"><option value="false">Plain</option><option value="tint">Tint</option><option value="end">End</option></select></label>
-      <label>Measure <select name="measure"><option value="">76ch</option><option value="none">Fill</option><option value="48ch">48ch</option></select></label>
+      <div class="options-choice"><span aria-hidden="true">Viewer</span><aster-choice data-option="viewer"></aster-choice></div>
+      <div class="options-choice"><span aria-hidden="true">Sides</span><aster-choice data-option="sides"></aster-choice></div>
+      <div class="options-choice"><span aria-hidden="true">System activity</span><aster-choice data-option="events"></aster-choice></div>
+      <div class="options-choice"><span aria-hidden="true">Own messages</span><aster-choice data-option="own"></aster-choice></div>
+      <div class="options-choice"><span aria-hidden="true">Measure</span><aster-choice data-option="measure"></aster-choice></div>
       <label><input type="checkbox" name="compact"> Compact padding</label>
     </form>
     <aster-conversation-pane></aster-conversation-pane>

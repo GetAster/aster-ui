@@ -5,3 +5,11 @@
 @import "@getaster/elements/styles/elements.css";
 @import "./app.css";
 @import "../app/styles.css";
+
+/* The loading mark's parts, after its background. Set here because a strict Content Security Policy blocks style attributes. */
+.aster-app-loading-part:nth-child(2) { --aster-app-loading-step: 0; --aster-app-loading-from: scale(.8); }
+.aster-app-loading-part:nth-child(3) { --aster-app-loading-step: 1; --aster-app-loading-from: rotate(-45deg) scale(.8); }
+.aster-app-loading-part:nth-child(4) { --aster-app-loading-step: 2; --aster-app-loading-from: rotate(45deg) scale(.8); }
+.aster-app-loading-part:nth-child(5) { --aster-app-loading-step: 3; --aster-app-loading-from: scale(.7); }
+.aster-app-loading-part:nth-child(6) { --aster-app-loading-step: 4; --aster-app-loading-from: scale(.6); }
+.aster-app-loading-part:nth-child(7) { --aster-app-loading-step: 5; --aster-app-loading-from: scale(0); }

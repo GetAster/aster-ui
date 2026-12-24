@@ -67,6 +67,9 @@ globalThis.saveDemo = { writes, signIns: () => signIns };
 const FAULTS = {
   none: undefined,
   field: [400, { code: "NameTaken", message: "Another project already has this name.", target: "name" }],
+  // No field to put it on: the first code's text is approved for people below, the second's repeats a private value.
+  closed: [409, { code: "ProjectClosed", message: "This project is closed. Ask its owner to reopen it.", "@AsterData.Outcome": "NotApplied", "@AsterData.NotApplied": true }],
+  duplicate: [409, { code: "Duplicate", message: "Key (contact)=(ada@example.test) already exists in projects_contact_key.", "@AsterData.Outcome": "NotApplied", "@AsterData.NotApplied": true }],
   "server-unknown": [500, { code: "Internal", message: "deadlock detected on projects_pkey" }],
   "busy-unknown": [503, { code: "Busy", message: "upstream timed out after 30s" }],
   "busy-no": [503, { code: "Busy", message: "upstream timed out after 30s", "@AsterData.Outcome": "NotApplied", "@AsterData.NotApplied": true }],
@@ -75,6 +78,8 @@ const fault = $("fault");
 Object.assign(fault, { label: "Fails with", labelled: true, value: "none", options: [
   { value: "none", label: "Nothing: it saves" },
   { value: "field", label: "A problem with the name" },
+  { value: "closed", label: "Refused, with a reason written for people" },
+  { value: "duplicate", label: "Refused, with a reason only for developers" },
   { value: "server-unknown", label: "Server error (500), unknown whether it saved" },
   { value: "busy-unknown", label: "Service busy (503), unknown whether it saved" },
   { value: "busy-no", label: "Service busy (503), proven not saved" },
@@ -100,6 +105,7 @@ steps.addEventListener("change", e => go(e.detail));
 for (const name of ["name", "state", "budget"]) Object.assign($(name), { model: request, field: name, labelled: true });
 Object.assign(problems, {
   model: request,
+  personal: ["ProjectClosed"],
   destinations: () => [{ id: "details", label: "Details", fields: ["name", "state"] }, { id: "budget", label: "Budget", fields: ["budget"] }],
   reveal: destination => go(destination.id),
   actions: {

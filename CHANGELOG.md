@@ -4,6 +4,91 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.51
+
+People can add files to any form with the new file chooser, and reply to a specific message in a conversation. You can now see charts, pictures and formatting directly in an Excel attachment. If you allow writes to retry after sign-in, Aster UI now checks the service's response before trying again. When a save is refused, the message says if the problem is with something not shown on the page. Arabic and Hebrew messages can appear alongside English, each with its own text direction.
+
+**Before you upgrade:** if you set `replay` on `Authentication`, read [Signing in again](#signing-in-again-getasterdata). The *Check* lines below name the tests and styles you may need to change.
+
+### Conversations (`@getaster/elements-preview`)
+
+- **Send shows when it is blocked.**
+  - *Before:* Send, and Send now on a held reply, looked available while an earlier send was unresolved. Pressing them sent nothing. Send did the same when the message being answered was gone, or when the draft was unchanged from one set aside.
+  - *Now:* the button is unavailable and gives the reason on hover and to a screen reader. It is available again once the cause is settled or the draft changes to something that may be sent. What is sent or refused is unchanged.
+  - *Check:* an application test that presses Send in one of these states needs to expect an unavailable button. A composer of your own can read the reason from `session.sendBlocked`.
+- **Replies to one entry in `windowedConversation`.** Set `replies: "entry"` and Reply answers the chosen entry, whose id reaches your `send` as `replyTo`. Without it, replies go to the conversation as before.
+- **Checking an uncertain send in `windowedConversation`.** Give `checkSend` in its options and the composer offers Check status. Return the stored row, and the adapter shows it as it shows any other.
+- **Messages read in their own direction.**
+  - *Before:* every message followed the interface, so an Arabic or Hebrew message in an English interface was aligned left with its punctuation out of place.
+  - *Now:* a message takes its direction from its first letter, and so do excerpts of it in replies. Text without letters follows the interface, and the side a message sits on doesn't change. Mark text drawn by your own `entryRenderer` with `dir="auto"`; see [Text direction](docs/guide/conversation-preview.md#text-direction).
+- **Word, Excel and PowerPoint previews show their progress.** A file that takes a moment to open shows a bar where it will appear. One that opens quickly shows none. A loader of your own can report progress through `onProgress`; see [previews](docs/guide/conversation-preview.md).
+- **Excel previews put charts and pictures alongside the cells.**
+  - *Before:* a workbook showed plain values, with a note to download the file for its charts.
+  - *Now:* cell formatting, table styles, conditional formatting, pictures, shapes, charts and sparklines are drawn, each in its place, and the values behind each chart are under Chart data. Hidden rows and columns stay hidden. The preview flags some omissions, including grouped shapes and SmartArt. See the [guide](docs/guide/conversation-preview.md#word-excel-and-powerpoint-previews) for formatting differences.
+  - *Check:* a workbook loader of your own can supply these through `OfficeSheetValues`; without them the plain table is shown.
+- **The preview's sheet, page and slide pickers are `aster-choice`.**
+  - *Before:* they were the browser's own `<select>`, which looked different from the rest of the interface.
+  - *Now:* they look and work like every other Aster choice. File types also read as words, such as "Excel workbook".
+  - *Check:* an application test that uses `selectOption` on them needs to open the choice and pick the option. CSS for `.ac-preview-select` no longer applies.
+- **Email cards keep their width under a `box-sizing` reset.** This was a known issue in 0.8.31. If you added `.ac-rendered { box-sizing: content-box; }` for it, you can remove the rule.
+
+### Files in a form (`@getaster/elements-preview`)
+
+- **New: a file chooser and drop area.** `aster-file-chooser` lets people add files to any form, with a progress bar, Cancel, Retry and Remove for each. Your application sends and stores the files; `FileUploads` checks them and tracks each upload. See the [file chooser](docs/guide/file-chooser.md).
+- **A conversation can refuse a file for good.** Reject its `upload` with a `FileRefusedError` and the composer shows your message without offering Retry. Other rejections can be retried as before.
+
+### High contrast (`@getaster/elements`)
+
+- **The selected row in a list is outlined when the system forces its own colours,** such as in Windows contrast themes. Before, only a thin bar marked it.
+
+### Controls (`@getaster/elements`)
+
+- **A checkbox with its label beside it lines up with the text under it.**
+  - *Before:* the hint, reason and error started under the box rather than the label. A long label left the box beside its middle line and could squeeze it.
+  - *Now:* they start under the label and sit closer to it. The box keeps its size and stays on the first line. On touch the row is at least 44px tall.
+  - *Check:* remove any CSS of your own that indents a check's hint or stops the box shrinking.
+- **Read-only sliders and selects no longer scroll the page.**
+  - *Before:* with a read-only slider focused, the arrow keys, Page Up, Page Down, Home and End scrolled the page. A read-only select did the same with Up, Down and Space.
+  - *Now:* the keys do nothing there. Tab still moves on, and the value can still be read.
+- **A select made read-only while its list is open closes and stays closed.** Before, the list opened again by itself once the select was editable.
+
+### When the service refuses a change (`@getaster/data`, `@getaster/elements`)
+
+- **An action's error can go on the field it is about.** When an action that publishes or submits a record fails, pass the error to the new `edit.showFailure(error)`. The form shows it as it shows a failed save, beside the field when the service names one. [Edit drafts in an SAP CAP service](docs/guide/sap-cap-drafts.md) shows the whole sequence.
+- **People are told when a problem isn't on the page.**
+  - *Before:* a refusal that no field could take showed only "We couldn’t save your changes."
+  - *Now:* it adds that the problem is with something not shown, or that the service didn't say what to change. This applies whether or not you set `personal`, including to `[]`. The service's own words still appear only for the codes you list there.
+  - *Check:* a test that compares the whole message needs the new sentence. Reword it under `aster.outcome.elsewhere` and `aster.outcome.unexplained`.
+- **A refused deletion no longer says "Something went wrong on our side."** That is kept for a failure of the service.
+- **Filtering by a related record's field explains itself.** Sorting and selecting take a path such as `agency/name`, but a filter uses `via`. The error now says so, and [the data guide](docs/guide/data.md) shows a search by related names.
+
+### Signing in again (`@getaster/data`)
+
+- **If you allow writes to retry after sign-in, Aster UI now checks the service's response before trying again.** This affects applications that set `replay` on `Authentication` to allow writes. By default only reads are repeated.
+  - *Before:* once `replay` allowed it, a write was sent again after any answer your `challenge` recognised, and after a 401 whose error was cut off.
+  - *Now:* it is sent again only after a 401 that states no outcome, or an answer that states `NotApplied`. Otherwise the outcome is reported as unknown, so the person can check first.
+  - *Check:* if your service answers an expired session with another status, such as 403, writes are no longer repeated after signing in. If it always refuses them before running, [turn that answer into a 401](docs/guide/authentication.md#choose-which-operations-may-replay) in your transport.
+- **An error that is cut off no longer counts as "not saved".** A 401 in that state is reported as unknown, and an edit that meets a cut-off 412 is not sent again by itself.
+- **One unreadable detail in an error no longer hides the rest.** Before, a malformed entry in `details` lost the error's code, message and stated outcome, so a write that may have been saved could be reported as not saved or sent again. Now the entry is skipped and the rest is kept.
+
+### Offline mock service (`@getaster/mock`)
+
+- **Failed writes say what happened to them.** The mock now runs the engine from Aster Web Data 0.8.17, whose errors state whether anything was saved.
+  - *Before:* a write the mock refused could show "We couldn’t confirm whether your changes were saved."
+  - *Now:* when nothing was saved, it shows "We couldn’t save your changes."
+  - *Check:* a test that expects the older message for a refused write needs the new one.
+
+### Office previews
+
+- **Previews download less.** This comes with `@getaster/office` 1.0.14. Word loads its editing tools only when someone starts editing, and a second file of the same kind on a page opens without downloading the engine again. Update the package to get the fuller Excel previews too. Your code stays the same. Keep serving the previous version's files for a while, so people with a document already open can still start editing.
+
+### Checking your code (`@getaster/elements`, `aster-lint`)
+
+- **File lists may include test and declaration files.**
+  - *Before:* naming a JavaScript or TypeScript test file (`.test` or `.spec` before the extension) or a `.d.ts` file made the run exit 2, even when the other files passed.
+  - *Now:* those files are skipped with a note on standard error, and the exit code is the result for the files that were checked. If every file you name is one of these, nothing was checked, so the run still exits 2 and says why.
+- **Only the documented script extensions are read.** `.mtsx`, `.ctsx`, `.mjsx` and `.cjsx`, which are not TypeScript or JavaScript extensions, used to be checked as scripts. A directory scan now leaves them out, and naming one exits 2 as an unsupported type. Rename such a file to `.tsx` or `.jsx` to have it checked.
+
 ## 0.8.31
 
 If a reply might already have reached the server, the conversation composer now asks you to check before sending again. Failed saves say more too: when only part of a change was kept, or the service may have done something outside its own data, the message says so and offers Check status.

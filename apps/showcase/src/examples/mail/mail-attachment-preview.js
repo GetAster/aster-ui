@@ -139,7 +139,16 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
   const download = document.createElement("div");
   toolbar.append(download);
   render(downloadControl(), download);
-  root.append(toolbar, status, body);
+  // Fades in after a moment, so a file that opens quickly shows no bar.
+  // aster-allow native-progress: aster-progress-status shows words only, and Aster has no element that draws a measured bar
+  const bar = document.createElement("progress");
+  bar.className = "mail-preview-progress";
+  bar.ariaLabel = status.textContent;
+  const onProgress = ({ loaded, total }) => {
+    if (total && loaded < total) bar.value = loaded / total;
+    else bar.removeAttribute("value");
+  };
+  root.append(toolbar, status, bar, body);
   document.body.append(dialog);
   queueMicrotask(() => dialog.show(opener));
   void show().catch(error => {
@@ -147,7 +156,7 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     status.textContent = text(error?.code !== "fonts-unavailable" ? "This attachment could not be previewed. You can still download it."
       : kind === "document" ? "This document needs fonts that are not available. You can still download it."
       : "This presentation needs fonts that are not available. You can still download it.");
-  });
+  }).finally(() => bar.remove());
 
   async function show() {
     const blob = await resolve(signal);
@@ -173,7 +182,7 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     if (kind === "sheet") {
       const provider = await loadWorkbook();
       signal.throwIfAborted();
-      const opened = await provider.openWorkbook(blob, { signal });
+      const opened = await provider.openWorkbook(blob, { signal, onProgress });
       if (signal.aborted) { opened.close(); return; }
       workbook = opened;
       const choice = document.createElement("aster-choice");
@@ -190,7 +199,7 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     if (kind === "slides") {
       const provider = await loadPresentation();
       signal.throwIfAborted();
-      const presentation = await provider.openPresentation(blob, { signal });
+      const presentation = await provider.openPresentation(blob, { signal, onProgress });
       signal.throwIfAborted();
       await showPages({
         count: presentation.slides,
@@ -210,7 +219,7 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     if (kind === "document") {
       const provider = await loadDocument();
       signal.throwIfAborted();
-      const session = await provider.openDocument(blob, { signal });
+      const session = await provider.openDocument(blob, { signal, onProgress });
       signal.throwIfAborted();
       await showPages({
         count: session.pages,
@@ -419,12 +428,21 @@ export function openAttachmentPreview({ file, kind, opener, resolve, downloadCon
     status.textContent = text("Loading preview…");
     const values = await workbook.values(index);
     if (!values.styles) return showGrid(values, current);
-    const { renderSheet } = await import("./mail-sheet-preview.js");
+    const { workbookView } = await import("@getaster/elements-preview");
     if (current !== generation || signal.aborted) return;
-    body.replaceChildren(renderSheet(values, workbook.sheets[index]));
+    const view = document.createElement("div");
+    view.className = "mail-sheet-preview";
+    view.tabIndex = 0;
+    view.setAttribute("role", "region");
+    view.setAttribute("aria-label", workbook.sheets[index]);
+    view.append(workbookView(values, workbook.sheets[index], {
+      empty: text("No cells to display."), chart: text("Workbook chart"), chartData: text("Chart data"), category: text("Category"),
+      icon: (step, count) => text("Icon {step} of {count}", { step, count }),
+    }));
+    body.replaceChildren(view);
     status.textContent = values.clipped ? text("Showing a limited range of rows and columns.") : "";
     if (values.chartsOmitted) status.textContent += " " + text("Some charts exceed the preview limits.");
-    if (!values.columns && !values.charts.length && !values.chartsOmitted) status.textContent = text("No cells to display.");
+    if (values.objectsOmitted || values.workbookIncomplete) status.textContent += " " + text("Some pictures, shapes or formatting are missing or simplified.");
   }
   async function showGrid(values, current = generation) {
     const grid = await gridFor(values, dialog.title, signal);

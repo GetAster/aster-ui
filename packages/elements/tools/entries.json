@@ -132,7 +132,7 @@
       "aster-tooltip",
       "aster-tree-picker"
     ],
-    "budget": 69400
+    "budget": 69500
   },
   "grid": {
     "tags": [
@@ -159,7 +159,7 @@
       "aster-tree-navigator",
       "aster-tree-picker"
     ],
-    "budget": 138100
+    "budget": 138400
   },
   "list-editor": {
     "tags": [
@@ -177,7 +177,7 @@
       "aster-tooltip",
       "aster-tree-picker"
     ],
-    "budget": 68900
+    "budget": 69300
   },
   "listbox": {
     "tags": [
@@ -212,13 +212,13 @@
       "aster-status-icon",
       "aster-tooltip"
     ],
-    "budget": 43500
+    "budget": 43700
   },
   "problems": {
     "tags": [
       "aster-problems"
     ],
-    "budget": 14000
+    "budget": 14100
   },
   "progress-status": {
     "tags": [

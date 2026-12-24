@@ -298,6 +298,22 @@ selector that reaches your output through the pane's structure, such as
 `.ac-entry > .ticket-email`, no longer matches. Give your rendered root a class
 you own, for example `.ticket-email`, and style it by that class alone.
 
+### Text direction
+
+Each message takes its direction from its own first letter, so an Arabic
+message reads right to left in an English interface and an English one left to
+right in an Arabic interface. Quoted excerpts do the same. Text with no
+letters, such as a time, follows the interface. The side an entry sits on
+does not change with its text.
+
+Output from your own `entryRenderer` is yours to mark. Put `dir="auto"` on the
+element that holds the person's text, with `text-align: start` so it aligns
+to that direction in every browser:
+
+```ts
+pane.entryRenderer = entry => html`<div class="ac-email"><p dir="auto" style="text-align: start">${entry.text}</p></div>`;
+```
+
 [Try the options](../playground/conversation-options.html).
 
 ## Files sent with an entry
@@ -449,6 +465,12 @@ pane.attachmentPreview = {
 
 Nothing loads with the page. The first Preview of a file of a kind loads that
 kind's engine only, so previewing a workbook never fetches the Word engine.
+While it loads, the preview shows a progress bar where the file will appear. A
+file that opens quickly shows no bar: the preview follows the page's progress
+timing, set with `provideProgressPolicy`, which waits 250 ms by default. The bar
+shows how much of the engine has arrived when the loader's module reports it
+through `onProgress`, and movement without an amount when it doesn't.
+
 Without a loader, files of that kind keep Download only, with "No preview for
 this type" beside them, and `@getaster/elements-preview` has no dependency on
 Aster Office. Leave out a format to keep it download-only. To accept these
@@ -457,8 +479,19 @@ files in the composer, add `.docx`, `.xlsx` and `.pptx` to `files.accept`.
 The same rules apply as for other kinds. The file is checked as an Office
 package before the engine loads, a file over `maxBytes.office` is not fetched,
 and closing the sheet or moving to another file stops the download or the
-opening and closes the file. A workbook's table shows what fits in a preview and
-says when there is more, or when charts are left out. A document that needs
+opening and closes the file. A workbook shows each
+visible sheet with its layout and formatting: fonts, colours, borders, alignment, column
+widths, table styles and conditional formatting with its colour scales, data
+bars and icons. Pictures, shapes, charts and sparklines sit where the sheet has
+them, and the values behind each chart are under Chart data. It covers the first
+200 rows and 32 columns and says when there is more. Grouped shapes, SmartArt,
+embedded objects and pictures linked from elsewhere are left out, and unusual
+shapes, such as stars, are drawn as rectangles. A conditional format with icons
+picked one by one shows its set's standard icons, which can mean something else,
+and custom colours for bars below zero show as red. In each case the preview says
+that something is missing or simplified. A shape's gradient fill becomes one
+colour, without a note. To show a workbook outside the preview, pass
+one of its sheets to `workbookView`. A document that needs
 fonts the browser doesn't have says so. Download is always there and fetches
 the original.
 
@@ -643,6 +676,10 @@ set:
 - `send()`, `sendNow()` and a held reply whose delay ends are refused. Nothing
   reaches the adapter and no key is made; `sendError` says why. This includes
   sending the same draft again.
+- The pane's Send and Send now buttons are unavailable, and say why on hover
+  and to a screen reader. `session.sendBlocked` gives the reason to a composer of your
+  own: it is set whenever `send()` would refuse the draft as it stands, and
+  also covers unsettled files, a reply target that is gone and content set aside.
 - Editing stays available, and what the person writes is never sent by the
   guard's resolution. Files the unresolved send refers to are not offered to
   `discard` when their chips are removed.
@@ -678,6 +715,9 @@ decide. The session calls it once after an unknown outcome or a
 `SendKeyExists` refusal, and
 `session.checkSend()`
 calls it again. The composer shows **Check status** when the adapter has it.
+With `windowedConversation`, give `checkSend` to the adapter options instead: it
+receives `key` and `signal`, and resolves to the stored row, or to
+`{ row, reconciled: true }`, which the adapter maps with `entry`.
 Return `"not-sent"` only when the service confirms the original attempt
 can no longer take effect and left no effects to resolve: a refusal of that
 request marked not applied, or a durable cancellation your service records.
@@ -840,6 +880,9 @@ const adapter = {
 };
 ```
 
+`windowedConversation` takes `replies: 'entry'` in its options, and passes
+`replyTo` to its `send`.
+
 Each entry's Reply action then makes the draft answer that entry:
 `session.replyTo(entryId)`. The composer shows its author and the start of its
 text above the editor, or its file names when it has only files. Choosing it shows the entry, opening the window
@@ -989,6 +1032,7 @@ cursor as one read from the set:
 ```ts
 const adapter = windowedConversation(ctx, {
   set: 'Messages', order: ['seq', 'id'], entry,
+  replies: 'entry', // Reply answers one entry; leave it out if the service doesn't store which
   send: async ({ text, key, attachments, replyTo }) => createMessage({
     body: text, client_key: key,
     files: (attachments ?? []).map(file => file.reference), // the references your upload returned

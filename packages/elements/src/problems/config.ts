@@ -3,7 +3,7 @@ import { defineMessages } from "../messages/messages.ts";
 
 /**
  * Default wording for save outcomes. Applications override any key through
- * their messages, per category here or per server code with `code.<Code>`.
+ * their messages.
  */
 export const OUTCOME_TEXT = defineMessages("aster.outcome", {
   attentionOne: "Check 1 problem before saving.",
@@ -12,6 +12,8 @@ export const OUTCOME_TEXT = defineMessages("aster.outcome", {
   notDone: "We couldn’t complete the action.",
   ourSide: "Something went wrong on our side.",
   busy: "The service is busy or unavailable. Try again shortly.",
+  elsewhere: "The service reported a problem with something that isn’t shown here.",
+  unexplained: "The service reported a problem without saying what to change. Ask for help if you can’t see why.",
   quoteReference: "If it happens again, quote this reference.",
   unconfirmed: "We couldn’t confirm whether your changes were saved. Check before trying again.",
   unconfirmedAction: "We couldn’t confirm whether the action finished. Check before trying again.",
@@ -111,6 +113,13 @@ export function failedOutcome(outcome: WriteOutcome | WriteRun | undefined): { o
   return { outcome: step.outcome, ...(step.record !== undefined ? { record: step.record } : {}), notRun };
 }
 
+/** What to say about messages kept from the person: that there is a problem, and whether it is on this page, never what the server wrote. */
+function guidance(outcome: WriteOutcome, hidden: readonly Problem[], messages?: Messages): string | undefined {
+  // With details, the first message only sums them up.
+  const own = hidden.filter(p => p.reach !== "none" || outcome.problems.length === 1 || p !== outcome.problems[0]);
+  return own.length ? OUTCOME_TEXT.in(messages, own.some(p => p.reach !== "none") ? "elsewhere" : "unexplained") : undefined;
+}
+
 const SAFE_RETRY: ReadonlySet<WriteOutcome["retry"]> = new Set(["safe", "after-fix", "later"]);
 
 /**
@@ -166,8 +175,8 @@ export function problemsView(found: ReturnType<typeof failedOutcome>, layout: Pr
   else switch (outcome.category) {
     case "input":
       if (claimed.length) heading = claimed.length === 1 ? text("attentionOne") : text("attention", { count: claimed.length });
-      else if (unproven) heading = text(action ? "unconfirmedAction" : "unconfirmed");
-      else { heading = text(action ? "notDone" : "notSaved"); body = quote; }
+      else heading = unproven ? text(action ? "unconfirmedAction" : "unconfirmed") : text(action ? "notDone" : "notSaved");
+      body = [guidance(outcome, hidden, layout.messages), claimed.length || unproven ? undefined : quote].filter(Boolean).join(" ") || undefined;
       break;
     case "server":
       if (unproven) heading = text(action ? "unconfirmedAction" : "unconfirmed");
@@ -258,6 +267,7 @@ export function removalMessage(outcome: WriteOutcome, personal: readonly string[
     case "signed-out": return text("removeSignedOut");
   }
   if (!refused) return text("removeUnconfirmed");
-  const reason = outcome.category === "limit" || outcome.category === "unavailable" || outcome.category === "dependency" ? text("busy") : text("ourSide");
+  const reason = outcome.category === "limit" || outcome.category === "unavailable" || outcome.category === "dependency" ? text("busy")
+    : outcome.category === "input" ? guidance(outcome, outcome.problems, messages) ?? text("unexplained") : text("ourSide");
   return `${text("removeFailed")} ${reason}`;
 }

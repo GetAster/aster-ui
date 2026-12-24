@@ -14,7 +14,7 @@ export async function buildBrowserLibrary(ROOT: string, OUT: string, production:
     writeFileSync(join(LIB, "aster-data-navigator.css"), notice + readFileSync(join(ROOT, "packages/data-navigator/src/styles/navigator.css"), "utf8"));
     copyFileSync(join(ROOT, "packages/data-navigator/LICENSE"), join(LIB, "data-navigator.LICENSE.txt"));
   }
-  writeFileSync(join(LIB, "aster-ui-preview.css"), ["account-menu", "conversation", "hierarchy", "title-bar"].map(name => readFileSync(join(ROOT, `packages/elements-preview/src/styles/${name}.css`), "utf8")).join("\n"));
+  writeFileSync(join(LIB, "aster-ui-preview.css"), ["account-menu", "conversation", "files", "hierarchy", "title-bar"].map(name => readFileSync(join(ROOT, `packages/elements-preview/src/styles/${name}.css`), "utf8")).join("\n"));
   copyFileSync(join(ROOT, "packages/elements-preview/src/styles/rich-text.css"), join(LIB, "aster-ui-rich-text.css"));
   copyFileSync(WASM, join(LIB, "odata_mock.wasm"));
   const STYLES = join(ROOT, "packages/elements/src/styles");

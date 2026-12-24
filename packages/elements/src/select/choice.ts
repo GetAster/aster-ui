@@ -83,6 +83,8 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
     state.open.value = false;
     state.query.value = "";
   };
+  // Made read-only or disabled while open, it closes for good: no key chooses, and it doesn't reopen when editable again.
+  if (readOnly || locked) queueMicrotask(close);
   const choose = (i: number) => {
     const o = choices[i];
     if (o) p.choose(o.value);
@@ -116,13 +118,13 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
         ?data-placeholder=${(nullPrompt !== undefined || chosenAll < 0) && !(filter && query !== "")}
         @blur=${() => close()}
           @keydown=${(e: KeyboardEvent) => {
-            if (readOnly || locked) return;
-            const n = choices.length;
+            if (locked) return;
             if (!state.open.peek()) {
+              // Read-only keeps these keys too, or they would scroll the page; show() refuses to open.
               if (["ArrowDown", "ArrowUp", "Enter", " "].includes(e.key)) {
                 e.preventDefault();
                 show();
-              } else if (filter && isTyping(e)) {
+              } else if (filter && !readOnly && isTyping(e)) {
                 e.preventDefault();
                 state.query.value = e.key;
                 state.active.value = 0;
@@ -136,6 +138,7 @@ export function choiceView(state: ChoiceState, p: ChoiceProps): TemplateResult {
               state.active.value = 0;
               return;
             }
+            const n = choices.length;
             const move = (i: number) => {
               e.preventDefault();
               state.active.value = i;

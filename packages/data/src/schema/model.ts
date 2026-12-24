@@ -186,6 +186,8 @@ export interface BoundAction {
   readonly qualifiedName: string;
   readonly aliasQualifiedName?: string;
   readonly bindingType: string;
+  /** The binding parameter's name, which prefixes an error target on the record ("in/BeginDate"). */
+  readonly bindingParameter?: string;
   readonly collection: boolean;
 }
 

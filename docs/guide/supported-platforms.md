@@ -110,6 +110,14 @@ plugin also loads `.css` files, combine the two, since Bun uses the first that
 answers. Test the production build with `dir="rtl"` and an English `lang`. Serving
 the stylesheets without bundling them also keeps their direction rules.
 
+With Bun 1.4.4, the plugin does not work in the development server
+(`Bun.serve` with `development: true` and imported HTML files). Listed under
+`[serve.static]` in `bunfig.toml`, it stops the page from loading with
+"keep-direction needs outdir". Leave it out there, and expect the development
+page to mirror only in part when `dir` and the language disagree. To check
+right-to-left layout while developing, run the build above and serve the files
+in `./dist`.
+
 ## Tested platforms
 
 In a 1280 × 820 viewport on 25 November 2026, the overlay placement checks

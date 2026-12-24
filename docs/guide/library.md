@@ -135,6 +135,8 @@ The message alone is enough. To animate a logo, add an inline SVG and give each 
 </div>
 ```
 
+A strict Content Security Policy blocks `style` attributes. In that case, set the same two properties in your stylesheet, for example `.aster-app-loading-part:nth-child(2) { --aster-app-loading-step: 1; }`.
+
 When the workspace is ready, replace the contents of the mount point. For example, if `workspace` is your application element, use `document.getElementById("app").replaceChildren(workspace)`. If you use Lit’s `render()`, call `replaceChildren()` with no arguments immediately before the first render. Lit keeps existing children by default.
 
 

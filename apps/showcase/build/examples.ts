@@ -1,4 +1,4 @@
-import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import { join } from "node:path";
@@ -65,42 +65,4 @@ function copyOffice(root: string, out: string): void {
   const office = dirname(Bun.resolveSync("@getaster/office/package.json", root));
   for (const engine of ["wordcraft", "gridcraft", "deckcraft"]) cpSync(join(office, engine, "browser"), join(out, engine, "browser"), { recursive: true });
   for (const file of ["LICENSE", "NOTICE", "THIRD-PARTY.txt"]) copyFileSync(join(office, file), join(out, file));
-  for (const engine of ["wordcraft", "gridcraft", "deckcraft"]) gzipLargeAssets(join(out, engine, "browser"));
-}
-
-/** Cloudflare refuses static assets over 25 MiB; site:deploy checks the staged site against the same limit. */
-const assetLimit = 25 * 1024 * 1024;
-const assetFetch = 'const response = await fetch(new URL(name, assets), { cache: "no-cache" });';
-
-/**
- * Ships engine assets over the limit gzipped and has the worker inflate them,
- * so its digest check still runs on the original bytes.
- */
-function gzipLargeAssets(browser: string): void {
-  const assets = join(browser, "assets");
-  const large = readdirSync(assets, { recursive: true, encoding: "utf8" })
-    .filter(name => statSync(join(assets, name)).isFile() && statSync(join(assets, name)).size > assetLimit)
-    .map(name => name.replaceAll("\\", "/")).sort();
-  if (!large.length) return;
-  const worker = join(browser, "worker.mjs");
-  const source = readFileSync(worker, "utf8");
-  if (source.split(assetFetch).length !== 2) throw new Error(`${worker} no longer fetches its assets the way the showcase build expects`);
-  for (const name of large) {
-    const gzipped = Bun.gzipSync(readFileSync(join(assets, name)), { level: 9 });
-    if (gzipped.byteLength > assetLimit) throw new Error(`${name} is still over the Cloudflare asset limit after gzip`);
-    writeFileSync(join(assets, `${name}.gz`), gzipped);
-    rmSync(join(assets, name));
-  }
-  const inflate = `const gzipped = new Set(${JSON.stringify(large)});
-// The server may already have removed the gzip encoding; WASM never starts with the gzip magic.
-async function fetchAsset(name) {
-  const response = await fetch(new URL(gzipped.has(name) ? \`\${name}.gz\` : name, assets), { cache: "no-cache" });
-  if (!response.ok || !gzipped.has(name)) return response;
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return new Response(bytes);
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip")));
-}
-`;
-  writeFileSync(worker, source.replace(assetFetch, "const response = await fetchAsset(name);").replace("let session;\n", `let session;\n${inflate}`));
-  if (!readFileSync(worker, "utf8").includes("async function fetchAsset")) throw new Error(`${worker} has no place for the asset inflater`);
 }

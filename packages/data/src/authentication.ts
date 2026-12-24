@@ -1,7 +1,7 @@
 import { signal, type ReadonlySignal } from "@preact/signals-core";
 import type { ODataRequest, ODataResponse, Transport } from "./transport.ts";
 import { AuthenticationError, type AuthenticationFailure } from "./authentication-error.ts";
-import { statedOutcome } from "./odata/errors.ts";
+import { cutOff, errorObject, statedOutcome } from "./odata/errors.ts";
 
 export { AuthenticationError, type AuthenticationFailure };
 
@@ -24,7 +24,10 @@ export interface AuthenticationOptions {
   readonly recover: (context: AuthenticationRecovery) => Promise<void>;
   /** Defaults to HTTP 401. Restrict custom detection to trusted API responses. */
   readonly challenge?: (context: AuthenticationChallenge) => boolean;
-  /** GET only by default. Opt in writes only with a server non-application guarantee or idempotency. */
+  /**
+   * GET only by default. Opt in writes only with a server non-application guarantee or idempotency.
+   * A write also needs an answer that settles it wasn't applied: a 401, or an explicit `NotApplied`.
+   */
   readonly replay?: (context: AuthenticationChallenge) => boolean;
   /** Rebuild credential headers on every send, including retries. */
   readonly credentials?: () => Readonly<Record<string, string>> | Promise<Readonly<Record<string, string>>>;
@@ -80,12 +83,16 @@ export class Authentication {
           const response = await interrupted(Promise.resolve().then(() => { signal.throwIfAborted(); return transport({ ...request, headers: Object.fromEntries(headers) }); }), signal);
           const challenge = { request, response };
           if (!(this.#options.challenge?.(challenge) ?? response.status === 401)) return response;
-          // A challenge that says the write may have taken effect is no refusal: it goes back as it came, never replayed.
-          if (mayHaveApplied(response)) return response;
+          const write = request.method !== "GET";
+          const stated = stateOf(response);
+          // A challenge that says the write may have taken effect, or whose statement is lost, is no refusal: it goes back as it came, never replayed.
+          if (stated === "uncertain" || (write && cutOff(response.body))) return response;
           challenged = response.status;
           this.#checkIdentity(identity);
           if (retried) throw new AuthenticationError("retry-limit");
-          if (!(this.#options.replay?.(challenge) ?? request.method === "GET")) throw new AuthenticationError("replay-blocked");
+          // A 401 refuses the request unapplied (RFC 9110, 15.5.2); any other status has to say so before a write may go again.
+          const refused = !write || response.status === 401 || stated === "not-applied";
+          if (!refused || !(this.#options.replay?.(challenge) ?? !write)) throw new AuthenticationError("replay-blocked");
           retried = true;
           // A late response using old credentials shares the already completed recovery.
           if (generation === this.#generation) await this.#join(this.#recovery ?? this.#start(challenge, identity), signal);
@@ -153,14 +160,10 @@ function interrupted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Whether an answer's error states the write may have taken effect, in whole or in part, or had effects elsewhere. */
-function mayHaveApplied(response: ODataResponse): boolean {
-  try {
-    const e = (JSON.parse(response.body) as { error?: unknown }).error;
-    if (!e || typeof e !== "object") return false;
-    const stated = statedOutcome(response.status, e as Record<string, unknown>);
-    return stated.outcome === "unknown" || stated.outcome === "partial" || stated.externalEffects;
-  } catch {
-    return false;
-  }
+/** What an answer's error states about the request: `"uncertain"` when it may have taken effect, in whole or in part, or had effects elsewhere. */
+function stateOf(response: ODataResponse): "not-applied" | "uncertain" | undefined {
+  const e = errorObject(response.body);
+  if (!e) return undefined;
+  const { outcome, externalEffects } = statedOutcome(response.status, e);
+  return externalEffects || outcome === "unknown" || outcome === "partial" ? "uncertain" : outcome;
 }

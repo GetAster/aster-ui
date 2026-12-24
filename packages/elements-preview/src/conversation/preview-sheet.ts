@@ -1,9 +1,11 @@
 import { effect, signal } from "@preact/signals-core";
-import { Dialog } from "@getaster/elements";
+import { ProgressState } from "@getaster/data";
+import { Dialog, progressPolicyOf, type Choice } from "@getaster/elements";
 import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { CONVERSATION_TEXT } from "./composer.ts";
 import { fileName, fileSize } from "./files-view.ts";
-import { PreviewLoader, type OfficeSheetValues, type PreviewFile, type PreviewKind, type PreviewSettings, type PreviewState } from "./preview.ts";
+import { PreviewLoader, fileType, type PreviewFile, type PreviewKind, type PreviewSettings, type PreviewState } from "./preview.ts";
+import { workbookView } from "./workbook-view.ts";
 
 /** One file the sheet can step to, and how to download it. */
 export interface SheetFile extends PreviewFile {
@@ -32,6 +34,8 @@ export class PreviewSheet {
   readonly #wrap = signal(true);
   /** One loader per file while the dialog is open, so each keeps its place. */
   #loaders = new Map<number, PreviewLoader>();
+  /** When each loader's progress shows: after the page's progress delay, then for its minimum time. */
+  readonly #progress = new WeakMap<PreviewLoader, ProgressState>();
   #returnTo: HTMLElement | undefined;
   #stop: (() => void) | undefined;
   #dialog: Dialog | undefined;
@@ -48,8 +52,7 @@ export class PreviewSheet {
     if (!settings || !files[index]) return;
     // An open sheet takes the new files in place: closing it first would let its late `close` event end the new one.
     if (this.#stop) {
-      for (const loader of this.#loaders.values()) loader.close();
-      this.#loaders = new Map();
+      this.#closeLoaders();
       this.#files.value = files;
       this.#index.value = index;
       return;
@@ -85,16 +88,25 @@ export class PreviewSheet {
 
   #closed(): void {
     if (!this.#stop) return;
-    for (const loader of this.#loaders.values()) loader.close();
-    this.#loaders = new Map();
     this.#stop();
     this.#stop = undefined;
+    this.#closeLoaders();
     if (this.#dialog) this.#dialog.content = nothing;
     // The Dialog returns focus to the attachment; if the pane re-rendered it meanwhile, its replacement is not known here, so this only covers a still-connected one the Dialog could not focus.
     const back = this.#returnTo;
     this.#returnTo = undefined;
     const lost = !document.activeElement || document.activeElement === document.body;
     if (lost && back?.isConnected) back.focus({ preventScroll: true });
+  }
+
+  #closeLoaders(): void {
+    for (const loader of this.#loaders.values()) this.#end(loader);
+    this.#loaders = new Map();
+  }
+
+  #end(loader: PreviewLoader): void {
+    this.#progress.get(loader)?.dispose();
+    loader.close();
   }
 
   #loader(settings: PreviewSettings, index: number): PreviewLoader {
@@ -104,6 +116,8 @@ export class PreviewSheet {
       loader = new PreviewLoader(settings);
       this.#loaders.set(index, loader);
       loader.load(file, file.kind);
+      const { state } = loader;
+      this.#progress.set(loader, new ProgressState(() => ({ busy: state.value.status === "loading" }), () => progressPolicyOf(this.host)));
     }
     return loader;
   }
@@ -113,7 +127,7 @@ export class PreviewSheet {
     const to = (from + step + files.length) % files.length;
     // A file still loading stops; it starts again if the person comes back.
     const left = this.#loaders.get(from);
-    if (left?.state.peek().status === "loading") { left.close(); this.#loaders.delete(from); }
+    if (left?.state.peek().status === "loading") { this.#end(left); this.#loaders.delete(from); }
     this.#index.value = to;
   }
 
@@ -136,7 +150,7 @@ export class PreviewSheet {
 
   #keys = (event: KeyboardEvent): void => {
     if (this.#files.peek().length < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
-    if ((event.target as Element).closest("button,input,textarea,select,summary,iframe")) return;
+    if ((event.target as Element).closest("button,input,textarea,select,summary,iframe,aster-choice")) return;
     const rtl = getComputedStyle(this.host).direction === "rtl";
     switch (event.key) {
       case "ArrowLeft": event.preventDefault(); this.#go(rtl ? 1 : -1); break;
@@ -148,10 +162,16 @@ export class PreviewSheet {
     const t = (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string | number>>) => CONVERSATION_TEXT.text(this.host, key, params);
     const files = this.#files.value, index = this.#index.value, file = files[index]!;
     const loader = this.#loader(settings, index), state = loader.state.value;
+    const phase = this.#progress.get(loader)!.phase.value;
+    // Progress that has appeared stays for its minimum time, so the file waits for it rather than flashing past.
+    const showing = phase === "working" || phase === "complete";
+    const loading = state.status === "loading" ? state : showing ? { status: "loading", opening: true } as const : undefined;
+    const label = showing && loading ? t(loading.opening ? "previewOpening" : "previewLoading", { name: file.name }) : "";
     const many = files.length > 1;
     const shown = file.original ?? file;
+    const type = fileType({ name: file.name, type: shown.type });
     const extra = file.details ?? [];
-    const details = [shown.size !== undefined ? fileSize(this.host, shown.size) : undefined, shown.type || undefined].filter(Boolean).join(" · ");
+    const details = [shown.size !== undefined ? fileSize(this.host, shown.size) : undefined, type && t(type.key, { format: type.format })].filter(Boolean).join(" · ");
     return html`<div class="ac-preview" data-kind=${file.kind}>
       <header class="ac-preview-head">
         <div class="ac-preview-title">
@@ -165,17 +185,22 @@ export class PreviewSheet {
           <button type="button" class="ac-preview-icon ac-preview-close" aria-label=${t("previewClose")} title=${t("previewClose")} @click=${() => this.close()}>${closeIcon}</button>
         </div>
       </header>
-      ${this.#body(file, loader, state, t)}
-      <span class="ac-sr" role="status" aria-live="polite">${state.status === "loading" ? t("previewLoading", { name: file.name }) : ""}</span>
+      ${loading ? this.#waiting(label, "progress" in loading ? loading.progress : undefined) : this.#body(file, loader, state as Exclude<PreviewState, { status: "loading" }>, t)}
+      <span class="ac-sr" role="status" aria-live="polite">${label}</span>
     </div>`;
   }
 
-  #body(file: SheetFile, loader: PreviewLoader, state: PreviewState, t: (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string | number>>) => string): TemplateResult {
+  /** Where the file will appear: empty until progress is due, then a bar. */
+  #waiting(label: string, progress: number | undefined): TemplateResult {
+    // aster-allow native-progress: aster-progress-status shows words only, and Aster has no element that draws a measured bar
+    const bar = html`<progress class="ac-draft-file-progress" max="1" value=${progress ?? nothing} aria-label=${label}></progress>`;
+    return html`<div class="ac-preview-body ac-preview-message" aria-busy="true">${label ? html`<div class="ac-preview-loading"><p aria-hidden="true">${label}</p>${bar}</div>` : nothing}</div>`;
+  }
+
+  #body(file: SheetFile, loader: PreviewLoader, state: Exclude<PreviewState, { status: "loading" }>, t: (key: Parameters<typeof CONVERSATION_TEXT.text>[1], params?: Readonly<Record<string, string | number>>) => string): TemplateResult {
     const size = (bytes: number) => fileSize(this.host, bytes);
     const download = html`<button type="button" class="aster-button" @click=${() => file.download()}>${t("previewDownload")}</button>`;
     switch (state.status) {
-      case "loading":
-        return html`<div class="ac-preview-body ac-preview-message" aria-busy="true"><span class="ac-preview-spinner" aria-hidden="true"></span><p>${t("previewLoading", { name: file.name })}</p></div>`;
       case "image":
         return html`<div class="ac-preview-tools"><button type="button" class="ac-preview-toggle" aria-pressed=${state.actual ? "true" : "false"} @click=${() => this.#actual(loader)}>${t("previewActual")}</button>
             ${file.original?.copy ? html`<span class="ac-preview-extent">${t("previewSmallerCopy")}</span>` : nothing}</div>
@@ -214,9 +239,9 @@ export class PreviewSheet {
         return html`${state.count < 2 ? nothing : html`<div class="ac-preview-tools">
             <button type="button" class="ac-preview-icon" aria-label=${t(slides ? "previewPreviousSlide" : "previewPreviousPage")} title=${t(slides ? "previewPreviousSlide" : "previewPreviousPage")}
               ?disabled=${state.page === 0} @click=${() => loader.page(state.page - 1)}>${prevIcon}</button>
-            <select class="ac-preview-select" aria-label=${t(slides ? "previewChooseSlide" : "previewChoosePage")} .value=${String(state.page)}
-              @change=${(e: Event) => loader.page(Number((e.target as HTMLSelectElement).value))}>
-              ${Array.from({ length: state.count }, (_, i) => html`<option value=${i} ?selected=${i === state.page}>${name(i + 1)}</option>`)}</select>
+            <aster-choice class="ac-preview-choice" ?data-wide=${slides} .labelled=${false} .label=${t(slides ? "previewChooseSlide" : "previewChoosePage")}
+              .options=${Array.from({ length: state.count }, (_, i) => ({ value: i, label: name(i + 1) }))} .value=${state.page}
+              @change=${(e: Event) => loader.page(Number((e.target as Choice).value))}></aster-choice>
             <button type="button" class="ac-preview-icon" aria-label=${t(slides ? "previewNextSlide" : "previewNextPage")} title=${t(slides ? "previewNextSlide" : "previewNextPage")}
               ?disabled=${state.page >= state.count - 1} @click=${() => loader.page(state.page + 1)}>${nextIcon}</button>
           </div>`}
@@ -227,15 +252,16 @@ export class PreviewSheet {
       }
       case "sheet": {
         const values = state.values;
-        const notes = values ? [values.clipped ? t("previewSheetClipped") : "", (values.charts?.length || values.chartsOmitted) ? t("previewChartsOmitted") : ""].filter(Boolean) : [];
+        const notes = values ? [values.clipped ? t("previewSheetClipped") : "", values.chartsOmitted ? t("previewChartsOmitted") : "", values.objectsOmitted || values.workbookIncomplete ? t("previewObjectsOmitted") : ""].filter(Boolean) : [];
         return html`<div class="ac-preview-tools">
-            ${state.sheets.length > 1 ? html`<label class="ac-preview-label">${t("previewSheet")}
-              <select class="ac-preview-select" .value=${String(state.sheet)} @change=${(e: Event) => loader.sheet(Number((e.target as HTMLSelectElement).value))}>
-              ${state.sheets.map((name, i) => html`<option value=${i} ?selected=${i === state.sheet}>${name}</option>`)}</select></label>` : nothing}
+            ${state.sheets.length > 1 ? html`<div class="ac-preview-label"><span aria-hidden="true">${t("previewSheet")}</span>
+              <aster-choice class="ac-preview-choice" .labelled=${false} .label=${t("previewSheet")}
+                .options=${state.sheets.map((label, value) => ({ value, label }))} .value=${state.sheet}
+                @change=${(e: Event) => loader.sheet(Number((e.target as Choice).value))}></aster-choice></div>` : nothing}
             ${notes.map(note => html`<span class="ac-preview-extent">${note}</span>`)}
           </div>
           ${state.failed ? html`<div class="ac-preview-body ac-preview-message"><p>${t("previewPageFailed")}</p>${download}</div>`
-            : values ? html`<div class="ac-preview-body ac-preview-sheet" tabindex="0" role="region" aria-label=${state.sheets[state.sheet] ?? file.name}>${sheetTable(values, state.sheets[state.sheet] ?? file.name, t("previewSheetEmpty"))}</div>`
+            : values ? html`<div class="ac-preview-body ac-preview-sheet" tabindex="0" role="region" aria-label=${state.sheets[state.sheet] ?? file.name}>${workbookView(values, state.sheets[state.sheet] ?? file.name, { empty: t("previewSheetEmpty"), chart: t("previewChart"), chartData: t("previewChartData"), category: t("previewChartCategory"), icon: (step, count) => t("previewIcon", { step, count }) })}</div>`
             : html`<div class="ac-preview-body ac-preview-message" aria-busy="true"><span class="ac-preview-spinner" aria-hidden="true"></span></div>`}`;
       }
       case "fonts":
@@ -251,31 +277,6 @@ export class PreviewSheet {
           <div class="ac-preview-buttons"><button type="button" class="aster-button" @click=${() => loader.retry()}>${t("previewRetry")}</button>${download}</div></div>`;
     }
   }
-}
-
-/** Spreadsheet column names: A to Z, then AA onwards. */
-function columnName(index: number): string {
-  let name = "";
-  for (let n = index + 1; n > 0; n = Math.floor((n - 1) / 26)) name = String.fromCharCode(65 + (n - 1) % 26) + name;
-  return name;
-}
-
-/** A sheet's values as a read-only table, with merged cells spanning. Values are only ever inserted as text. */
-function sheetTable(values: OfficeSheetValues, label: string, empty: string): TemplateResult {
-  if (!values.columns || !values.rows.length) return html`<p class="ac-preview-message">${empty}</p>`;
-  const span = new Map<string, { rows: number; columns: number }>(), covered = new Set<string>();
-  for (const [top, left, bottom, right] of values.merges ?? []) {
-    span.set(`${top},${left}`, { rows: bottom - top + 1, columns: right - left + 1 });
-    for (let r = top; r <= bottom; r++) for (let c = left; c <= right; c++) if (r !== top || c !== left) covered.add(`${r},${c}`);
-  }
-  const columns = Array.from({ length: values.columns }, (_, i) => i);
-  return html`<table dir=${values.rightToLeft ? "rtl" : "ltr"} aria-label=${label}>
-    <thead><tr><td></td>${columns.map(c => html`<th scope="col">${columnName(c)}</th>`)}</tr></thead>
-    <tbody>${values.rows.map((row, r) => html`<tr><th scope="row">${r + 1}</th>${columns.map(c => {
-      if (covered.has(`${r},${c}`)) return nothing;
-      const merged = span.get(`${r},${c}`);
-      return html`<td rowspan=${merged?.rows ?? 1} colspan=${merged?.columns ?? 1}>${row[c] ?? ""}</td>`;
-    })}</tr>`)}</tbody></table>`;
 }
 
 /** JSON as an indented tree; objects and arrays fold. Values are only ever inserted as text. */

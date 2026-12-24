@@ -89,22 +89,12 @@ main { max-width:1600px; margin:auto; min-width:0; }
 .mail-attachment-more { grid-column:3; }
 .mail-attachment-preview > dialog { inline-size:min(38rem, calc(var(--aster-usable-width) - 32px)); }
 .mail-attachment-preview .aster-dialog-panel { inline-size:100%; }
+.mail-preview-progress { inline-size:min(100%, 18rem); accent-color:var(--aster-accent); }
+.mail-preview-progress, .mail-preview > p:has(+ .mail-preview-progress) { animation:mail-preview-in calc(200ms * var(--aster-motion)) ease-out 250ms backwards; }
+@keyframes mail-preview-in { from { opacity:0; } }
 .mail-preview-toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:var(--aster-gap); }
-.mail-sheet-preview { min-inline-size:0; }
-.mail-sheet-scroll,.mail-chart-scroll { overflow:auto; }
-.mail-sheet-scroll { max-block-size:min(48dvh, 28rem); }
-.mail-sheet-preview [tabindex]:focus-visible { outline:2px solid var(--aster-focus); outline-offset:-2px; }
-/* aster-allow css-colour: the workbook preview displays the source on a paper surface */
-.mail-sheet-scroll table { --mail-sheet-heading:36px; inline-size:calc(var(--mail-sheet-tracks)); table-layout:fixed; border-collapse:collapse; color:#171717; background:white; }
-.mail-chart-values { inline-size:100%; border-collapse:collapse; }
-.mail-sheet-preview :is(th, td) { padding:0 .25rem; border:1px solid var(--aster-rule); vertical-align:bottom; }
-.mail-sheet-preview .mail-sheet-row-number { inline-size:var(--mail-sheet-heading); }
-.mail-sheet-preview th { background:var(--aster-sunk); color:var(--aster-text); text-align:center; }
-.mail-sheet-preview td > span { display:block; overflow:hidden; white-space:pre; text-overflow:ellipsis; }
-.mail-sheet-preview td.mail-sheet-wrap > span { white-space:pre-wrap; overflow-wrap:anywhere; }
-.mail-sheet-preview figure { margin:var(--aster-gap) 0 0; }
-.mail-sheet-preview figcaption { margin-block-end:var(--aster-pad-y); }
-.mail-sheet-preview canvas { display:block; inline-size:max(100%, 34rem); block-size:auto; }
+.mail-sheet-preview { max-block-size:min(60dvh, 34rem); overflow:auto; border:1px solid var(--aster-rule); }
+.mail-sheet-preview:focus-visible { outline:2px solid var(--aster-focus); outline-offset:-2px; }
 .mail-slide-toolbar {
   --mail-slide-control:var(--aster-ctl);
   display:grid;

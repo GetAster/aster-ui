@@ -8,6 +8,12 @@ import { WindowedCollection, type ChangeHints } from "./windowed-collection.ts";
 
 export type { ChangeHints, ChangeWatch } from "./windowed-collection.ts";
 
+/** A `checkSend` answer that found the row of a partly applied send and says the host has reconciled it. */
+export interface WindowedReconciledRow {
+  readonly row: Entity;
+  readonly reconciled: true;
+}
+
 export interface WindowedConversationOptions<E extends ConversationEntry = ConversationEntry> {
   /** The entity set holding the entries; scope it with the context's criteria. */
   readonly set: string;
@@ -36,6 +42,20 @@ export interface WindowedConversationOptions<E extends ConversationEntry = Conve
    * replies to entries it carries `replyTo`.
    */
   readonly send?: (request: Omit<Parameters<NonNullable<ConversationAdapter["send"]>>[0], "scope">) => Promise<Entity>;
+  /**
+   * `"entry"` when `send` stores `replyTo`, the id of the entry a reply answers;
+   * otherwise replies go to the conversation as a whole. Default `"conversation"`.
+   */
+  readonly replies?: ConversationAdapter["replies"];
+  /**
+   * Reads whether the send made with `key` took effect, without changing
+   * anything. Resolve to the row it stored, `"not-sent"` only when the service
+   * confirms nothing was applied, or `undefined` when it can't tell. For a
+   * partly applied send, `{ row, reconciled: true }` also says the host has
+   * reconciled it. The adapter maps the row with `entry`; one it can't map
+   * leaves the send unresolved.
+   */
+  readonly checkSend?: (request: { readonly key: string; readonly signal: AbortSignal }) => Promise<Entity | WindowedReconciledRow | "not-sent" | undefined>;
   /** Entries per history read; 40 by default. */
   readonly pageSize?: number;
   /** Entries held at once; match the session's `maxEntries`. 120 by default. */
@@ -96,8 +116,14 @@ export function windowedConversation<E extends ConversationEntry = ConversationE
       side === "before" ? window.hasOlder.peek() : i > 0 || window.hasOlder.peek(),
       side === "after" ? window.hasNewer.peek() : i < rows.length - 1 || window.hasNewer.peek());
   };
-  const send = options.send;
+  const { send, checkSend, replies } = options;
   return {
+    ...(replies ? { replies } : {}),
+    ...(checkSend ? { async checkSend({ key, signal }: Parameters<NonNullable<ConversationAdapter["checkSend"]>>[0]) {
+      const found = await checkSend({ key, signal });
+      if (!found || found === "not-sent") return found;
+      return isReconciled(found) ? { entry: entry(found.row), reconciled: true as const } : entry(found);
+    } } : {}),
     ...(send ? { async send({ scope: _scope, ...request }: Parameters<NonNullable<ConversationAdapter["send"]>>[0]) {
       const row = await send(request);
       try { return entry(row); } catch (error) { throw new ConversationUnshownError(error); }
@@ -124,6 +150,9 @@ export function windowedConversation<E extends ConversationEntry = ConversationE
     },
   };
 }
+
+const isReconciled = (found: Entity | WindowedReconciledRow): found is WindowedReconciledRow =>
+  found.reconciled === true && typeof found.row === "object" && found.row !== null;
 
 /**
  * How one order field becomes an exactly comparable part, matching the

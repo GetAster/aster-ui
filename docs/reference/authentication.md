@@ -31,10 +31,16 @@ snapshotted at construction. Required functions: `identity` returns a stable
 account/tenant key (or undefined before initial sign-in), and `recover` restores
 credentials or rejects. Optional `credentials` supplies headers per dispatch,
 `challenge` classifies responses (401 by default), `replay` permits challenged
-operations (GET by default; a 401 whose error says the write may have been
-applied, in whole or in part or with external effects, is returned as it came
-and never replayed), and `timeoutMs` sets a positive integer recovery
+operations (GET by default), and `timeoutMs` sets a positive integer recovery
 deadline (300000 by default). Login uses an unwrapped transport or external SDK.
+
+`replay` can't make an unclear write safe. A write is sent again only after a 401
+that states no outcome, or a challenge that states `NotApplied` on a status that
+can mean it (see [[attr:ODataError.outcome]]). One that says
+the write may have been applied, in whole or in part or with external effects,
+or whose JSON is cut off, is returned as it came. Any other challenge to a write
+fails with `replay-blocked`. See
+[Choose which operations may replay](../guide/authentication.md#choose-which-operations-may-replay).
 
 ## object:AuthenticationChallenge
 

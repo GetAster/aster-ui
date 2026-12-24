@@ -1298,7 +1298,9 @@ a status other than a 4xx or 503 (or, with an explicit
 it, or a 507 `ResponseTooLarge` for a batch member it skipped), and possible external effects beside "not
 applied" all read as `"unknown"`, so no malformed answer can make a resend
 look safe. Errors the client raises before sending (status 0, or a version
-check it made itself) are `"not-applied"`.
+check it made itself) are `"not-applied"`. A JSON error that is cut off
+reads as `"unknown"` too, and an entry in `details` that can't be read never hides a
+stated outcome.
 
 ## attr:ODataError.notApplied
 
@@ -1316,11 +1318,18 @@ not confirmed.
 ## attr:ODataError.wellFormed
 
 `true` when the answer was an OData error object with a `code` string and a
-`message` string, both with text. It describes the shape only, not what the
+`message` string, both with text. If `details` is an array, every entry must be
+an object; a `details` value that isn't an array is ignored. It describes the shape only, not what the
 error means: whether a refusal can be corrected also depends on its code
 (see `WriteOutcome.correctable`). `false` for an error page from a proxy, a
 JSON shape that isn't an OData error, an empty code or message, and errors
 the client raised itself; their `code` and `message` are then the client's.
+
+## attr:ODataError.binding
+
+For a failed action on a record, the name the service's metadata gives the
+record's parameter, such as `in`. A target that starts with it (`in/BeginDate`)
+names a property of that record. `undefined` for any other request.
 
 ## attr:ODataError.databaseRolledBack
 

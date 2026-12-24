@@ -20,15 +20,29 @@ const form = document.querySelector(".options-bar");
 pane.focusEnabled = true;
 // The side follows the viewer's team, which the application knows; the pane never reads it from roles.
 const sideFor = (viewer, e) => !e.principal ? "neutral" : (e.principal.role.kind === viewer.role.kind ? "own" : "other");
+const choices = {
+  viewer: ["Viewer", [["agent", "Support agent (Sam)"], ["agent2", "Support agent (Lena)"], ["customer", "Customer (Mina)"]]],
+  sides: ["Sides", [["false", "Off"], ["start", "Own at start"], ["end", "Own at end"]]],
+  events: ["System activity", [["entry", "Entry"], ["line", "Line"]]],
+  own: ["Own messages", [["false", "Plain"], ["tint", "Tint"], ["end", "End"]]],
+  measure: ["Measure", [["", "76ch"], ["none", "Fill"], ["48ch", "48ch"]]],
+};
+const chosen = {};
+for (const [name, [label, options]] of Object.entries(choices)) {
+  const choice = form.querySelector(`[data-option=${name}]`);
+  chosen[name] = options[0][0];
+  Object.assign(choice, { label, labelled: false, options: options.map(([value, text]) => ({ value, label: text })), value: chosen[name] });
+  choice.addEventListener("change", () => { chosen[name] = choice.value; apply(); });
+}
 let shown;
-const apply = () => {
+function apply() {
   const data = new FormData(form);
-  const viewer = viewers[data.get("viewer")];
+  const viewer = viewers[chosen.viewer];
   pane.selfId = viewer.id;
-  pane.chrome = { header: data.has("header"), position: data.has("position"), events: data.get("events"),
-    own: data.get("own") === "false" ? false : data.get("own"), sides: data.get("sides") === "false" ? false : data.get("sides") };
-  if (shown !== data.get("viewer")) {
-    shown = String(data.get("viewer"));
+  pane.chrome = { header: data.has("header"), position: data.has("position"), events: chosen.events,
+    own: chosen.own === "false" ? false : chosen.own, sides: chosen.sides === "false" ? false : chosen.sides };
+  if (shown !== chosen.viewer) {
+    shown = chosen.viewer;
     pane.session = new ConversationSession({ scope: `options-${shown}`, title: "Invoice export", adapter: {
       async open() { return { entries: thread.map(e => ({ ...e, side: sideFor(viewer, e) })), hasOlder: false, hasNewer: false }; },
       async older() { return { entries: [], hasOlder: false, hasNewer: false }; },
@@ -36,8 +50,8 @@ const apply = () => {
     } });
     void pane.session.open();
   }
-  pane.style.setProperty("--aster-conversation-measure", String(data.get("measure")));
+  pane.style.setProperty("--aster-conversation-measure", chosen.measure);
   for (const name of ["pad-inline", "pad-block"]) pane.style.setProperty(`--aster-conversation-${name}`, data.has("compact") ? "10px" : "");
-};
+}
 form.addEventListener("change", apply);
 apply();

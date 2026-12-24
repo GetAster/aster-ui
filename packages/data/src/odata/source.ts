@@ -273,7 +273,7 @@ export class ODataSource {
     const path = options.key === undefined ? encodeURIComponent(set) : this.#recordUrl(set, options.key, options.editLink);
     const res = await this.#send(
       "POST", `${path}/${encodeURIComponent(matches[0]!.qualifiedName)}`,
-      JSON.stringify(parameters), ifMatch(options.ifMatch), options.signal,
+      JSON.stringify(parameters), ifMatch(options.ifMatch), options.signal, collection ? undefined : matches[0]!.bindingParameter,
     );
     if (res.status === 204) return undefined;
     if (res.status < 200 || res.status >= 300) throw errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"]);
@@ -439,9 +439,9 @@ export class ODataSource {
     return parsed;
   }
 
-  async #send(method: Method, url: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal): Promise<ODataResponse> {
+  async #send(method: Method, url: string, body?: string, headers?: Record<string, string>, signal?: AbortSignal, binding?: string): Promise<ODataResponse> {
     const res = await this.#raw(method, url, body, headers, signal);
-    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"]);
+    if (res.status >= 400) throw errorFromResponse(res.status, res.body, res.headers.etag, res.headers["x-aster-operation-id"], binding);
     // Asynchronous processing is never asked for: a 202 is work still pending, never a result.
     if (res.status === 202) throw accepted(res.headers["x-aster-operation-id"]);
     return res;

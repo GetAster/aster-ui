@@ -75,7 +75,7 @@ Each section lists what a release line changed for code written against the one 
   - The guard is held in memory: a full browser reload loses it.
 - **Custom conversation entries are drawn inside `div.ac-rendered`.**
   - *Before:* the pane placed what `entryRenderer` returned directly in the entry, so a rule could reach it through the pane's structure.
-  - *Now:* the output sits in a wrapper with no box of its own (`display: contents`), except around an `.ac-email` card, where the wrapper caps the card at the text measure. The card's outer width is unchanged (78ch by default), unless the application resets `box-sizing` on every element; see below. A selector such as `.ac-entry > .ticket-email` no longer matches.
+  - *Now:* the output sits in a wrapper with no box of its own (`display: contents`), except around an `.ac-email` card, where the wrapper caps the card at the text measure. The card's outer width is unchanged (78ch by default). A selector such as `.ac-entry > .ticket-email` no longer matches.
   - *Migrate:* give the root your renderer returns a class you own, and style it by that class alone:
 
     ```css
@@ -90,7 +90,7 @@ Each section lists what a release line changed for code written against the one 
     pane.entryRenderer = (entry: Message) => html`<div class="ticket-email">${entry.text}</div>`;
     ```
 
-  - An unlayered `* { box-sizing: border-box }` overrides the wrapper's own sizing and makes an email card 2ch narrower. Keep the width with `.ac-rendered { box-sizing: content-box; }` in the application's stylesheet.
+  - In 0.8.31 only, an unlayered `* { box-sizing: border-box }` made an email card 2ch narrower. Later versions keep the width, and a `.ac-rendered { box-sizing: content-box; }` rule added for it can be removed.
 
 - **A custom entry's view is kept until something it depends on changes.**
   - *Before:* the renderer ran again on every update of the pane, such as the reader scrolling or focusing a link, so a focused control inside a custom entry could lose focus.

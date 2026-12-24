@@ -457,15 +457,36 @@ form.autoFocus = true;
 ## attr:Form.personal
 
 Server codes whose messages are written for the person, shown as written when
-a save fails. Default `[]`: a message that no editable field takes is not
-shown; the person sees the wording for the kind of failure and the server's
-text goes to the console. A message a field the person can edit takes is
-always shown, on the field. `"all"` shows every server message as written, as
-forms did before this default.
+a save fails and no field takes them. Default `[]`. A message for a field the
+person can edit is always shown, on the field.
+
+Any other server text goes to the console, because it can repeat a private
+value or the name of a constraint. The person reads the wording for the kind of
+failure and, when the service reported a problem, one of these:
+
+- "The service reported a problem with something that isn’t shown here." for a
+  field the form doesn't place or the person can't change.
+- "The service reported a problem without saying what to change. Ask for help
+  if you can’t see why." when the message names no field.
+
+These sentences appear with the default, an explicit `[]` and a list of codes
+alike. A message whose code is listed is shown instead of them.
+
+Give a refusal the best place you can, in this order:
+
+1. Have the service name the property in the error's `target`, so the message
+   sits on the field.
+2. If it names something the person edits under another field, map it with
+   [[attr:Problems.aliases]].
+3. If it is about the whole record ("This project is closed."), check that the
+   text is safe to show and list its code in `personal`.
+
+`"all"` shows every server message as written. Use it only when every message
+the service can send is written for the person.
 
 ```ts
 form.personal = ["NoCustomer", "NotOffered"];
-form.personal = "all";   // every server message as written
+form.personal = "all";   // only when all of the service's text is written for people
 ```
 
 ## attr:Form.features
@@ -530,8 +551,9 @@ live region for the outcome. [[class:Form]] places one itself.
 A problem is claimed by a rendered, editable field bound to its target (an
 element with `data-field`, such as a bound [[class:Field]]), or by a
 destination that holds the field. Anything else is not fixable here: its
-server text is shown only when its code is in [[attr:Problems.personal]], and a
-development warning names it in the console.
+server text is shown only when its code is in [[attr:Problems.personal]]. The
+surface says there is a problem elsewhere, and a development warning names it
+in the console.
 
 [Try each kind of failure](../playground/save-outcomes.html) in a wizard, a
 grid and a toolbar action.

@@ -306,6 +306,7 @@ export function parseCsdl(json: unknown): Schema {
             qualifiedName: `${ns}.${name}`,
             ...(alias === undefined ? {} : { aliasQualifiedName: `${alias}.${name}` }),
             bindingType: `${bindingNamespace}.${type.slice(dot + 1)}`,
+            ...(typeof binding["$Name"] === "string" ? { bindingParameter: binding["$Name"] } : {}),
             collection: binding["$Collection"] === true,
           }));
         }

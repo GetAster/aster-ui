@@ -27,7 +27,7 @@ bunx aster-lint --error css-font-size src         # make a recommendation fail t
 It reads `.ts`, `.tsx`, `.js`, `.jsx`, `.mjs`, `.cjs`, `.mts`, `.cts`, `.html`, `.htm`,
 `.astro`, `.css` and `.ui.yaml` / `.ui.yml` / `.ui.json` composition files.
 A directory scan skips `node_modules`, `dist`, `build`, `coverage`, `out`,
-hidden directories, type declarations and `*.test.*` or `*.spec.*` files. It
+hidden directories, and the test and declaration files described below. It
 exits with 1 when it finds a problem, so it can run in a pre-commit hook or CI:
 
 ```json
@@ -36,10 +36,43 @@ exits with 1 when it finds a problem, so it can run in a pre-commit hook or CI:
 
 A run that checks nothing fails instead of passing quietly. If no supported
 file is found under the paths, or a path you name is a file type it does not
-read, `aster-lint` says so on standard error and exits with 2. The message
+read (such as `.png` or `.md`), `aster-lint` says so on standard error and exits with 2. The message
 names the paths and the supported endings. When you name several paths, it
 still checks the supported files, lists every unsupported one and then exits
-with 2. A misspelt or wrongly scoped path, such as a glob that matches no
+with 2.
+
+JavaScript and TypeScript test files are never checked: names ending in `.test`
+or `.spec` followed by `.ts`, `.tsx`, `.js`, `.jsx`, `.mts`, `.cts`, `.mjs` or
+`.cjs`. Neither are `.d.ts` declarations. A directory scan leaves these files
+out silently. One you name explicitly, as a lint-staged or glob file list does,
+is skipped with a note on standard error ("skipped N test or declaration
+files"), and the exit code is the result for the files that were checked. If
+every file you named is one of these, nothing was checked, so the run exits 2
+and says why; a directory that holds only such files exits 2 as well. Other
+supported files are checked even when their names contain `.test.` or `.spec.`,
+such as `widget.test.css`.
+
+Filter a staged list before calling `aster-lint`, and skip the call when nothing
+is left:
+
+```sh
+staged=$(mktemp) || exit 1
+trap 'rm -f "$staged"' EXIT
+git diff --cached --name-only --diff-filter=ACMR -z -- \
+  '*.ts' '*.tsx' '*.js' '*.jsx' '*.mjs' '*.cjs' '*.mts' '*.cts' \
+  '*.html' '*.htm' '*.astro' '*.css' '*.ui.yaml' '*.ui.yml' '*.ui.json' \
+  ':!*.test.[jt]s' ':!*.test.[jt]sx' ':!*.test.[cm][jt]s' \
+  ':!*.spec.[jt]s' ':!*.spec.[jt]sx' ':!*.spec.[cm][jt]s' \
+  ':!*.d.ts' > "$staged" || exit 1
+[ ! -s "$staged" ] || xargs -0 bunx aster-lint < "$staged"
+```
+
+Run it from the repository root. It keeps paths with spaces whole, stops if
+`git diff` fails, and does not call `aster-lint` when no file is left. Any
+problem makes it exit nonzero; `xargs` may change the exact code. With
+lint-staged, call this script rather than passing its file list to `aster-lint`.
+
+A misspelt or wrongly scoped path, such as a glob that matches no
 source, therefore shows up as a failure. Point the command at the directories
 that hold the application's sources; there is no option to accept an empty
 scan.

@@ -11,29 +11,86 @@ const ALL_KINDS: readonly PreviewKind[] = [...PREVIEW_KINDS, ...OFFICE_KINDS];
 
 /** A rendered page or slide, and a text description of it. */
 export interface OfficeRenderedPage { readonly image: ImageData; readonly description: string }
+/** Bytes of an engine downloaded so far. `total` is missing when the engine cannot tell. */
+export interface OfficeDownloadProgress { readonly loaded: number; readonly total?: number | undefined }
+/** What the preview passes when it opens a file. An engine that reports no download progress ignores `onProgress`. */
+export interface OfficeOpenOptions {
+  readonly signal?: AbortSignal;
+  readonly onProgress?: (progress: OfficeDownloadProgress) => void;
+}
 /** What the preview uses of `@getaster/office/docx`. */
 export interface OfficeDocumentModule {
-  openDocument(blob: Blob, options?: { signal?: AbortSignal }): Promise<{
+  openDocument(blob: Blob, options?: OfficeOpenOptions): Promise<{
     readonly pages: number; render(index: number, width?: number): Promise<OfficeRenderedPage>; close(): void }>;
 }
 /** What the preview uses of `@getaster/office/pptx`. */
 export interface OfficePresentationModule {
-  openPresentation(blob: Blob, options?: { signal?: AbortSignal }): Promise<{
+  openPresentation(blob: Blob, options?: OfficeOpenOptions): Promise<{
     readonly slides: number; readonly titles: readonly string[]; render(index: number): Promise<OfficeRenderedPage>; close(): void }>;
 }
 /** The values of one sheet, clipped to what a preview shows. */
+export interface OfficeCellStyle {
+  readonly font: string; readonly points: number;
+  readonly bold: boolean; readonly italic: boolean; readonly strike: boolean; readonly underline: boolean; readonly wrap: boolean;
+  readonly color: string | null; readonly fill: string | null;
+  /** Top, right, bottom and left: width in pixels and colour. */
+  readonly borders: readonly (readonly [number, string | null] | null)[];
+  readonly vertical?: "top" | "middle" | "bottom";
+}
+/** Pixels from the sheet's top left corner (top right in a right-to-left sheet). */
+export type OfficeFrame = readonly [x: number, y: number, width: number, height: number];
+export interface OfficePicture { readonly image: Blob; readonly alt: string; readonly frame: OfficeFrame }
+export interface OfficeShape {
+  readonly kind: "rectangle" | "rounded" | "ellipse" | "triangle" | "line" | "arrow" | "ink"; readonly frame: OfficeFrame;
+  readonly fill: string | null; readonly line: string | null;
+  readonly points: readonly (readonly [number, number])[]; readonly width: number;
+  readonly text: string; readonly font: string | null; readonly size: number; readonly bold: boolean; readonly italic: boolean;
+  readonly rightToLeft: boolean; readonly color: string | null;
+  readonly align: "left" | "center" | "right"; readonly vertical: "top" | "middle" | "bottom";
+}
+/** What conditional formatting adds to a cell besides its style. */
+export interface OfficeCellLook {
+  /** Where it starts and ends across the cell, from 0 to 1, its colour, and whether it fades. It ends before its start for a value below zero. */
+  readonly bar: readonly [start: number, end: number, color: string, gradient: boolean] | null;
+  /** Excel's icon set name, the step from 0 (lowest) and the number of icons. */
+  readonly icon: readonly [set: string, step: number, count: number] | null;
+}
+/** A chart as the engine lays it out, with the values behind it. */
+export interface OfficeChart {
+  /** Its place in the sheet; without one it follows the cells. */
+  readonly frame?: OfficeFrame;
+  readonly title: string | null; readonly width: number; readonly height: number;
+  readonly categories: readonly string[];
+  readonly series: readonly { readonly name: string | null; readonly values: readonly (number | null)[] }[];
+  readonly primitives: readonly unknown[];
+}
 export interface OfficeSheetValues {
   readonly rows: readonly (readonly string[])[];
   readonly columns: number;
   readonly clipped: boolean;
   readonly rightToLeft: boolean;
   readonly merges?: readonly (readonly [top: number, left: number, bottom: number, right: number])[];
-  readonly charts?: readonly unknown[];
+  /** Sizes in pixels; 0 is a hidden column or row. */
+  readonly columnWidths?: readonly number[];
+  readonly rowHeights?: readonly number[];
+  readonly styles?: Readonly<Record<string, OfficeCellStyle>>;
+  readonly presentation?: readonly (readonly [row: number, column: number, style: number, alignment: string])[];
+  readonly looks?: readonly (readonly [row: number, column: number, look: OfficeCellLook])[];
+  /** Default true. */
+  readonly gridlines?: boolean;
+  readonly pictures?: readonly OfficePicture[];
+  readonly shapes?: readonly OfficeShape[];
+  /** Charts drawn inside a cell. */
+  readonly sparklines?: readonly { readonly frame: OfficeFrame; readonly primitives: readonly unknown[] }[];
+  /** Objects on this sheet, or in the workbook, that are left out or drawn in a simpler form. */
+  readonly objectsOmitted?: number;
+  readonly workbookIncomplete?: boolean;
+  readonly charts?: readonly OfficeChart[];
   readonly chartsOmitted?: number;
 }
 /** What the preview uses of `@getaster/office/xlsx`. */
 export interface OfficeWorkbookModule {
-  openWorkbook(blob: Blob, options?: { signal?: AbortSignal }): Promise<{
+  openWorkbook(blob: Blob, options?: OfficeOpenOptions): Promise<{
     readonly sheets: readonly string[]; values(index: number): Promise<OfficeSheetValues>; close(): void }>;
 }
 /**
@@ -122,6 +179,19 @@ export function previewKind(file: { readonly name: string; readonly type?: strin
     : type.startsWith("text/") || TEXT_EXT.test(name) ? "text"
     : undefined);
   return kind && kinds.includes(kind) ? kind : undefined;
+}
+
+const TYPE_KEYS = { image: "typeImage", pdf: "typePdf", text: "typeText", json: "typeJson", document: "typeDocument", sheet: "typeSheet", slides: "typeSlides" } as const;
+
+/** What to call a file's type, as a message key. Undefined for a type without a plain name: a media type is never shown. */
+export function fileType(file: { readonly name: string; readonly type?: string | undefined }): { readonly key: (typeof TYPE_KEYS)[PreviewKind]; readonly format: string } | undefined {
+  const type = (file.type ?? "").toLowerCase().split(";")[0]!.trim();
+  // Image formats the preview can't show, such as TIFF or SVG, still have a name.
+  const image = /^image\/(?:x-)?([a-z0-9]+)(?:\+xml)?$/u.exec(type)?.[1];
+  const kind = image ? "image" : previewKind(file, ALL_KINDS);
+  if (!kind) return undefined;
+  const format = image ?? /\.([a-z0-9]+)$/iu.exec(file.name)?.[1] ?? "";
+  return { key: TYPE_KEYS[kind], format: format.toUpperCase().replace(/^JPG$/u, "JPEG") };
 }
 
 const starts = (b: Uint8Array, sig: readonly number[], at = 0) => sig.every((v, i) => b[at + i] === v);
@@ -304,7 +374,8 @@ export async function fetchWhole(file: PreviewFile, limit: number, signal: Abort
 
 /** What the sheet shows for the current file. */
 export type PreviewState =
-  | { readonly status: "loading" }
+  /** `progress` is the engine's download from 0 to 1, when it is known; `opening` follows the download. */
+  | { readonly status: "loading"; readonly progress?: number; readonly opening?: boolean }
   | { readonly status: "image"; readonly url: string; readonly actual: boolean }
   | { readonly status: "pdf"; readonly url: string }
   | { readonly status: "text"; readonly text: string; readonly from: number; readonly to: number; readonly total: number | undefined; readonly partial: boolean; readonly end: boolean }
@@ -429,6 +500,10 @@ export class PreviewLoader {
         if (!isZip(bytes)) throw new PreviewUnavailable("not an Office file");
         signal.throwIfAborted();
         const blob = new Blob([bytes as BlobPart], { type: file.type ?? "" });
+        const onProgress = ({ loaded, total }: OfficeDownloadProgress) => {
+          if (signal.aborted || this.#state.peek().status !== "loading" || !total || !(loaded >= 0)) return;
+          this.#state.value = loaded >= total ? { status: "loading", opening: true } : { status: "loading", progress: loaded / total };
+        };
         const open = async <T extends { close(): void }>(opening: Promise<T>): Promise<T> => {
           const session = await opening;
           if (signal.aborted) { session.close(); signal.throwIfAborted(); }
@@ -439,7 +514,7 @@ export class PreviewLoader {
           case "sheet": {
             const engine = await (loader as () => Promise<OfficeWorkbookModule>)();
             signal.throwIfAborted();
-            const workbook = await open(engine.openWorkbook(blob, { signal }));
+            const workbook = await open(engine.openWorkbook(blob, { signal, onProgress }));
             this.#values = index => workbook.values(index);
             await this.#showSheet({ status: "sheet", sheets: workbook.sheets, sheet: 0, values: undefined, failed: false }, this.#values, 0, true);
             return;
@@ -447,7 +522,7 @@ export class PreviewLoader {
           case "slides": {
             const engine = await (loader as () => Promise<OfficePresentationModule>)();
             signal.throwIfAborted();
-            const deck = await open(engine.openPresentation(blob, { signal }));
+            const deck = await open(engine.openPresentation(blob, { signal, onProgress }));
             this.#render = index => deck.render(index);
             await this.#showPage({ status: "pages", kind, page: 0, count: deck.slides, titles: deck.titles, url: undefined, description: "", failed: false }, this.#render, 0, true);
             return;
@@ -455,7 +530,7 @@ export class PreviewLoader {
           case "document": {
             const engine = await (loader as () => Promise<OfficeDocumentModule>)();
             signal.throwIfAborted();
-            const doc = await open(engine.openDocument(blob, { signal }));
+            const doc = await open(engine.openDocument(blob, { signal, onProgress }));
             this.#render = index => doc.render(index, PAGE_WIDTH);
             await this.#showPage({ status: "pages", kind, page: 0, count: doc.pages, titles: [], url: undefined, description: "", failed: false }, this.#render, 0, true);
             return;

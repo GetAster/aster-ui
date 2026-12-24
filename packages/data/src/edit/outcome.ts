@@ -220,12 +220,17 @@ function problemsOf(error: ODataError, type: EntityType | undefined, editable: E
       ...(code ? { code } : {}),
       ...(params ? { params } : {}),
       ...(target !== undefined ? { target } : {}),
-      ...reachOf(target, type, editable, aliases),
+      ...reachOf(onRecord(target, error.binding), type, editable, aliases),
     });
   };
   add(error.message, error.target, error.code);
   for (const d of error.details) add(d.message, d.target, d.code || undefined, d.params);
   return out;
+}
+
+/** A bound action's error may put its own name for the record before the property: `in/BeginDate`. */
+function onRecord(target: string | undefined, binding: string | undefined): string | undefined {
+  return binding !== undefined && target?.startsWith(`${binding}/`) ? target.slice(binding.length + 1) : target;
 }
 
 /** `aliases` renames a target's first segment to the field it stands for, such as an action parameter named differently from the form's field. */

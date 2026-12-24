@@ -62,6 +62,14 @@ const CONVERSATION_DEFAULTS = {
   downloadFile: "Download {name}",
   previewPosition: "{position} of {count}",
   previewLoading: "Loading {name}…",
+  previewOpening: "Opening {name}…",
+  typeImage: "{format} image",
+  typePdf: "PDF",
+  typeText: "Text",
+  typeJson: "JSON",
+  typeDocument: "Word document",
+  typeSheet: "Excel workbook",
+  typeSlides: "PowerPoint presentation",
   previewDownload: "Download",
   previewClose: "Close",
   previewPrevious: "Previous file",
@@ -94,7 +102,12 @@ const CONVERSATION_DEFAULTS = {
   previewSheet: "Sheet",
   previewSheetEmpty: "This sheet is empty.",
   previewSheetClipped: "Showing the start of this sheet. Download the file for all of it.",
-  previewChartsOmitted: "Charts aren’t shown here. Download the file to see them.",
+  previewChartsOmitted: "Some charts are too large to show here. Download the file to see them.",
+  previewObjectsOmitted: "Some pictures, shapes or formatting in this workbook are missing or simplified here. Download the file to see them.",
+  previewIcon: "Icon {step} of {count}",
+  previewChart: "Chart",
+  previewChartData: "Chart data",
+  previewChartCategory: "Category",
   previewFonts: "This file needs fonts that aren’t available here. Download it to open it.",
   previewItems: "{count} items",
   stopReview: "Stop review",
@@ -270,6 +283,9 @@ const sourceIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 4
 const richIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m2 12 4-9 4 9M3.5 9h5m2.5-4h3m-1.5 0v7"/></svg>`;
 export const expandComposerIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 2h5v5m0-5-4 4M7 14H2V9m0 5 4-4"/></svg>`;
 
+/** The direction a message's first letter sets, or none for text without letters, which then follows the interface. */
+export const textDir = (text: string) => /\p{L}/u.test(text) ? "auto" : nothing;
+
 export class MarkdownBody extends AsterElement {
   readonly #attachments = this.prop<RichTextAttachments | undefined>(undefined);
   get attachments() { return this.#attachments.value; }
@@ -286,7 +302,7 @@ export class MarkdownBody extends AsterElement {
   protected render(): View {
     const module = this.#module.value;
     const attachments = this.attachments;
-    return html`<div class="ac-body ac-markdown">${module
+    return html`<div class="ac-body ac-markdown" dir=${textDir(this.text)}>${module
       ? attachments ? html`<aster-rich-markdown .value=${this.text} .attachments=${attachments}></aster-rich-markdown>`
         : unsafeHTML(module.markdownToHtml(this.text))
       : this.text}</div>`;

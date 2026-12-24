@@ -150,6 +150,23 @@ without them it throws. A related record whose test is unknown counts as not
 matching, as in OData. A page rule supplies both, from a repeating group
 (see "PageScope and rules"). The engine's answers are the model data's.
 
+**Search by a related name.** `select` and `orderBy` take a path such as
+`"agency/name"`; a filter names the relationship with `via` instead. One request
+can match the agency or the passenger, so there is no need to look up their ids
+first:
+
+```ts
+const named = (field: string, name: string): Criteria =>
+  ({ op: "via", field, where: { op: "contains", field: name, value: text, caseInsensitive: true } });
+
+trips.setQuery({
+  set: "Trips",
+  select: ["id", "start", "agency/name", "passenger/lastName"],
+  filter: { op: "or", args: [named("agency", "name"), named("passenger", "lastName")] },
+  orderBy: [{ field: "agency/name" }],
+});
+```
+
 **`via`: a single related record's fields.** `{ op: "via", field: "project",
 where: … }` holds when the record that a single-valued navigation leads to
 matches `where`, which names that record's own properties

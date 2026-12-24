@@ -32,6 +32,8 @@ before the preview stylesheet.
 The package exports `ConversationSession`, `ConversationReader`,
 `AccountMenu` and `TitleBar`. See the [account menu reference](https://ui.getaster.now/docs/reference/account-menu.html)
 and the [title bar reference](https://ui.getaster.now/docs/reference/title-bar.html).
+`FileChooser` and `FileUploads` add files to a form; see the
+[file chooser guide](https://ui.getaster.now/docs/guide/file-chooser.html).
 
 The separate `@getaster/elements-preview/rich-text` entry provides the Wordgard
 field. See the [rich text reference](https://ui.getaster.now/docs/reference/rich-text.html).

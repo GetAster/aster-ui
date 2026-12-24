@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A request with files — Aster UI</title>
+<link id="identity" rel="stylesheet" href="../lib/themes/lamplight.css">
+<link rel="stylesheet" href="../lib/aster-ui.css">
+<link rel="stylesheet" href="../lib/aster-ui-preview.css">
+<link rel="stylesheet" href="../../shared/navigation/showcase.css">
+<style>
+body { height: auto; min-height: 100dvh; padding: 24px; }
+main { max-width: 40rem; margin: auto; }
+form { display: grid; gap: calc(var(--aster-gap) * 1.5); }
+.send { display: flex; flex-wrap: wrap; gap: var(--aster-gap); align-items: center; }
+#status { margin: 0; min-block-size: 1.5em; }
+.appearance { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; margin-block: 12px; }
+body.embedded h1, body.embedded .appearance { display: none; }
+body.embedded { padding: 12px; }
+</style></head><body><main>
+<h1>A request with files</h1>
+<div class="appearance"><aster-choice id="theme"></aster-choice><aster-choice id="scheme"></aster-choice></div>
+<p>Nothing leaves this page: uploads are simulated. Choose how the next ones end, then add a file.</p>
+<div class="appearance" style="display:flex"><aster-choice id="ending"></aster-choice></div>
+<form id="request">
+  <aster-field id="summary"></aster-field>
+  <aster-file-chooser id="files"></aster-file-chooser>
+  <aster-file-chooser id="bundle"></aster-file-chooser>
+  <div class="send"><aster-button id="send"></aster-button></div>
+  <p id="status" role="status" tabindex="-1"></p>
+</form>
+</main><script type="module" src="../../shared/navigation/showcase-nav.js"></script><script type="module" src="./new-request.js"></script></body></html>

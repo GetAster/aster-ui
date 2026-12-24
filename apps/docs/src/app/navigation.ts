@@ -32,6 +32,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
     { href: "../guide/fields-and-layouts.html", label: "Compose fields & layouts" },
     { href: "../guide/connected-views.html", label: "Connect a grid and form" },
     { href: "../guide/standalone-form.html", label: "Build a standalone form" },
+    { href: "../guide/sap-cap-drafts.html", label: "Edit drafts in SAP CAP" },
     { href: "../guide/declarative-workspace.html", label: "Compose a workspace" },
     { href: "../guide/application-structure.html", label: "Organize an application" },
     { href: "../guide/app-shells.html", label: "Choose an app shell" },
@@ -52,6 +53,7 @@ export const navigationGroups: readonly NavigationGroup[] = [
   ] },
   { label: "Experimental components", links: [
     { href: "../guide/conversation-preview.html", label: "Conversation reader preview" },
+    { href: "../guide/file-chooser.html", label: "Add files to a form" },
   ] },
   { label: "Advanced", links: [
     { href: "../guide/data.html", label: "Data core internals" },

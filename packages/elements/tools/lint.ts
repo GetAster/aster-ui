@@ -51,13 +51,18 @@ type Kind = "css" | "html" | "astro" | "js" | "composition";
 /** The file endings aster-lint checks, for messages and documentation. */
 export const SUPPORTED_EXTENSIONS: readonly string[] = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".html", ".htm", ".astro", ".css", ".ui.yaml", ".ui.yml", ".ui.json"];
 
+/** Type declarations and test files are never checked, by design; they are not an unsupported type. */
+export function excludedByDesign(file: string): boolean {
+  return /\.d\.ts$|\.(?:test|spec)\.(?:[jt]sx?|[cm][jt]s)$/.test(file);
+}
+
 export function kindOf(file: string): Kind | undefined {
-  if (/\.d\.ts$|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file)) return undefined;
+  if (excludedByDesign(file)) return undefined;
   if (/\.ui\.(?:yaml|yml|json)$/.test(file)) return "composition";
   if (/\.css$/.test(file)) return "css";
   if (/\.astro$/.test(file)) return "astro";
   if (/\.html?$/.test(file)) return "html";
-  if (/\.[cm]?[jt]sx?$/.test(file)) return "js";
+  if (/\.(?:[jt]sx?|[cm][jt]s)$/.test(file)) return "js";
   return undefined;
 }
 

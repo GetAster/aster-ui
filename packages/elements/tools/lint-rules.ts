@@ -24,7 +24,7 @@ export const ELEMENT_RULES = {
   dialog: rule("native-dialog", ["aster-dialog"], ["class:Dialog"]),
   details: rule("native-details", ["aster-disclosure", "aster-section", "aster-accordion"], ["class:Disclosure", "class:Section", "class:Accordion"]),
   progress: rule("native-progress", ["aster-progress-status"], ["class:ProgressStatus"],
-    "For a file upload, do not draw a bar: a conversation composer's `files.upload` and a rich text editor's `attachments.upload` receive a `progress` callback, and the control shows the measured bar, labelled with the file and its percentage, with Cancel and Retry. Report what has been sent; call it only when the total is known."),
+    "For a file upload, do not draw a bar: `aster-file-chooser` in a form, a conversation composer's `files.upload` and a rich text editor's `attachments.upload` each receive a `progress` callback, and the control shows the measured bar, labelled with the file and its percentage, with Cancel and Retry. Report what has been sent; call it only when the total is known."),
   form: rule("native-form", ["aster-form"], ["class:Form"]),
 } as const;
 
