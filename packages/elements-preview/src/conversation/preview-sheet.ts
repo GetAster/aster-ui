@@ -131,11 +131,11 @@ export class PreviewSheet {
     this.#index.value = to;
   }
 
-  /** Actual size opens on the middle of the image; after that, where the person pans to is theirs. */
+  /** Actual size opens on the middle of the image or slide; after that, where the person pans to is theirs. */
   #actual(loader: PreviewLoader): void {
     loader.toggleActual();
     const state = loader.state.peek();
-    if (state.status !== "image" || !state.actual) return;
+    if ((state.status !== "image" && state.status !== "pages") || !state.actual) return;
     const centre = () => {
       const box = this.#dialog?.querySelector<HTMLElement>(".ac-preview-image[data-actual]");
       const img = box?.querySelector("img");
@@ -148,8 +148,31 @@ export class PreviewSheet {
     requestAnimationFrame(() => requestAnimationFrame(centre));
   }
 
+  /** Scrolls the file for a key pressed on the preview's own buttons or frame, which don't use these keys themselves. */
+  #scroll(event: KeyboardEvent): boolean {
+    const body = this.#dialog?.querySelector<HTMLElement>(".ac-preview-body");
+    const target = event.target as Element;
+    // Focus is on the dialog itself after a click between the controls.
+    if (!body || !(target.localName === "dialog" || target.closest("button")) || target.closest("aster-choice,.ac-preview-body")) return false;
+    const page = body.clientHeight * 0.85, sideways = this.#files.peek().length < 2;
+    switch (event.key) {
+      case "ArrowDown": body.scrollBy({ top: 40 }); return true;
+      case "ArrowUp": body.scrollBy({ top: -40 }); return true;
+      case "PageDown": body.scrollBy({ top: page }); return true;
+      case "PageUp": body.scrollBy({ top: -page }); return true;
+      case "Home": body.scrollTo({ top: 0 }); return true;
+      case "End": body.scrollTo({ top: body.scrollHeight }); return true;
+      // With several files these step between them, once the file has focus.
+      case "ArrowLeft": if (sideways) body.scrollBy({ left: -40 }); return sideways;
+      case "ArrowRight": if (sideways) body.scrollBy({ left: 40 }); return sideways;
+      default: return false;
+    }
+  }
+
   #keys = (event: KeyboardEvent): void => {
-    if (this.#files.peek().length < 2 || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (this.#scroll(event)) { event.preventDefault(); return; }
+    if (this.#files.peek().length < 2) return;
     if ((event.target as Element).closest("button,input,textarea,select,summary,iframe,aster-choice")) return;
     const rtl = getComputedStyle(this.host).direction === "rtl";
     switch (event.key) {
@@ -202,7 +225,7 @@ export class PreviewSheet {
     const download = html`<button type="button" class="aster-button" @click=${() => file.download()}>${t("previewDownload")}</button>`;
     switch (state.status) {
       case "image":
-        return html`<div class="ac-preview-tools"><button type="button" class="ac-preview-toggle" aria-pressed=${state.actual ? "true" : "false"} @click=${() => this.#actual(loader)}>${t("previewActual")}</button>
+        return html`<div class="ac-preview-tools"><aster-button .size=${"sm"} .label=${t("previewActual")} .pressed=${state.actual} @click=${() => this.#actual(loader)}></aster-button>
             ${file.original?.copy ? html`<span class="ac-preview-extent">${t("previewSmallerCopy")}</span>` : nothing}</div>
           <div class="ac-preview-body ac-preview-image" ?data-actual=${state.actual} tabindex="0" role="region" aria-label=${file.name}><img src=${state.url} alt=${file.name}></div>`;
       case "pdf":
@@ -219,7 +242,7 @@ export class PreviewSheet {
           : t("previewShowingPart", { shown, total: size(state.total) });
         const lines = state.text.split(/\r\n|\n|\r/u);
         return html`<div class="ac-preview-tools">
-            <button type="button" class="ac-preview-toggle" aria-pressed=${this.#wrap.value ? "true" : "false"} @click=${() => { this.#wrap.value = !this.#wrap.value; }}>${t("previewWrap")}</button>
+            <aster-button .size=${"sm"} .label=${t("previewWrap")} .pressed=${this.#wrap.value} @click=${() => { this.#wrap.value = !this.#wrap.value; }}></aster-button>
             <span class="ac-preview-extent">${where}</span>
             ${state.partial && state.from > 0 ? html`<button type="button" class="ac-preview-link" @click=${() => loader.load(file, file.kind)}>${t("previewShowStart")}</button>` : nothing}
             ${state.partial && !state.end ? html`<button type="button" class="ac-preview-link" @click=${() => loader.showEnd()}>${t("previewShowEnd")}</button>
@@ -236,30 +259,31 @@ export class PreviewSheet {
           return title ? t("previewSlideTitled", { page, count: state.count, title }) : t(slides ? "previewSlide" : "previewPage", { page, count: state.count });
         };
         const label = name(state.page + 1);
-        return html`${state.count < 2 ? nothing : html`<div class="ac-preview-tools">
+        const steps = state.count < 2 ? nothing : html`
             <button type="button" class="ac-preview-icon" aria-label=${t(slides ? "previewPreviousSlide" : "previewPreviousPage")} title=${t(slides ? "previewPreviousSlide" : "previewPreviousPage")}
               ?disabled=${state.page === 0} @click=${() => loader.page(state.page - 1)}>${prevIcon}</button>
             <aster-choice class="ac-preview-choice" ?data-wide=${slides} .labelled=${false} .label=${t(slides ? "previewChooseSlide" : "previewChoosePage")}
               .options=${Array.from({ length: state.count }, (_, i) => ({ value: i, label: name(i + 1) }))} .value=${state.page}
               @change=${(e: Event) => loader.page(Number((e.target as Choice).value))}></aster-choice>
             <button type="button" class="ac-preview-icon" aria-label=${t(slides ? "previewNextSlide" : "previewNextPage")} title=${t(slides ? "previewNextSlide" : "previewNextPage")}
-              ?disabled=${state.page >= state.count - 1} @click=${() => loader.page(state.page + 1)}>${nextIcon}</button>
-          </div>`}
+              ?disabled=${state.page >= state.count - 1} @click=${() => loader.page(state.page + 1)}>${nextIcon}</button>`;
+        const actual = slides ? html`<aster-button .size=${"sm"} .label=${t("previewActual")} .pressed=${state.actual} @click=${() => this.#actual(loader)}></aster-button>` : nothing;
+        return html`${steps === nothing && actual === nothing ? nothing : html`<div class="ac-preview-tools">${steps}${actual}</div>`}
           ${state.failed ? html`<div class="ac-preview-body ac-preview-message"><p>${t("previewPageFailed")}</p>${download}</div>`
-            : state.url ? html`<div class="ac-preview-body ac-preview-image ac-preview-page" tabindex="0" role="region" aria-label=${file.name}>
+            : state.url ? html`<div class="ac-preview-body ac-preview-image ac-preview-page" ?data-actual=${state.actual} tabindex="0" role="region" aria-label=${file.name}>
                 <img src=${state.url} alt=${label} aria-describedby=${`${this.#titleId}-page`}><span class="ac-sr" id=${`${this.#titleId}-page`}>${state.description}</span></div>`
             : html`<div class="ac-preview-body ac-preview-message" aria-busy="true"><span class="ac-preview-spinner" aria-hidden="true"></span><p>${label}</p></div>`}`;
       }
       case "sheet": {
         const values = state.values;
         const notes = values ? [values.clipped ? t("previewSheetClipped") : "", values.chartsOmitted ? t("previewChartsOmitted") : "", values.formulasOmitted ? t("previewFormulasOmitted") : "", values.objectsOmitted || values.workbookIncomplete ? t("previewObjectsOmitted") : ""].filter(Boolean) : [];
-        return html`<div class="ac-preview-tools">
+        return html`${state.sheets.length < 2 && !notes.length ? nothing : html`<div class="ac-preview-tools">
             ${state.sheets.length > 1 ? html`<div class="ac-preview-label"><span aria-hidden="true">${t("previewSheet")}</span>
               <aster-choice class="ac-preview-choice" .labelled=${false} .label=${t("previewSheet")}
                 .options=${state.sheets.map((label, value) => ({ value, label }))} .value=${state.sheet}
                 @change=${(e: Event) => loader.sheet(Number((e.target as Choice).value))}></aster-choice></div>` : nothing}
             ${notes.map(note => html`<span class="ac-preview-extent">${note}</span>`)}
-          </div>
+          </div>`}
           ${state.failed ? html`<div class="ac-preview-body ac-preview-message"><p>${t("previewPageFailed")}</p>${download}</div>`
             : values ? html`<div class="ac-preview-body ac-preview-sheet" tabindex="0" role="region" aria-label=${state.sheets[state.sheet] ?? file.name}>${workbookView(values, state.sheets[state.sheet] ?? file.name, { empty: t("previewSheetEmpty"), chart: t("previewChart"), chartData: t("previewChartData"), category: t("previewChartCategory"), icon: (step, count) => t("previewIcon", { step, count }) })}</div>`
             : html`<div class="ac-preview-body ac-preview-message" aria-busy="true"><span class="ac-preview-spinner" aria-hidden="true"></span></div>`}`;
@@ -272,6 +296,10 @@ export class PreviewSheet {
         return html`<div class="ac-preview-body ac-preview-message"><p>${state.size !== undefined
           ? t("previewTooLarge", { size: size(state.size), limit: size(state.limit) })
           : t("previewTooLargeUnknown", { limit: size(state.limit) })}</p>${download}</div>`;
+      case "unreadable": {
+        const reason = { protected: "previewProtected", "old-format": "previewOldFormat", damaged: "previewDamaged" } as const;
+        return html`<div class="ac-preview-body ac-preview-message"><p>${t(reason[state.reason])}</p>${download}</div>`;
+      }
       case "failed":
         return html`<div class="ac-preview-body ac-preview-message"><p>${t("previewFailed")}</p>
           <div class="ac-preview-buttons"><button type="button" class="aster-button" @click=${() => loader.retry()}>${t("previewRetry")}</button>${download}</div></div>`;

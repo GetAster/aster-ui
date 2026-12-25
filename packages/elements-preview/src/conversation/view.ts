@@ -389,7 +389,7 @@ export class ConversationPane<E extends ConversationEntry = ConversationEntry> e
       ${actionError !== undefined ? html`<p role="alert" class="ac-error">${actionError instanceof Error ? actionError.message : CONVERSATION_TEXT.text(this, "actionFailed")}</p>` : nothing}
       ${review ? html`<p role="status" class="ac-review" data-action=${review.action}>${review.message ?? CONVERSATION_TEXT.text(this, review.action === "edit" ? "reviewEdit" : "reviewCancel")}</p>` : nothing}
       ${drag ? html`<p class="ac-drop-hint" aria-hidden="true">${CONVERSATION_TEXT.text(this, "dropFiles")}</p>
-        <span class="ac-sr" role="status">${this.#announcer.text(this, files!)}</span>` : nothing}
+        <div class="ac-sr" role="status" aria-atomic="false">${this.#announcer.view(this, files!)}</div>` : nothing}
       ${this.#sendFailure(session as unknown as ConversationSession)}
       ${this.#sharedFiles(session as unknown as ConversationSession)}
       ${this.#setAsideList(session as unknown as ConversationSession)}

@@ -213,6 +213,23 @@ export const isPdf = (b: Uint8Array): boolean => starts(b, ascii("%PDF-"));
 /** DOCX, XLSX and PPTX are ZIP packages. */
 export const isZip = (b: Uint8Array): boolean => starts(b, [0x50, 0x4b, 0x03, 0x04]);
 
+/** Whether `sig` is in `b` at or after `from`. */
+function includes(b: Uint8Array, sig: readonly number[], from = 0): boolean {
+  for (let at = b.indexOf(sig[0]!, Math.max(0, from)); at >= 0; at = b.indexOf(sig[0]!, at + 1)) if (starts(b, sig, at)) return true;
+  return false;
+}
+
+/** Why a file's own bytes can't be shown. Loading it again gives the same answer. */
+export type UnreadableReason = "protected" | "old-format" | "damaged";
+
+/** What stops an Office file from opening, read from its bytes before any engine loads; undefined when nothing does. */
+export function officeProblem(b: Uint8Array): UnreadableReason | undefined {
+  // The older binary formats and password-protected files are both compound files; a protected one holds its package in a stream of this name.
+  if (starts(b, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return includes(b, ascii("EncryptedPackage").flatMap(c => [c, 0])) ? "protected" : "old-format";
+  // A ZIP package ends with its directory record, followed by a comment of at most 65,535 bytes. A file cut short has none.
+  return isZip(b) && includes(b, [0x50, 0x4b, 0x05, 0x06], b.length - 65_557) ? undefined : "damaged";
+}
+
 /**
  * Decodes a chunk of a UTF-8 file. A chunk may cut a character at either end;
  * those partial bytes are dropped. Undefined when it isn't text: a NUL byte or
@@ -278,6 +295,10 @@ export class PreviewTooLarge extends Error {
   constructor(readonly size: number | undefined, readonly limit: number) { super("too large"); }
 }
 export class PreviewUnavailable extends Error {}
+/** The file arrived and can't be shown as it is. */
+export class PreviewUnreadable extends Error {
+  constructor(readonly reason: UnreadableReason) { super(reason); }
+}
 
 type Range = { readonly start: number; readonly end: number } | { readonly suffix: number };
 
@@ -382,11 +403,12 @@ export type PreviewState =
   | { readonly status: "pdf"; readonly url: string }
   | { readonly status: "text"; readonly text: string; readonly from: number; readonly to: number; readonly total: number | undefined; readonly partial: boolean; readonly end: boolean }
   | { readonly status: "json"; readonly value: unknown }
-  | { readonly status: "pages"; readonly kind: "document" | "slides"; readonly page: number; readonly count: number; readonly titles: readonly string[]; readonly url: string | undefined; readonly description: string; readonly failed: boolean }
+  | { readonly status: "pages"; readonly kind: "document" | "slides"; readonly page: number; readonly count: number; readonly titles: readonly string[]; readonly url: string | undefined; readonly description: string; readonly failed: boolean; readonly actual: boolean }
   | { readonly status: "sheet"; readonly sheets: readonly string[]; readonly sheet: number; readonly values: OfficeSheetValues | undefined; readonly failed: boolean }
   | { readonly status: "fonts" }
   | { readonly status: "no-viewer" }
   | { readonly status: "too-large"; readonly size: number | undefined; readonly limit: number }
+  | { readonly status: "unreadable"; readonly reason: UnreadableReason }
   | { readonly status: "failed" };
 
 /**
@@ -418,6 +440,7 @@ export class PreviewLoader {
     void this.#load(file, kind, office ? abort.signal : AbortSignal.any([abort.signal, AbortSignal.timeout(TIMEOUT)])).catch(error => {
       if (abort.signal.aborted) return;
       this.#state.value = error instanceof PreviewTooLarge ? { status: "too-large", size: error.size, limit: error.limit }
+        : error instanceof PreviewUnreadable ? { status: "unreadable", reason: error.reason }
         : (error as { code?: unknown } | null)?.code === "fonts-unavailable" ? { status: "fonts" }
         : { status: "failed" };
     });
@@ -425,10 +448,10 @@ export class PreviewLoader {
 
   retry(): void { if (this.#file && this.#kind) this.load(this.#file, this.#kind); }
 
-  /** Image only: fit to the sheet or show actual size. */
+  /** Images and slides: fit to the sheet or show actual size. */
   toggleActual(): void {
     const s = this.#state.peek();
-    if (s.status === "image") this.#state.value = { ...s, actual: !s.actual };
+    if (s.status === "image" || (s.status === "pages" && s.kind === "slides")) this.#state.value = { ...s, actual: !s.actual };
   }
 
   /** Text only, when parts can be fetched: the last chunk. */
@@ -474,7 +497,7 @@ export class PreviewLoader {
       case "image": {
         const bytes = await fetchWhole(file, this.settings.maxImage, signal);
         const type = imageType(bytes);
-        if (!type) throw new PreviewUnavailable("not an image");
+        if (!type) throw new PreviewUnreadable("damaged");
         if (signal.aborted) return;
         this.#url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
         this.#state.value = { status: "image", url: this.#url, actual: false };
@@ -486,7 +509,7 @@ export class PreviewLoader {
           return;
         }
         const bytes = await fetchWhole(file, this.settings.maxPdf, signal);
-        if (!isPdf(bytes)) throw new PreviewUnavailable("not a PDF");
+        if (!isPdf(bytes)) throw new PreviewUnreadable("damaged");
         if (signal.aborted) return;
         this.#url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
         this.#state.value = { status: "pdf", url: this.#url };
@@ -498,8 +521,9 @@ export class PreviewLoader {
         const loader = this.settings.office[OFFICE_LOADER[kind]];
         if (!loader) throw new PreviewUnavailable("no engine");
         const bytes = await fetchWhole(file, this.settings.maxOffice, AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT)]));
-        // Checked before the engine loads, so a file that isn't a package never fetches one.
-        if (!isZip(bytes)) throw new PreviewUnavailable("not an Office file");
+        // Checked before the engine loads, so a file it could not open never fetches one.
+        const problem = officeProblem(bytes);
+        if (problem) throw new PreviewUnreadable(problem);
         signal.throwIfAborted();
         const blob = new Blob([bytes as BlobPart], { type: file.type ?? "" });
         const onProgress = ({ loaded, total }: OfficeDownloadProgress) => {
@@ -526,7 +550,7 @@ export class PreviewLoader {
             signal.throwIfAborted();
             const deck = await open(engine.openPresentation(blob, { signal, onProgress }));
             this.#render = index => deck.render(index);
-            await this.#showPage({ status: "pages", kind, page: 0, count: deck.slides, titles: deck.titles, url: undefined, description: "", failed: false }, this.#render, 0, true);
+            await this.#showPage({ status: "pages", kind, page: 0, count: deck.slides, titles: deck.titles, url: undefined, description: "", failed: false, actual: false }, this.#render, 0, true);
             return;
           }
           case "document": {
@@ -534,7 +558,7 @@ export class PreviewLoader {
             signal.throwIfAborted();
             const doc = await open(engine.openDocument(blob, { signal, onProgress }));
             this.#render = index => doc.render(index, PAGE_WIDTH);
-            await this.#showPage({ status: "pages", kind, page: 0, count: doc.pages, titles: [], url: undefined, description: "", failed: false }, this.#render, 0, true);
+            await this.#showPage({ status: "pages", kind, page: 0, count: doc.pages, titles: [], url: undefined, description: "", failed: false, actual: false }, this.#render, 0, true);
             return;
           }
         }
@@ -545,7 +569,7 @@ export class PreviewLoader {
         const part = await fetchPart(file, { start: 0, end: this.settings.chunk - 1 }, signal);
         const whole = part.total !== undefined && part.bytes.length >= part.total;
         const decoded = decodeText(part.bytes, true, whole);
-        if (decoded === undefined) throw new PreviewUnavailable("not text");
+        if (decoded === undefined) throw new PreviewUnreadable("damaged");
         if (signal.aborted) return;
         if (kind === "json" && whole) {
           try { this.#state.value = { status: "json", value: JSON.parse(decoded.text) }; return; } catch { /* shown as text */ }
@@ -566,7 +590,8 @@ export class PreviewLoader {
       if (turn !== this.#turn) { URL.revokeObjectURL(url); return; }
       if (this.#url) URL.revokeObjectURL(this.#url);
       this.#url = url;
-      this.#state.value = { ...from, page: index, url, description, failed: false };
+      const now = this.#state.peek();
+      this.#state.value = { ...from, page: index, url, description, failed: false, actual: now.status === "pages" ? now.actual : from.actual };
     } catch (error) {
       if (first) throw error;
       if (turn === this.#turn) this.#state.value = { ...from, page: index, url: undefined, description: "", failed: true };

@@ -4,6 +4,31 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.58
+
+Attachment previews are easier to read and to use from the keyboard, and they say why a file can't be shown.
+
+### Attachment previews (`@getaster/elements-preview`)
+
+- **Slides and images show whole.** Before, a 4:3 slide or a tall image needed scrolling. Slides also have an **Actual size** button.
+- **Arrow and page keys scroll as soon as a preview opens.** Before, you had to reach the file with Tab first. A PDF still needs focus in the browser's own viewer.
+- **A file that can't be shown says why.** Password-protected files, older Office formats and files that look damaged each have their own message, with Download and no Retry. Retry remains where trying again could help, and for damage found only while the file is being opened.
+- **No empty strip above a workbook** that has one sheet and nothing to note.
+
+### Files in the message box (`@getaster/elements-preview`)
+
+- **A refused file names the types you can add**, such as "You can add: images and PDF.", when every accepted type has a plain name.
+- **Focus stays on the file** when you retry an upload, and when an upload ends. Before, it was lost to the page.
+- **Each upload result is added to the live region for screen readers.** Before, one file finishing replaced the news that another had failed, and a repeated refusal added nothing.
+
+### Dialogs (`@getaster/elements`)
+
+- **`initialFocus` functions work when the content is set just before `show()`.** Before, the function ran before the content was drawn, so focus stayed on the dialog. A function that returns null is now called a second time.
+
+**If you style the file buttons in the message box,** update your CSS: Cancel, Retry and Remove are now `aster-button` elements with the class `ac-draft-file-button`, not `ac-draft-file-action`.
+
+**If you translate the message box,** add the new `aster.conversation` texts: `fileTypeAccepted`, `fileTypeImages`, `fileTypeVideo`, `fileTypeAudio`, `previewProtected`, `previewOldFormat` and `previewDamaged`. Until you do, they appear in English.
+
 ## 0.8.55
 
 Shortened Excel cells now open in full in apps built with Bun.

@@ -374,7 +374,7 @@ the pane's own list uses, and `"type"` for everything when `attachmentPreview` i
 and its Download goes through that resolver too; your list still draws its own
 Download. [Try it beside the pane](../playground/conversation-attachments.html).
 
-- **Images** (PNG, JPEG, GIF, WebP, AVIF) fit the sheet, with an Actual size
+- **Images** (PNG, JPEG, GIF, WebP, AVIF) fit the sheet in both directions, with an Actual size
   toggle that opens on the middle of the image. SVG downloads, since it can
   carry script.
 - **Text** (`text/*`, `.log`, `.txt`, `.csv`, `.md` and similar) shows in
@@ -388,7 +388,8 @@ Download. [Try it beside the pane](../playground/conversation-attachments.html).
   says so and offers Download.
 - **Word, Excel and PowerPoint** files (DOCX, XLSX, PPTX), when you add Aster
   Office (see below). Documents and slides show a page at a time, with
-  Previous, Next and a page or slide list. A workbook shows a read-only table
+  Previous, Next and a page or slide list. A slide shows whole, with an Actual
+  size toggle; a document page keeps its reading width and scrolls. A workbook shows a read-only table
   of each sheet, with a sheet list.
 - Anything else downloads, as does an image or PDF whose size is known to be
   over the limit.
@@ -410,9 +411,18 @@ still fetches the original:
   preview: { reference: 'files:capture-9-small', type: 'image/jpeg', size: 412_000 } }
 ```
 
-The preview checks the first bytes against the claimed type before showing
-anything. A file typed `image/png` that is really HTML fails to preview and
-never renders. Text is only ever inserted as text. Failure text from the
+The arrow, Page Up, Page Down, Home and End keys scroll the file as soon as it
+opens. In a PDF, click the page or Tab to it first: the browser's own viewer
+takes the keys. With several files, the left and right arrows step between them when the file
+has focus.
+
+The preview checks the bytes against the claimed type before showing anything.
+A file typed `image/png` that is really HTML never renders. When the file itself
+is the problem, the sheet says which and offers only Download: it is protected
+with a password (Word, Excel and PowerPoint), in an older Office format, or
+damaged. Retry appears when trying again could help, as after a failed download.
+Some damage is found only by the engine that opens the file; the sheet then says
+the file couldn't be previewed, with Retry. Text is only ever inserted as text. Failure text from the
 resolver or the server is not shown.
 
 Parts of a long file come from a `Range` request for a URL, or from the
@@ -542,7 +552,9 @@ with Retry and Remove. Do not draw your own bar for these files;
 `<progress>`. A file is refused before uploading, with a reason the person can read, when
 its type isn't in `accept` (MIME types, `type/*` or extensions), it is larger
 than `maxSize`, the draft already holds `maxFiles`, or your `check(file, files)`
-returns a message. Uploading files can be cancelled, failed ones retried, and
+returns a message. A file of the wrong type is told which types it can be, such
+as "You can add: images and PDF." When `accept` has a type without a plain name,
+the message leaves the list out. Uploading files can be cancelled, failed ones retried, and
 any file removed. Failure text from your upload is never shown as it is; the
 chip says the file couldn't be uploaded, and the error stays on
 `session.files.files` for you.

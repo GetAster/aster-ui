@@ -117,6 +117,9 @@
   .ac-draft-file .ac-attachment-size{color:var(--aster-text-2);flex:none}
   .ac-draft-file[data-state=failed] .ac-draft-file-body,.ac-draft-file[data-state=refused] .ac-draft-file-body{border-color:var(--aster-negative)}
   .ac-draft-file[data-state=refused] .ac-attachment-name{color:var(--aster-text-2);text-decoration:line-through}
+  .ac-draft-file-button{flex:none}
+  /* aster-allow css-token: with a mouse the chip keeps one line's height; on touch its buttons take their usual size */
+  @media(pointer:fine){.ac-draft-file-button{--aster-ctl-tight:24px}}
   .ac-draft-file-action{display:inline-grid;place-items:center;flex:none;inline-size:24px;block-size:24px;padding:0;border:0;border-radius:var(--aster-r-ctl);background:transparent;color:var(--aster-text-2);cursor:pointer}
   .ac-draft-file-action:hover{background:var(--aster-accent-soft);color:var(--aster-text)}
   .ac-draft-file-action:focus-visible{outline:2px solid var(--aster-focus);outline-offset:1px}
@@ -279,10 +282,9 @@
   .ac-preview :is(button, [tabindex], summary):focus-visible { outline: 2px solid var(--aster-focus); outline-offset: 1px; }
   .ac-preview-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 6px 16px; border-block-end: 1px solid var(--aster-rule); font-size: var(--aster-type-label); line-height: var(--aster-line-label); }
   .ac-preview-extent { flex: 1 1 14em; color: var(--aster-text-2); font-variant-numeric: tabular-nums; }
-  .ac-preview-toggle, .ac-preview-link { min-block-size: 30px; padding: 0 10px; border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl); background: transparent; color: var(--aster-text); font: inherit; cursor: pointer; }
+  .ac-preview-link { min-block-size: 30px; padding: 0 10px; border: 1px solid var(--aster-rule); border-radius: var(--aster-r-ctl); background: transparent; color: var(--aster-text); font: inherit; cursor: pointer; }
   .ac-preview-link { border-color: transparent; color: var(--aster-accent); font-weight: 600; }
-  .ac-preview-toggle[aria-pressed=true] { border-color: var(--aster-accent); background: var(--aster-accent-soft); font-weight: 600; }
-  .ac-preview-toggle:hover, .ac-preview-link:hover { background: var(--aster-accent-soft); }
+  .ac-preview-link:hover { background: var(--aster-accent-soft); }
   .ac-preview-body { flex: 1; min-block-size: 0; overflow: auto; overscroll-behavior: contain; }
   .ac-preview-message { display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; color: var(--aster-text-2); }
   .ac-preview-message p { margin: 0; max-inline-size: 40ch; }
@@ -294,6 +296,8 @@
   @keyframes ac-preview-spin { to { rotate: 1turn; } }
   .ac-preview-image { display: grid; place-items: center; padding: 12px; background: var(--aster-sunk); }
   .ac-preview-image img { max-inline-size: 100%; max-block-size: 100%; object-fit: contain; }
+  /* The row and column take the sheet's size, so an image or slide shrinks to fit both ways. A document page keeps its reading width and scrolls. */
+  .ac-preview:not([data-kind=document]) > .ac-preview-image:not([data-actual]) { grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
   .ac-preview-image[data-actual] { place-items: safe center; }
   .ac-preview-image[data-actual] img { max-inline-size: none; max-block-size: none; }
   .ac-preview-icon:disabled { opacity: .4; cursor: default; background: transparent; }
@@ -367,12 +371,13 @@
     .ac-preview-dialog .aster-dialog { max-inline-size: none; max-block-size: none; }
     .ac-preview-dialog .aster-dialog-panel { inline-size: 100vw; block-size: 100dvh; max-block-size: none; border: 0; border-radius: 0; }
     .ac-preview-icon { inline-size: 44px; block-size: 44px; }
-    .ac-preview-toggle, .ac-preview-link { min-block-size: 44px; }
+    .ac-preview-link { min-block-size: 44px; }
+    /* aster-allow css-token: a phone's 44px target, matching the preview's other controls */
+    .ac-preview-tools > aster-button { --aster-ctl-tight: 44px; }
   }
 }
 @media (forced-colors: active) {
   .ac-preview-dialog .aster-dialog-panel { border: 1px solid CanvasText; }
   .ac-preview-icon, .ac-preview-link { border: 1px solid ButtonText; }
-  .ac-preview-toggle[aria-pressed=true] { border-width: 2px; }
   .ac-sheet th, .ac-sheet td { border-color: CanvasText; }
 }

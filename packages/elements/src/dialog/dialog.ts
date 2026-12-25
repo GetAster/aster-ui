@@ -234,7 +234,9 @@ export class Dialog extends AsterElement {
 
   /**
    * Where focus goes on open: the first focusable element (default), the
-   * dialog itself, nowhere, or a function returning the element to focus.
+   * dialog itself, nowhere, or a function returning the element to focus. A
+   * function that returns null is called once more on the next frame, when
+   * contents set just before `show()` have been drawn.
    */
   get initialFocus(): "first" | "dialog" | "none" | (() => HTMLElement | null) | undefined {
     return this.#initialFocus.value;
@@ -818,6 +820,13 @@ export class Dialog extends AsterElement {
     this.#stopFocusWatch();
     const target = explicit ?? this.#policyTarget(dialog, previous);
     target?.focus();
+    const policy = this.#policy();
+    if (!explicit && !target && typeof policy === "function") {
+      // Contents set just before `show()` are drawn after it, so a function that found nothing is asked once more.
+      const held = document.activeElement;
+      this.#focusFrame = requestAnimationFrame(() => { if (dialog.open && document.activeElement === held && this.#policy() === policy) policy()?.focus(); });
+      return;
+    }
     if (explicit || this.#policy() !== "first" || !target || this.#inBody(dialog, target)) return;
     // The content may arrive later, as a form whose model is still loading. Its first field takes
     // focus when it appears, unless the person has moved focus by then.
