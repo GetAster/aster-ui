@@ -276,6 +276,13 @@ loaded; the read-ahead page's failure is swallowed (it is in
 [[attr:Collection.error]]). Rejects as `ensure` does. If another `view` call
 comes before this one finishes, this one stops without forgetting anything.
 
+A page whose request failed is not requested again by `view`, from any view of
+the collection: `view` rejects with that failure at once, so a view that shows
+the error and renders again doesn't ask again. Loading other pages doesn't
+change this, and [[attr:Collection.error]] keeps the failure. An explicit
+[[method:Collection.ensure]] for those rows, a [[method:Collection.refresh]] or
+a new query asks again.
+
 ```ts
 await grid.view(60, 70);
 // With pageSize 25: pages 2 and 3 (positions 50 to 99) are loaded, page 3 as read-ahead.

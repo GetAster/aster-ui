@@ -1552,7 +1552,11 @@ The root collection failure, as a template function receiving the error and a
 `retry` callback that calls [[method:Grid.refresh]]. Default: a
 "Couldn’t load rows." banner with a Retry button. It appears outside the rows,
 above the table, and leaves already-loaded rows in place. Group, summary and
-tree errors keep their own messages in the toolbar.
+tree errors keep their own messages in the toolbar. The grid doesn't ask for
+the failed rows again by itself, and neither does any other grid showing the
+same collection: retry, a refresh or a new query does, and so does going to one
+of those rows with [[method:Grid.focusIndex]] or [[method:Grid.scrollToRow]]. While nothing has
+loaded, the row count stays empty rather than saying "Loading…".
 
 ```ts
 grid.error = (error, retry) => html`<p role="alert">Couldn’t load time entries: ${String(error)}</p>

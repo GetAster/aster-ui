@@ -2,7 +2,7 @@
 // range, keyed by its last applied delta link. A hint only wakes the range;
 // the pull that follows is what changes anything, so a lost or late hint
 // costs latency, never correctness.
-import type { TrackedQuery } from "@getaster/data";
+import { NetworkError, ODataError, RetryLaterError, type TrackedQuery } from "@getaster/data";
 import type { ChangeHints } from "./windowed-collection.ts";
 
 export interface WebDataChangeHintsOptions {
@@ -16,6 +16,9 @@ export interface WebDataChangeHintsOptions {
 
 /** `refused` counts streams the service turned away as too many (429); `denied` counts refusals of access (401, 403). */
 export interface WebDataHintStats { opened: number; hints: number; pulls: number; acks: number; reopened: number; refused: number; denied: number }
+
+/** The longest wait before a failed pull is made again, without its random extra. */
+const RETRY_CAP_MS = 30_000;
 
 /** Hints for {@link windowedConversation} from the service's `$changes` stream. */
 export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHints {
@@ -40,22 +43,41 @@ export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHi
     let pulling: Promise<void> | undefined;
     let again = false;
     let watch: { id: string; revision: string } | undefined;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    /** Leaving a busy service alone: a hint waits for the retry, which covers it. */
+    let resting = false;
     const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const allowed = () => sleep(Math.max(0, notBefore - Date.now()));
     // Delta links are kept relative to the service root; the watch headers take them absolute.
     const absolute = (link: string) => new URL(link, options.root).href;
     const reopen = () => { count("reopened"); controller?.abort(); };
 
-    /** One pull at a time; a hint during a pull queues exactly one more. Settles when the pulls do. */
+    // The service hints again only once the last hint's change is acknowledged, so a failed pull is repeated here until it works or the watch ends.
+    // Without an open watch there is nothing to do: opening one pulls.
+    const repeat = (error: unknown) => {
+      if (stopped || !watch || !passing(error)) return;
+      // The tracked query has already used up its own retries on a busy service, so that waits the longest at once.
+      resting = error instanceof RetryLaterError;
+      const ms = error instanceof RetryLaterError ? Math.max(RETRY_CAP_MS, error.retryAfterMs ?? 0) : Math.min(100 * 2 ** failures++, RETRY_CAP_MS);
+      retry = setTimeout(() => { if (watch && !tracked.disposed) void wake(); }, ms + Math.random() * ms * 0.25);
+    };
+
+    /** One pull at a time; a hint during a pull that works queues exactly one more. Settles when the pulls do. */
     const wake = (): Promise<void> => {
       if (pulling) { again = true; return pulling; }
+      clearTimeout(retry);
+      resting = false;
       pulling = (async () => {
         do {
           again = false;
           const link = tracked.checkpoint;
           count("pulls");
-          const result = await pull().catch(() => undefined);
+          let failed: { readonly error: unknown } | undefined;
+          const result = await pull().catch((error: unknown) => { failed = { error }; return undefined; });
           if (stopped || tracked.disposed) return;
+          if (failed) return repeat(failed.error);
+          failures = 0;
           // A re-read starts a new checkpoint, which needs a watch of its own.
           if (result?.rebaselined) return reopen();
           if (watch && tracked.checkpoint && tracked.checkpoint !== link) await acknowledge();
@@ -126,6 +148,7 @@ export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHi
           }
           backoff = 100;
           gone = 0;
+          failures = 0;
           count("opened");
           watch = { id: response.headers.get("Aster-Watch") ?? "", revision: response.headers.get("Aster-Watch-Revision") ?? "0" };
           // Whatever changed before the watch opened is caught up now.
@@ -140,7 +163,7 @@ export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHi
             while ((end = buffer.indexOf("\n\n")) >= 0) {
               const event = buffer.slice(0, end);
               buffer = buffer.slice(end + 2);
-              if (/^event: changed$/m.test(event)) { count("hints"); void wake(); }
+              if (/^event: changed$/m.test(event)) { count("hints"); if (!resting) void wake(); }
             }
           }
         } catch {
@@ -151,8 +174,14 @@ export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHi
       }
     })();
 
-    return { stop: () => { stopped = true; controller?.abort(); }, wake };
+    return { stop: () => { stopped = true; clearTimeout(retry); controller?.abort(); }, wake };
   };
+}
+
+/** Whether the same pull may work later: the service was out of reach, timed out or busy. Nothing else is assumed to pass. */
+function passing(error: unknown): boolean {
+  if (error instanceof ODataError) return [408, 429, 502, 503, 504].includes(error.status);
+  return error instanceof NetworkError;
 }
 
 function retryAfter(response: Response | undefined): number | undefined {

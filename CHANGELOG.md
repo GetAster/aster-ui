@@ -4,6 +4,31 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.64
+
+The mock server runs the engine from Aster Web Data 0.8.45, two file details are easier to use, live updates recover sooner after a failed read, and a list that can't load stops asking by itself.
+
+### Mock server (`@getaster/mock`)
+
+- **The engine is built from Aster Web Data 0.8.45.** It was 0.8.17. No change is needed in your application or its mock data.
+
+### Files (`@getaster/elements-preview`)
+
+- **The file chooser names the types you can add** when it refuses a file, such as "You can add: TXT and LOG.", when every accepted type has a plain name. The message box already did.
+- **Actual size opens a long screenshot at its top.** An image more than twice as tall as it is wide used to open at its middle. Other images still do.
+
+**If you translate the file chooser,** add the new `aster.files` texts: `typeAccepted`, `typeImages`, `typeVideo` and `typeAudio`. Until you do, they appear in English.
+
+### Live updates (`@getaster/elements-preview`)
+
+- **One failed read no longer holds back a change.** `webDataChangeHints` now tries the read again, soon at first and then less often, until it works. A busy service is normally left alone for about 30 seconds between rounds. Before, the change could stay unseen until the service ended the watch. This covers a service that can't be reached, times out or is busy. Other errors aren't tried again. A custom transport must report a lost connection as a `NetworkError`.
+
+### Lists and grids (`@getaster/data`, `@getaster/elements`)
+
+- **A list that fails to load no longer asks again and again.** Before, a grid or other view whose rows couldn't load repeated the request several times a second, and its message flickered. Now the error stays, even while other rows load, until someone chooses **Retry**, the list is refreshed or the query changes. Going to one of the failed rows with `focusIndex` or `scrollToRow` also tries again.
+
+**If your own code calls `Collection.view`** and relied on it to repeat a failed request, call `refresh()`, or `ensure()` for those rows.
+
 ## 0.8.58
 
 Attachment previews are easier to read and to use from the keyboard, and they say why a file can't be shown.

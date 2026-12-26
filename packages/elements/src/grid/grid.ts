@@ -25,7 +25,6 @@ import {
   EditModel,
   editPublication,
   keyText,
-  ODataError,
   Tree,
   type Collection,
   type CollectionOptions,
@@ -1911,6 +1910,8 @@ export class Grid extends AsterElement {
     const query = collection.query;
     this.#pendingFocus.value = index;
     try {
+      // A view leaves a failed page alone; asking for this row requests it again.
+      await collection.ensure(index, index + 1);
       await collection.view(index, index + 1, [index, this.#active.peek().row]);
       if (!this.isConnected || request !== this.#focusRequest || this.#collection !== collection || collection.query !== query || collection.keys.peek()[index] === undefined) return false;
       const paged = this.#pagedMode();
@@ -2595,7 +2596,8 @@ export class Grid extends AsterElement {
     const count = layout.total;
     const fmt = (n: number) => new Intl.NumberFormat(this.#regional()?.locale ?? "en-GB").format(n);
     const qualify = (rows: string) => this.#tree ? this.#text("topLevelRows", { rows }) : rows;
-    if (count === undefined) return this.#deferred() ? this.#text("notLoaded") : this.#text("loading");
+    // A failed load has no count to give; the failure banner says what happened.
+    if (count === undefined) return this.#rootState()?.status.value === "error" ? "" : this.#deferred() ? this.#text("notLoaded") : this.#text("loading");
     // Plural forms are chosen by the number itself; `{count}` shows it formatted for the region.
     const counted = (key: GridLabel, n: number) => this.#text(key, { count: fmt(n) }, n);
     if (layout.estimate) return qualify(counted("aboutRows", roughly(count)));
@@ -3802,14 +3804,8 @@ export class Grid extends AsterElement {
     const pending = this.#pendingFocus.value;
     const retain = [this.#active.peek().row, ...(pending === undefined ? [] : [pending])];
     const run = () => {
-      // A missing collection needs an explicit retry or a new query.
-      const pages = [...wanted].filter(([c]) => {
-        const error = c.error.peek();
-        return c.count.peek() !== undefined || !(error instanceof ODataError && error.status === 404);
-      });
-      if (!pages.length) return;
       this.#loadingRows = true;
-      void Promise.all(pages.map(([c, r]) => c.view(r.from, r.to, c === this.#external() ? retain : []).catch(() => {}))).finally(() => {
+      void Promise.all([...wanted].map(([c, r]) => c.view(r.from, r.to, c === this.#external() ? retain : []).catch(() => {}))).finally(() => {
         this.#loadingRows = false;
         const next = this.#nextLoad;
         this.#nextLoad = undefined;

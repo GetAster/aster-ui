@@ -3,7 +3,7 @@ import { html, nothing, svg, type TemplateResult } from "lit-html";
 import { CONVERSATION_TEXT } from "./composer.ts";
 import { attachmentDetails, type ConversationDraftFile, type ConversationDraftFiles } from "./draft-files.ts";
 import { isRaster } from "../rich-text/references.ts";
-import { fileName, fileSize } from "../files/format.ts";
+import { fileName, fileSize, typeNames } from "../files/format.ts";
 
 export { fileName, fileSize };
 
@@ -19,24 +19,9 @@ export const attachIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path 
 const closeIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 4.5 7 7m0-7-7 7"/></svg>`;
 const retryIcon = svg`<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.5 8a4.5 4.5 0 1 1-1.3-3.2M12.5 2.5v2.8H9.7"/></svg>`;
 
-const FORMATS: Readonly<Record<string, string>> = {
-  "application/pdf": "PDF", "application/json": "JSON", "application/zip": "ZIP", "text/plain": "TXT", "text/csv": "CSV", "text/markdown": "MD", "text/html": "HTML",
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "DOCX", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "XLSX",
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "PPTX", "application/msword": "DOC", "application/vnd.ms-excel": "XLS", "application/vnd.ms-powerpoint": "PPT",
-};
-
-/** The types a conversation takes, as a person names them. Undefined when one has no plain name: a partial list would mislead. */
-export function acceptedTypes(host: Element, accept: readonly string[] | undefined): string | undefined {
-  const names = new Set<string>();
-  for (const pattern of accept ?? []) {
-    const p = pattern.trim().toLowerCase();
-    const name = p === "image/*" ? CONVERSATION_TEXT.text(host, "fileTypeImages") : p === "video/*" ? CONVERSATION_TEXT.text(host, "fileTypeVideo") : p === "audio/*" ? CONVERSATION_TEXT.text(host, "fileTypeAudio")
-      : FORMATS[p] ?? (/^\.([a-z0-9]+)$/u.exec(p) ?? /^image\/(?:x-)?([a-z0-9]+)(?:\+xml)?$/u.exec(p))?.[1]?.toUpperCase().replace(/^JPG$/u, "JPEG");
-    if (!name) return undefined;
-    names.add(name);
-  }
-  return names.size ? new Intl.ListFormat(host.closest("[lang]")?.getAttribute("lang") || undefined, { type: "conjunction" }).format(names) : undefined;
-}
+/** The types a conversation takes, as a person names them. */
+export const acceptedTypes = (host: Element, accept: readonly string[] | undefined): string | undefined =>
+  typeNames(host, accept, { images: CONVERSATION_TEXT.text(host, "fileTypeImages"), video: CONVERSATION_TEXT.text(host, "fileTypeVideo"), audio: CONVERSATION_TEXT.text(host, "fileTypeAudio") });
 
 /** Why a file is shown with a problem, in the person's words; `undefined` while it is fine. */
 export function fileProblem(host: Element, files: ConversationDraftFiles, file: ConversationDraftFile): string | undefined {

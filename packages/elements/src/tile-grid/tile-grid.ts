@@ -293,6 +293,8 @@ export class TileGrid extends AsterElement {
     this.#notice.value = "";
     this.#pendingFocus.value = index;
     try {
+      // A view leaves a failed page alone; asking for this tile requests it again.
+      await collection.ensure(index, index + 1);
       await collection.view(index, index + 1, [index, collection.keys.peek().indexOf(this.#active.peek() ?? "")]);
       if (generation !== this.#navigation || this.collection !== collection || collection.query !== query || !this.isConnected) return false;
       const key = collection.keys.peek()[index];
@@ -615,6 +617,8 @@ export class TileGrid extends AsterElement {
     this.#loadWindow();
     try {
       await collection.ensure(first, first + this.#columns.peek());
+      // The rows that failed may be outside this window.
+      if (collection.error.peek() !== undefined) await collection.refresh();
       if (!this.isConnected || request !== this.#navigation || collection.query !== query) return;
       const key = collection.keys.peek()[first];
       if (key === undefined) return;

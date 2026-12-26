@@ -179,6 +179,7 @@ export class Collection<R = Entity> {
     this.#resolution = undefined;
     this.#dropDeliberate();
     this.#generation++;
+    this.#failed.clear();
     this.#controller.abort();
     this.#controller = new AbortController();
     this.#pending = 0;
@@ -256,11 +257,28 @@ export class Collection<R = Entity> {
   }
 
   /** Loads every page touching `[start, end)`. */
-  async ensure(start: number, end: number): Promise<void> {
+  ensure(start: number, end: number): Promise<void> {
+    return this.#ensure(start, end, false);
+  }
+
+  /**
+   * Pages that failed to load, each with its failure. Views ask again on every
+   * render, so `view` leaves these alone until a refresh, a new query or
+   * `ensure`; otherwise showing the failure would request the page again, and
+   * fail, in a loop. A page leaves only when it loads: another page's success
+   * says nothing about it, so `error` holds until none are left.
+   */
+  readonly #failed = new Map<number, unknown>();
+
+  async #ensure(start: number, end: number, sparing: boolean): Promise<void> {
     if (this.#disposed) return;
     if (!this.#active) { this.#refreshOnResume = true; return; }
     const generation = this.#generation;
-    if (this.#count.peek() === undefined) await this.#loadPage(0);
+    const spared = (p: number) => sparing && this.#failed.has(p) && !this.#inflight.has(p);
+    if (this.#count.peek() === undefined) {
+      if (spared(0)) throw this.#failed.get(0);
+      await this.#loadPage(0);
+    }
     if (generation !== this.#generation) return;
     const count = this.#count.peek() ?? 0;
     const pages = new Set<number>();
@@ -268,8 +286,10 @@ export class Collection<R = Entity> {
       if (this.#slots[i] === undefined) pages.add(Math.floor(i / this.pageSize));
     }
     const running = [...pages].flatMap((p) => this.#inflight.get(p) ?? []);
-    const missing = [...pages].filter((p) => !this.#inflight.has(p));
+    const missing = [...pages].filter((p) => !this.#inflight.has(p) && !spared(p));
     await Promise.all([...running, ...runsOf(missing).map(([first, n]) => this.#loadPages(first, n))]);
+    const failed = [...pages].find(spared);
+    if (failed !== undefined) throw this.#failed.get(failed);
   }
 
   /**
@@ -282,7 +302,7 @@ export class Collection<R = Entity> {
     const back = this.#viewed !== undefined && start < this.#viewed.start;
     const viewed = { start, end, retain: [...new Set(retain.filter((i) => Number.isSafeInteger(i) && i >= 0))] };
     this.#viewed = viewed;
-    await this.ensure(start, end);
+    await this.#ensure(start, end, true);
     if (!this.#active || this.#viewed !== viewed) return;
     this.#forget(start, end, viewed.retain);
     const ahead = back ? [Math.max(0, start - this.pageSize), start] : [end, end + this.pageSize];
@@ -300,7 +320,7 @@ export class Collection<R = Entity> {
     // otherwise makes a reactive view request that same page indefinitely.
     const extra = pages(ahead[0]!, ahead[1]!).filter((p) => !protectedPages.has(p));
     if (protectedPages.size + extra.length > this.keepPages) return;
-    void this.ensure(ahead[0]!, ahead[1]!)
+    void this.#ensure(ahead[0]!, ahead[1]!, true)
       .then(() => this.#viewed === viewed && this.#forget(start, end, viewed.retain))
       .catch(() => {});
   }
@@ -589,12 +609,17 @@ export class Collection<R = Entity> {
         });
         this.#results.value = local;
       }
-      this.#error.value = undefined;
+      for (let p = first; p < first + pages; p++) this.#failed.delete(p);
+      // Rows that no longer exist can't load, so their failure would never clear.
+      const end = result.estimated ? undefined : result.count;
+      if (end !== undefined) for (const p of [...this.#failed.keys()]) if (p * this.pageSize >= end) this.#failed.delete(p);
+      this.#error.value = [...this.#failed.values()].at(-1);
       return { first, pages, keys, count: result.count, estimated: result.estimated ?? false };
     } catch (e) {
       if (generation === this.#generation) {
         this.#error.value = e;
         this.#dropDeliberate();
+        for (let p = first; p < first + pages; p++) this.#failed.set(p, e);
       }
       if (generation === this.#generation) throw e;
       return undefined;

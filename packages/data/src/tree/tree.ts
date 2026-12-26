@@ -161,6 +161,8 @@ export class Tree {
     if (this.#open.peek().has(key)) return;
     this.#open.value = new Set([...this.#open.peek(), key]);
     const level = this.level(key);
+    // Opening asks again for a first page that failed before; a view alone would leave it.
+    await level.ensure(0, level.pageSize);
     await level.view(0, level.pageSize);
   }
 

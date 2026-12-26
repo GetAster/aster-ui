@@ -141,8 +141,10 @@ export class PreviewSheet {
       const img = box?.querySelector("img");
       if (!box || !img) return;
       if (!img.complete) { img.addEventListener("load", centre, { once: true }); return; }
+      // A picture opens on its middle; one much taller than wide, as a long screenshot, reads from its top.
+      const top = img.naturalHeight > img.naturalWidth * 2 ? 0 : (box.scrollHeight - box.clientHeight) / 2;
       const rtl = getComputedStyle(box).direction === "rtl";
-      box.scrollTo({ left: ((box.scrollWidth - box.clientWidth) / 2) * (rtl ? -1 : 1), top: (box.scrollHeight - box.clientHeight) / 2 });
+      box.scrollTo({ left: ((box.scrollWidth - box.clientWidth) / 2) * (rtl ? -1 : 1), top });
     };
     // After the Dialog has drawn the change.
     requestAnimationFrame(() => requestAnimationFrame(centre));

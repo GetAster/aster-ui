@@ -1,7 +1,7 @@
 import { AsterElement, compositeTypes as t, define, each, defineMessages, uid, type View } from "@getaster/elements";
 import { effect } from "@preact/signals-core";
 import { html, nothing, svg } from "lit-html";
-import { fileName, fileSize } from "./format.ts";
+import { fileName, fileSize, typeNames } from "./format.ts";
 import { FileUploads, type UploadFile } from "./uploads.ts";
 
 export const FILES_TEXT = defineMessages("aster.files", {
@@ -19,6 +19,10 @@ export const FILES_TEXT = defineMessages("aster.files", {
   removed: "{name} removed.",
   failed: "{name} couldn’t be uploaded. Retry or remove it.",
   type: "{name} isn’t a type you can add here.",
+  typeAccepted: "{name} isn’t a type you can add here. You can add: {types}.",
+  typeImages: "images",
+  typeVideo: "video",
+  typeAudio: "audio",
   size: "{name} is larger than {size}.",
   count: "{name} wasn’t added. You can add up to {count} files.",
   countOne: "{name} wasn’t added. Only one file can be added; remove the other first.",
@@ -130,7 +134,10 @@ export class FileChooser extends AsterElement {
     if (file.state === "failed") return FILES_TEXT.text(this, "failed", { name });
     if (file.state !== "refused") return undefined;
     switch (file.refusal) {
-      case "type": return FILES_TEXT.text(this, "type", { name });
+      case "type": {
+        const types = typeNames(this, this.#uploads.value?.accept, { images: FILES_TEXT.text(this, "typeImages"), video: FILES_TEXT.text(this, "typeVideo"), audio: FILES_TEXT.text(this, "typeAudio") });
+        return types ? FILES_TEXT.text(this, "typeAccepted", { name, types }) : FILES_TEXT.text(this, "type", { name });
+      }
       case "size": return FILES_TEXT.text(this, "size", { name, size: fileSize(this, this.#uploads.value?.maxSize ?? 0) });
       case "count": return this.#single() ? FILES_TEXT.text(this, "countOne", { name }) : FILES_TEXT.text(this, "count", { name, count: this.#uploads.value?.maxFiles ?? 0 });
       default: return file.message ?? FILES_TEXT.text(this, "failed", { name });

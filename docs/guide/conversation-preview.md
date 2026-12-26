@@ -171,6 +171,37 @@ source of your own is a `ChangeHints` function: given a tracked query and a
 `pull`, it returns `{ stop, wake }`, where `wake()` pulls now and settles when
 the pull is done.
 
+### Follow a list of your own
+
+`webDataChangeHints` can also keep a tracked query of your own up to date, when the
+service tracks changes for it:
+
+```ts
+const tracked = await ctx.track({ set: 'Jobs' });
+const watch = webDataChangeHints({ root: serviceRoot, fetch: authorisedFetch })(
+  tracked, () => tracked.refresh());
+```
+
+If `tracked.mode` is `"snapshot"`, the service declined to track changes, so
+nothing arrives by itself. Offer **Refresh**, which calls `watch.wake()` and reads
+the list again.
+
+When the service can't be reached, times out or is busy, the hints read again by
+themselves. Any other error is not tried again until something else asks for a
+read. After most errors the last rows stay. They are cleared after a 401 or 403,
+and when the service no longer holds the checkpoint, so the list is empty if
+reading it afresh then fails. Tell the reader:
+
+- While `tracked.status.value` is `"error"`, say that the list may be out of date,
+  or couldn't be loaded if it is empty, and offer **Try again**, which calls
+  `watch.wake()`. `tracked.error.value` holds the reason, and `status` returns to
+  `"current"` when a read works.
+- After a 401 or 403, say that access ended instead, and don't show rows you
+  copied from the query.
+- When someone else signs in, don't wait for the service to refuse. Call
+  `watch.stop()` and `tracked.dispose()`, clear what the page still shows, and
+  connect a new `DataContext`.
+
 ## Show who wrote each entry
 
 Give an entry a `principal` to show an avatar, a name and the author's part in
@@ -375,8 +406,8 @@ and its Download goes through that resolver too; your list still draws its own
 Download. [Try it beside the pane](../playground/conversation-attachments.html).
 
 - **Images** (PNG, JPEG, GIF, WebP, AVIF) fit the sheet in both directions, with an Actual size
-  toggle that opens on the middle of the image. SVG downloads, since it can
-  carry script.
+  toggle that opens on the middle of the image, or at the top when it is more
+  than twice as tall as it is wide. SVG downloads, since it can carry script.
 - **Text** (`text/*`, `.log`, `.txt`, `.csv`, `.md` and similar) shows in
   monospace with line numbers and a wrapping toggle. Only the first 256 KB
   loads at first. For a longer file, **Go to end** loads the last part
