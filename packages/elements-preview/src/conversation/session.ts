@@ -1,5 +1,6 @@
 import { ConversationDraftFiles, type ConversationAttachment, type ConversationFileOptions } from "./draft-files.ts";
 export type { ConversationAttachment } from "./draft-files.ts";
+export { webDataChangeHints, type WebDataChangeHintsOptions, type WebDataHintStats } from "./webdata-hints.ts";
 import { Lifetime, writeOutcome, type WriteOutcome } from "@getaster/data";
 import { batch, computed, effect, signal } from "@preact/signals-core";
 

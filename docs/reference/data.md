@@ -103,7 +103,7 @@ their collections as needed.
 | `Prefer: aster.count=exact` | Sent when a collection asks for an exact count ([[attr:CollectionOptions.exactCount]]) |
 | `@AsterData.Hidden` on a record | The fields the server hides from this caller on this record ([[attr:StoredRecord.hidden]]) |
 | `Prefer: return=representation` | Sent on create and update, so the answer is the stored record |
-| `<navigation>@delta` | A deep update of owned child collections, in the same PATCH |
+| `<navigation>@delta` | A deep update of owned child collections, in the same PATCH; never sent to a service whose `Core.ODataVersions` lists only versions before 4.01 |
 | `error` object with `details` | Read into [[class:ODataError]] and its [[object:ErrorDetail]] list |
 | `@odata.editLink` (or `@editLink`) | Kept with the record ([[attr:StoredRecord.editLink]]); writes go there |
 | `#Namespace.Operation` members of an entity | Operation advertisements, not properties: left out of the record, so never sent in a write |
@@ -1261,7 +1261,9 @@ error object, the status as text (`"503"`).
 
 The client raises a few codes of its own, without a request or for an answer
 it cannot use: `VersionRequired` and `AmbiguousConcurrency` (an update it holds
-no version for), `InvalidEditLink`, `InvalidResponse` and `Accepted` (a 202).
+no version for), `DeepUpdateUnsupported` (related changes for a service that
+lists only OData versions before 4.01), `InvalidEditLink`, `InvalidResponse`
+and `Accepted` (a 202).
 
 ## attr:ODataError.target
 
@@ -1528,7 +1530,14 @@ record as the server stored it.
   service sent one, else by its full key.
 - `deltas`: optional owned-collection changes by navigation name, as
   described under [[method:DataContext.update]]. A navigation the type
-  doesn't have throws an `Error`.
+  doesn't have throws an `Error`. They need OData 4.01: when the service's
+  `Core.ODataVersions` lists only earlier versions, the client makes no
+  request, not even for `changes`, and fails with an [[class:ODataError]]
+  coded `DeepUpdateUnsupported`. Its status 501 is the client's own, not an
+  answer from the service. A [[class:RecordEdit]] keeps its edits; a direct
+  call keeps nothing, so hold on to the values yourself. When the list is
+  absent or has an entry that isn't a version, the client can't tell, and
+  sends the deltas.
 
 Resolves to the record as the server stored it. A deep update is one request,
 which the server applies entirely or not at all.

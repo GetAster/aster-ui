@@ -296,10 +296,16 @@ export class ODataSource {
   /**
    * PATCH with `If-Match`; returns the updated record. `deltas` carries
    * child or reference changes as `<navigation>@delta`, so the record and
-   * its relationships change in one request, all or nothing.
+   * its relationships change in one request, all or nothing. That payload is
+   * OData 4.01, so a service that lists only earlier versions is refused
+   * without a request.
    */
   async update(set: string, key: KeyValues, changes: Entity, etag: string | undefined, deltas: Deltas = {}, editLink?: string): Promise<StoredRecord> {
     const type = this.schema.set(set).type;
+    const related = Object.keys(deltas).length > 0;
+    if (related && predates401(this.schema)) {
+      throw new ODataError(501, "DeepUpdateUnsupported", "Nothing was saved. This service can't save changes to related rows in the same request.", [], undefined, undefined, { notApplied: true });
+    }
     const body: Record<string, unknown> = { ...changes };
     for (const [nav, entries] of Object.entries(deltas)) {
       const target = type.navigation(nav)?.target;
@@ -312,7 +318,7 @@ export class ODataSource {
     try {
       res = await this.#send("PATCH", url, JSON.stringify(body), {
         prefer: "return=representation",
-        ...(Object.keys(deltas).length ? { "odata-version": "4.01" } : {}),
+        ...(related ? { "odata-version": "4.01" } : {}),
         ...precondition,
       });
     } catch (e) {
@@ -503,6 +509,16 @@ export type Deltas = Readonly<Record<string, readonly DeltaEntry[]>>;
 /** `If-Match` whenever an ETag is held, whatever `$metadata` declares. */
 function ifMatch(etag: string | undefined): Record<string, string> {
   return etag !== undefined ? { "if-match": etag } : {};
+}
+
+/**
+ * Whether `Core.ODataVersions` lists versions and all of them are before 4.01.
+ * An absent list, or one with any entry that isn't a version, settles nothing.
+ */
+function predates401({ annotations }: Schema): boolean {
+  const listed = annotations?.["Core.ODataVersions"];
+  if (typeof listed !== "string") return false;
+  return listed.trim().split(/[\s,]+/).every((v) => /^\d+\.\d+$/.test(v) && Number(v) < 4.01);
 }
 
 /** The service, or the metadata, needs a version check the client can't make: it holds no version token for the record. */

@@ -69,20 +69,25 @@ export function webDataChangeHints(options: WebDataChangeHintsOptions): ChangeHi
       clearTimeout(retry);
       resting = false;
       pulling = (async () => {
-        do {
-          again = false;
-          const link = tracked.checkpoint;
-          count("pulls");
-          let failed: { readonly error: unknown } | undefined;
-          const result = await pull().catch((error: unknown) => { failed = { error }; return undefined; });
-          if (stopped || tracked.disposed) return;
-          if (failed) return repeat(failed.error);
-          failures = 0;
-          // A re-read starts a new checkpoint, which needs a watch of its own.
-          if (result?.rebaselined) return reopen();
-          if (watch && tracked.checkpoint && tracked.checkpoint !== link) await acknowledge();
-        } while (again && !stopped);
-      })().finally(() => { pulling = undefined; });
+        try {
+          do {
+            again = false;
+            const link = tracked.checkpoint;
+            count("pulls");
+            let failed: { readonly error: unknown } | undefined;
+            const result = await (async () => pull())().catch((error: unknown) => { failed = { error }; return undefined; });
+            if (stopped || tracked.disposed) return;
+            if (failed) return repeat(failed.error);
+            failures = 0;
+            // A re-read starts a new checkpoint, which needs a watch of its own.
+            if (result?.rebaselined) return reopen();
+            if (watch && tracked.checkpoint && tracked.checkpoint !== link) await acknowledge();
+          } while (again && !stopped);
+        } finally {
+          // In the same step as the last look at `again`: a hint in between would be lost, and the service sends no other until it's acknowledged.
+          pulling = undefined;
+        }
+      })();
       return pulling;
     };
 

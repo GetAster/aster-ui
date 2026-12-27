@@ -177,6 +177,8 @@ the pull is done.
 service tracks changes for it:
 
 ```ts
+import { webDataChangeHints } from '@getaster/elements-preview/conversation';
+
 const tracked = await ctx.track({ set: 'Jobs' });
 const watch = webDataChangeHints({ root: serviceRoot, fetch: authorisedFetch })(
   tracked, () => tracked.refresh());

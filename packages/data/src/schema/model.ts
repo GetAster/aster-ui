@@ -41,9 +41,10 @@ export type Value = string | number | boolean | null;
 export type Entity = Readonly<Record<string, Value>>;
 
 /**
- * Annotations by qualified term name, with namespace aliases resolved to the
- * alias the vocabulary is known by here: `Core.Description`,
- * `Validation.Minimum`, `AsterData.DisplayField`.
+ * Annotations by qualified term name. A Core, Validation, Capabilities or
+ * AsterData term goes by that name however the metadata spells it
+ * (`Core.Description`); another vocabulary's by the alias the metadata gives
+ * it, or its full name when it has none or takes one of those four names.
  */
 export type Annotations = Readonly<Record<string, unknown>>;
 
@@ -198,6 +199,8 @@ export interface Schema {
   readonly types: ReadonlyMap<string, EntityType>;
   readonly skipped: readonly Skipped[];
   readonly actions?: readonly BoundAction[];
+  /** The entity container's annotations, inline or targeted, such as `Core.ODataVersions`. */
+  readonly annotations?: Annotations;
   /** Throws if the set doesn't exist. */
   set(name: string): EntitySet;
 }

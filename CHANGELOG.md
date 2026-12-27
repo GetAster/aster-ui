@@ -4,6 +4,22 @@ Aster UI publishes one version across `@getaster/data`, `@getaster/elements`,
 `@getaster/elements-preview`, `@getaster/mock` and `@getaster/react`. The patch number counts the
 steps on the main branch since the release line began (see `VERSION`).
 
+## 0.8.69
+
+Live lists and conversations no longer miss a change, and edits follow what a service says about its versions, computed fields and record rules, however its metadata spells them.
+
+### Data (`@getaster/data`)
+
+- **A record and its related rows are no longer sent together to a service that lists only OData versions before 4.01.** Saving both in one request needs 4.01. If the service's `Core.ODataVersions` lists only earlier versions, `RecordEdit.save` and `update` with `deltas` both fail locally with `DeepUpdateUnsupported`. `RecordEdit` keeps your changes. If you call `update` directly, keep the values yourself. Saving them one by one instead isn't equivalent: some changes can be kept while others fail, and the service may not allow it. Services that don't list their versions work as before.
+- **Standard terms written with their full name are now recognised.** Metadata may write `@Org.OData.Core.V1.Computed` without giving the vocabulary an alias. Those terms used to be kept but not acted on, so computed fields looked editable, and an update could be sent without the version its entity set requires and overwrite someone else's change. Core, Validation, Capabilities and Aster Data terms now work the same however they're written. An update without a version to such a set now fails with `VersionRequired` before anything is sent. If your code reads one of these from `annotations` by its full name, use the short one, such as `Core.Computed`.
+- **Published record rules are checked when the metadata gives the Aster Data vocabulary another alias.** Their functions, such as `Sum`, weren't recognised under it, so only the server checked the rule.
+- **`Schema.annotations`** holds the entity container's annotations, whether the metadata writes them on the container or in `$Annotations`.
+
+### Preview (`@getaster/elements-preview`)
+
+- **A live conversation or list no longer misses a change that arrives just as a read finishes.** The change notice was dropped, and the service sends no more until that change is read, so updates could stop until something else asked for a read. This affects conversations and lists that use `webDataChangeHints`.
+- **`webDataChangeHints` can be imported from `@getaster/elements-preview/conversation`**, which registers no elements and doesn't need a DOM.
+
 ## 0.8.64
 
 The mock server runs the engine from Aster Web Data 0.8.45, two file details are easier to use, live updates recover sooner after a failed read, and a list that can't load stops asking by itself.

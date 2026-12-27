@@ -372,12 +372,13 @@ class ConstraintRule implements RecordRule {
   }
 }
 
-const TERM = /^(?:Validation|Org\.OData\.Validation\.V1)\.Constraint#(.+)$/;
+const TERM = /^Validation\.Constraint#(.+)$/;
 
 /**
  * The entity-level `Validation.Constraint#id` annotations of a type as rules.
  * `typeOf` resolves an entity set's type lazily (the schema isn't complete
- * while its types are read); `resolve` maps a namespace to its alias here.
+ * while its types are read); `resolve` maps a namespace or alias to the name
+ * its vocabulary is read under.
  */
 export function readRecordRules(
   type: EntityType,
@@ -385,10 +386,9 @@ export function readRecordRules(
   typeOf: (set: string) => EntityType | undefined,
   resolve: (namespace: string) => string,
 ): readonly RecordRule[] {
-  const aster = new Set([resolve("Aster.Data.V1"), "Aster.Data.V1", "AsterData"]);
   const isAster = (name: string): string | undefined => {
     const dot = name.lastIndexOf(".");
-    return dot > 0 && aster.has(name.slice(0, dot)) ? name.slice(dot + 1) : undefined;
+    return dot > 0 && resolve(name.slice(0, dot)) === "AsterData" ? name.slice(dot + 1) : undefined;
   };
   const rules: RecordRule[] = [];
   for (const [key, value] of Object.entries(annotations)) {

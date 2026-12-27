@@ -121,7 +121,7 @@ function optInt(o: Json, key: string, path: string): number | undefined {
   return v;
 }
 
-/** Vocabularies the data core reads, by namespace, and the name it reads their terms under whatever alias a document gives them. */
+/** Vocabularies the data core reads, by namespace, and the name it reads their terms under however a document spells them. */
 const VOCABULARIES: Readonly<Record<string, string>> = {
   "Org.OData.Core.V1": "Core",
   "Org.OData.Validation.V1": "Validation",
@@ -129,9 +129,15 @@ const VOCABULARIES: Readonly<Record<string, string>> = {
   "Aster.Data.V1": "AsterData",
 };
 
-/** Maps a vocabulary namespace or alias to the name its terms are read under: the data core's own for a vocabulary it knows, else the alias the document gives it. */
+/**
+ * Maps a vocabulary namespace or alias to the name its terms are read under:
+ * the data core's own for a vocabulary it knows, declared or not, else the
+ * alias the document gives it, else the namespace. An alias that is one of the
+ * core's names doesn't name another vocabulary: its terms would pass for ours.
+ */
 function namespaceResolver(root: Json): (ns: string) => string {
-  const map = new Map<string, string>();
+  const map = new Map<string, string>(Object.entries(VOCABULARIES));
+  const ours = new Set(Object.values(VOCABULARIES));
   const refs = root["$Reference"];
   if (refs !== undefined) {
     for (const [uri, ref] of Object.entries(obj(refs, "/$Reference"))) {
@@ -146,8 +152,7 @@ function namespaceResolver(root: Json): (ns: string) => string {
         const ns = o["$Namespace"];
         if (typeof ns !== "string") throw new SchemaError("expected a string", `${p}/$Namespace`);
         const alias = typeof o["$Alias"] === "string" ? o["$Alias"] : undefined;
-        // Without an alias the namespace names itself; with one, a vocabulary the core reads goes by the core's name.
-        const name = alias === undefined ? ns : VOCABULARIES[ns] ?? alias;
+        const name = VOCABULARIES[ns] ?? (alias === undefined || ours.has(alias) ? ns : alias);
         map.set(ns, name);
         if (alias !== undefined) map.set(alias, name);
       });
@@ -572,7 +577,22 @@ export function parseCsdl(json: unknown): Schema {
   types.seal();
   sets.seal();
 
+  // The container's annotations may also be written outside it, under a schema's `$Annotations`; its own win.
+  const containerAnnotations: Record<string, unknown> = {};
+  for (const ns of namespaces) {
+    const targets = obj(root[ns], `/${ns}`)["$Annotations"];
+    if (!isObject(targets)) continue;
+    for (const [target, terms] of Object.entries(targets)) {
+      const dot = target.lastIndexOf(".");
+      if (byAlias.get(target.slice(0, dot)) === namespace && target.slice(dot + 1) === containerName && isObject(terms)) {
+        Object.assign(containerAnnotations, annotationsOf(terms, resolve));
+      }
+    }
+  }
+  Object.assign(containerAnnotations, annotationsOf(containerJson, resolve));
+
   return Object.freeze({
+    annotations: Object.freeze(containerAnnotations),
     namespace,
     sets,
     types,

@@ -48,15 +48,14 @@ values.
 
 ### Annotations the parser reads
 
-A term is read from the document as `@Namespace.Term`, with the vocabulary's
-namespace replaced by the alias the document gives it in `$Reference`
-(`@Org.OData.Core.V1.Computed` is read as `Core.Computed`, and `@Core.Computed`
-stays as it is). A vocabulary the parser reads (Core, Validation,
-Capabilities and AsterData) that the document includes under another alias is
-still read under the usual name, so `$Alias: "Vocab"` and `@Vocab.Computed`
-read as `Core.Computed`. A vocabulary the document doesn't declare in `$Reference` keeps
-its full name, so `@Org.OData.Core.V1.Computed` is not recognised as
-`Core.Computed` without the reference. The parser keeps every annotation it
+The parser reads four vocabularies: Core, Validation, Capabilities and
+AsterData. Their terms always go by those names, however the document spells
+them: `@Core.Computed`, `@Org.OData.Core.V1.Computed` and, with
+`$Alias: "Vocab"` in `$Reference`, `@Vocab.Computed` are all read as
+`Core.Computed`. The full name needs no alias and no `$Reference`. A term of
+any other vocabulary goes by the alias the document gives it in `$Reference`,
+or keeps its full name without one, or when that alias is one of the four
+names. The parser keeps every annotation it
 finds in `annotations`, and lifts these into typed properties:
 
 | Term | Where it ends up |
@@ -220,9 +219,11 @@ record with [[method:DataContext.lookup]].
 
 ## type:Annotations
 
-All annotations of a field, type or set by qualified term name, with the
-namespace turned into the document's alias (`Core.Description`,
-`AsterData.DisplayField`). A qualifier stays in the key
+All annotations of a field, type, set or entity container by qualified term name. Core,
+Validation, Capabilities and AsterData terms go by those names however the
+document spells them (`Core.Description`); another vocabulary's go by the
+document's alias, or its full name without one or when that alias is one of the
+four names. A qualifier stays in the key
 (`Core.Description#short`), and an annotation on an annotation is joined with
 `@` (`Validation.Minimum@Validation.Exclusive`). Values are the raw JSON. The
 typed properties on [[object:Field]], [[object:EntityType]] and
@@ -627,6 +628,16 @@ What the parser left out because the client can't model it, as
 [[object:Skipped]] entries. Empty for a schema that was read in full. Use it to
 tell the person why a column is missing, or fail a test when the service grows
 something the client ignores.
+
+## attr:Schema.annotations
+
+Optional: the annotations on the entity container, by qualified term, such as
+`Core.ODataVersions`. [[staticMethod:parseCsdl]] always sets it, empty when
+there are none; a schema you build yourself may leave it out, and otherwise names terms as
+[[type:Annotations]] describes (`Core.ODataVersions`, not the full namespace). It holds those
+written on the container and those a schema's `$Annotations` targets at it; the
+container's own win. For sets, types and fields, only annotations written on
+them are read. See [[type:Annotations]].
 
 ## object:Skipped
 

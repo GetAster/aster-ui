@@ -73,7 +73,8 @@ send" filter all read from it.
 **Invariants.**
 
 - The schema is immutable; maps and sets throw on mutation (`schema/csdl.ts:45`).
-- Annotation names are normalised to their alias (`schema/csdl.ts:138`).
+- Core, Validation, Capabilities and AsterData terms go by those names however
+  the metadata spells them (`schema/csdl.ts:138`).
 - Values stay in OData JSON form with `IEEE754Compatible=true`: Int64 and
   Decimal are exact strings, dates are strings (`schema/model.ts:4`).
 - A property it can't model (a stream, an untyped, complex or enum value, a
@@ -270,7 +271,12 @@ the `DeltaEntry`s of that collection (`:180`). Each becomes an entry of
   sends only changed properties.
 - A deep update is one request, and the server applies it all or not at all;
   errors in a child come back with a `target` such as `answers[2]/label`
-  (`odata/errors.ts:6`).
+  (`odata/errors.ts:6`). It needs OData 4.01. If the service's
+  `Core.ODataVersions` lists only earlier versions, the call fails locally with
+  `DeepUpdateUnsupported`. `RecordEdit` keeps your changes; if you call
+  `update` directly, keep the values yourself. Separate writes
+  aren't equivalent: some can be kept while others fail, and the service may
+  not allow them.
 - Error details carry the server's `message`, which is what's shown, and a
   stable `code` and `params` for localising it (`odata/errors.ts:2–8`). A
   duplicate key is a 409 (`isDuplicate`, `:42`).
